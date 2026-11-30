@@ -1,4 +1,4 @@
-﻿using NAudio.Lame;
+using NAudio.Lame;
 using NAudio.Wave;
 using FFMpegCore;
 using VGAudio;
@@ -11,10 +11,7 @@ public static class Audio
 {
     public static void ConvertToMai(string srcPath, string savePath, float padding = 0, Stream? src = null, string? previewFilename = null, Stream? preview = null, bool forceUseNAudio = false)
     {
-        ACB_File acbTemplate;
-        lock (_acbFileLoadLock) {
-            acbTemplate = ACB_File.Load(File.ReadAllBytes(Path.Combine(StaticSettings.exeDir, previewFilename is null ? "nopreview.acb" : "template.acb")), null);
-        }
+        var acbTemplate = LoadCueTemplate(Path.Combine(StaticSettings.exeDir, previewFilename is null ? "nopreview.acb" : "template.acb"));
         var wrapper = new ACB_Wrapper(acbTemplate);
         var trackBytes = LoadAndConvertFile(srcPath, FileType.Hca, false, 9170825592834449000, padding, src, forceUseNAudio);
 
@@ -153,8 +150,6 @@ public static class Audio
         bool loop,
         ulong encryptionKey = 0)
     {
-        ConvertStatics.SetLoop(loop, 0, 0);
-
         var options = new Options
         {
             KeyCode = encryptionKey,
@@ -177,12 +172,22 @@ public static class Audio
             ms.Position = 0;
         }
 
-        byte[] track = ConvertStream.ConvertFile(options, ms, encodeType, convertToType);
+        return convertToType == FileType.Hca
+            ? WithHcaLoop(loop, () => ConvertStream.ConvertFile(options, ms, encodeType, convertToType))
+            : ConvertStream.ConvertFile(options, ms, encodeType, convertToType);
+    }
 
-        //if (convertToType == FileType.Hca && loop)
-        //    track = HCA.EncodeLoop(track, loop);
-
-        return track;
+    // The pinned HcaWriter consumes process-wide ConvertStatics at the *end* of encoding.
+    // Normal cue editing and practice export must own that state for the whole write.
+    private static readonly object HcaLoopLock = new();
+    internal static T WithHcaLoop<T>(bool loop, Func<T> write)
+    {
+        lock (HcaLoopLock)
+        {
+            ConvertStatics.SetLoop(loop, 0, 0);
+            try { return write(); }
+            finally { ConvertStatics.ResetLoop(); }
+        }
     }
 
     private static FileType GetFileType(EncodeType encodeType)
@@ -207,16 +212,50 @@ public static class Audio
     
     private static readonly object _acbFileLoadLock = new();
 
+    internal static ACB_File LoadCueTemplate(string path)
+    {
+        lock (_acbFileLoadLock) return ACB_File.Load(File.ReadAllBytes(path), null);
+    }
+
     public static byte[] AcbToWav(string acbPath)
     {
         ACB_File acb;
         lock (_acbFileLoadLock) {
-            acb = ACB_File.Load(acbPath);
+            try { acb = ACB_File.Load(acbPath); }
+            catch (Exception e) when (e is UnauthorizedAccessException ||
+                e is IOException && (e.HResult & 0xffff) is 5 or 13 or 30 or 32 or 33)
+            {
+                acb = LoadReadOnlyCue(acbPath);
+            }
         }
         var wave = acb.GetWaveformsFromCue(acb.Cues[0])[0];
         var entry = acb.GetAfs2Entry(wave.AwbId);
         using MemoryStream stream = new MemoryStream(entry.bytes);
         return ConvertStream.ConvertFile(new Options(), stream, GetFileType(wave.EncodeType), FileType.Wave);
+    }
+
+    // XV2's AFS2 stream reader asks for read/write access. A private disk snapshot keeps
+    // its native 16/32/64-bit parser and original ACB lookup semantics, including _streamfiles.
+    internal static ACB_File LoadReadOnlyCue(string path)
+    {
+        var scratch = Directory.CreateTempSubdirectory("mcm-read-cue-");
+        try
+        {
+            string Copy(string source)
+            {
+                var destination = Path.Combine(scratch.FullName, Path.GetFileName(source));
+                using var input = File.OpenRead(source);
+                using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                input.CopyTo(output); // File.Copy also copies read-only attributes on Windows.
+                return destination;
+            }
+            var copy = Copy(path);
+            var bank = Path.ChangeExtension(path, ".awb");
+            if (!File.Exists(bank)) bank = Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileNameWithoutExtension(path) + "_streamfiles.awb");
+            if (File.Exists(bank)) Copy(bank);
+            return ACB_File.Load(copy);
+        }
+        finally { scratch.Delete(recursive: true); }
     }
 
     // 从MP4视频文件中提取音频轨道并保存为WAV文件

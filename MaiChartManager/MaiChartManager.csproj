@@ -193,6 +193,7 @@
       Remove="C:\Users\Clansty\.nuget\packages\naudio.vorbis\1.5.0\contentFiles\any\netstandard2.0\README.md" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Resources\ChartSplitPractice\Practice.png" LogicalName="MaiChartManager.PracticeTab.png" />
     <EmbeddedResource Update="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
