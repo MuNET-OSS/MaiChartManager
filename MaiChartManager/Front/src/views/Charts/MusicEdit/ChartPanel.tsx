@@ -11,6 +11,9 @@ import { prepareReplaceChart } from "@/components/DragDropDispatcher/ReplaceChar
 import { isReadOnlyDir } from "@/store/refs";
 import type { ChartSide } from "@/views/Charts/MusicEdit/PreviewChartButton";
 import styles from './index.module.sass';
+import { openWindow } from '@/utils/openWindow';
+import { locale } from '@/locales';
+import { splitText } from '@/views/ChartSplit/labels';
 
 const LEVELS_OPTIONS = LEVELS.map((level, index) => ({label: level, value: index}));
 
@@ -20,6 +23,7 @@ export default defineComponent({
     chartIndex: {type: Number, required: true},
     chart: {type: Object as PropType<Chart>, required: true},
     doublePlayer: Boolean,
+    utage: Boolean,
   },
   setup(props) {
     const { t } = useI18n();
@@ -55,7 +59,11 @@ export default defineComponent({
 
     return () => <div class="flex flex-col gap-2">
         {!props.doublePlayer && <div class="absolute right-0 top-0 m-xy mt-2 z-2 flex gap-2">
-          <PreviewChartButton songId={props.songId} level={props.chartIndex}/>
+          <PreviewChartButton songId={props.songId} level={props.chartIndex} canSplit={!props.utage && props.chart.enable}/>
+          {!props.utage && <Button disabled={!props.chart.enable || !selectedADir.value} onClick={() => openWindow({
+            path: '/chart-split', query: {assetDir: selectedADir.value!, songId: String(props.songId), level: String(props.chartIndex)},
+            title: splitText(locale.value).title, width: 1050, height: 780,
+          })}>{splitText(locale.value).title}</Button>}
           <Button onClick={() => prepareReplaceChart()} disabled={isReadOnlyDir.value}>
             {t('music.edit.replaceChart')}
           </Button>

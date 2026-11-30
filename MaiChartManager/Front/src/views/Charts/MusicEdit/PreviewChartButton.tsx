@@ -11,6 +11,7 @@ export default defineComponent({
     songId: {type: Number, required: true},
     level: {type: Number, required: true},
     side: {type: String as () => ChartSide | undefined},
+    canSplit: Boolean,
   },
   setup(props) {
     const openPreview = () => {
@@ -20,6 +21,7 @@ export default defineComponent({
         level: String(props.level),
       };
       if (props.side) query.side = props.side;
+      if (props.canSplit) query.canSplit = '1';
       openWindow({
         path: '/chart-preview',
         query,

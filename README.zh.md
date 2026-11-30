@@ -27,6 +27,7 @@
 - 导入 Simai/Maidata 谱面，自动进行格式转换
 - 将谱面导出为 Opt 或 Maidata 格式
 - 批量导出，支持按流派、版本分组
+- [拆分为练习曲](docs/chart-splitting.zh.md)：按拍定位切点、试听带前后余量的分段，下载 ZIP 或在本机确认后安装新 Opt
 
 ### [AquaMai](https://github.com/MuNET-OSS/AquaMai) 模组配置
 

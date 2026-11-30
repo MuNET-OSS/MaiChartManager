@@ -7,6 +7,8 @@
     "dev:expose": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
+    "test:chart-split": "node --experimental-transform-types --test tests/chart-split*.test.mjs",
+    "test:chart-split:browser": "node tests/chart-split-output-browser.mjs",
     "genClient": "tsx genClient",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json"
   },

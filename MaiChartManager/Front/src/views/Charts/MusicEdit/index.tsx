@@ -335,7 +335,7 @@ const Component = defineComponent({
               {{
                 tab: () => <Tab index={index} chart={info.value?.charts![index]!} selected={selectedLevel.value === index}/>,
               default: () => <ChartPanel chart={info.value?.charts![index]!} songId={info.value?.id!} chartIndex={index}
-                                           doublePlayer={info.value?.utagePlayStyle === 1}
+                                           utage={isUtage.value} doublePlayer={info.value?.utagePlayStyle === 1}
                                            class={["pxy pt-2", isUtage.value ? 'rounded-[.5em]' : 'rounded-[0_0_.5em_.5em]']}
                                            style={{ backgroundColor: `color-mix(in srgb, ${isUtage.value ? '#E434B4' : LEVEL_COLOR[index]}, transparent 90%)`, '--hue': isUtage.value ? '342' : LEVEL_HUE[index] }}/>
               }}

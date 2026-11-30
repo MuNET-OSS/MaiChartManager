@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><title>ChartSplit output UI — mock only</title><div id="app"></div><pre id="test-result">pending</pre>
+<script type="module">
+import {createApp,h,nextTick,reactive} from 'vue';
+import OutputPanel from '../src/views/ChartSplit/OutputPanel.tsx';
+import {locale} from '@/locales';
+// This fixture never forwards requests to any backend (including the local game library).
+const calls=[], blank=()=>new Response('{}',{status:400});
+const plan={optName:'A989',baseTitle:'TEST',segmentTitles:['TEST [01]','TEST [02]'],genreId:688,versionId:689,ids:[8002,8003],targetRoot:'Sinmai_Data/StreamingAssets',destination:'X:\\MOCK\\Sinmai_Data\\StreamingAssets\\A989',canInstall:true,loaderNotice:'Mock loader notice'};
+const rec={...plan,genres:[{id:688,name:'练习分区'}],versions:[{id:689,name:'练习分区'}]};
+const originalFetch=window.fetch.bind(window);
+let conflict=false,stalled=false,progressReply=null,operationId='';
+const until=async predicate=>{for(let i=0;i<250;i++){if(predicate())return;await new Promise(r=>setTimeout(r,30));}throw Error('Timed out waiting for mocked UI');};
+window.fetch=async(url,init={})=>{
+  const u=new URL(url,location.href),a=/\/ChartSplit(Recommend|Preflight|Export|Install|Progress)Api\//.exec(u.pathname)?.[1];if(!a||u.origin!==location.origin)throw Error('Blocked: non-fixture request');
+  if(a==='Progress'){if(init.method==='POST'||u.searchParams.get('operationId')!==operationId)throw Error('Unexpected progress request');return progressReply?Response.json(progressReply):new Response(null,{status:404});}
+  if(a==='Install'||a==='Export'){const id=u.searchParams.get('operationId');if(!/^[a-f0-9-]{36}$/i.test(id??'')||id===operationId)throw Error('Unexpected operation ID');operationId=id;}
+  const body=init.body?JSON.parse(init.body):null;calls.push([a,body]);
+  if(a==='Recommend')return Response.json(rec);
+  if(a==='Export')return new Response('TEST',{headers:{'content-type':'application/zip'}});
+  if(a==='Install'&&stalled)return new Promise(()=>{}); // neither resolves nor rejects, even on abort
+  if(a==='Preflight'||a==='Install')return conflict?new Response('mock conflict',{status:409}):Response.json({...plan,...body,destination:'X:\\MOCK\\Sinmai_Data\\StreamingAssets\\'+body.optName});return blank();};
+HTMLAnchorElement.prototype.click=function(){}; // no browser download either.
+const props=reactive({path:'A000/123/3',song:'123',level:'3',cuts:[96],segments:[{from:0,to:96,empty:false},{from:96,to:192,empty:false}],margins:{preBeats:2,postBeats:2,fadeInBeats:1,fadeOutBeats:1}});
+const wait=async()=>{await nextTick();for(let i=0;i<200;i++){await new Promise(r=>setTimeout(r,10));await nextTick();if(!document.querySelector('[aria-busy="true"]'))return;}throw Error('UI stayed busy');};
+const ok=(v,s)=>{if(!v)throw Error(s);};
+const btn=s=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===s);
+const edit=(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));};
+const assertNoInstall=()=>ok(!calls.some(c=>c[0]==='Install'),'Unexpected install request');
+try{
+locale.value='zh';createApp({render:()=>h(OutputPanel,props)}).mount('#app');await wait();
+ok(calls.map(c=>c[0]).join(',')==='Recommend','Mount must only recommend');ok(document.body.textContent.includes('练习分区'),'practice label');ok(!document.querySelector('select'),'unexpected category select');
+const [opt,base]=document.querySelectorAll('fieldset .split-toolbar input');edit(opt,'A980');edit(base,'练习');await wait();
+edit(document.querySelector('[aria-label="曲名 #2"]'),'尾杀');await wait();
+btn('仅下载 Opt ZIP').click();await wait();assertNoInstall();const zip=calls.at(-1);ok(zip[0]==='Export'&&JSON.stringify(zip[1].segmentTitles)===JSON.stringify(['练习 [01]','尾杀']),'ZIP settings');
+btn('一键安装到游戏…').click();await wait();assertNoInstall();ok(document.querySelector('.split-install-check code').textContent==='X:\\MOCK\\Sinmai_Data\\StreamingAssets\\A980','actual destination');
+props.margins.preBeats=3;await wait();ok(!document.querySelector('.split-install-check'),'stale after margins change');
+btn('一键安装到游戏…').click();await wait();btn('取消').click();await wait();assertNoInstall();
+conflict=true;btn('一键安装到游戏…').click();await wait();ok(document.querySelector('[role=alert]')?.textContent.includes('冲突'),'409 warning');ok(!btn('确认生成并安装'),'conflict must not confirm');assertNoInstall();
+conflict=false;btn('重新获取空闲 Opt 和曲号').click();await wait();btn('一键安装到游戏…').click();await wait();assertNoInstall();
+const confirm=btn('确认生成并安装');confirm.click();confirm.click();await wait();ok(calls.filter(c=>c[0]==='Install').length===1,'double commit');const body=calls.at(-1)[1];ok(body.expectedDestination==='X:\\MOCK\\Sinmai_Data\\StreamingAssets\\A989'&&body.genreId===688&&body.versionId===689,'bound installation payload');
+ok(document.querySelector('.split-install-receipt').textContent.includes('重启游戏'),'restart instructions');
+btn('重新获取空闲 Opt 和曲号').click();await wait();btn('一键安装到游戏…').click();await wait();stalled=true;
+progressReply={stage:'encoding',outcome:null,part:1,parts:2,completed:20,total:100};btn('确认生成并安装').click();
+await until(()=>document.querySelector('progress')?.getAttribute('value')==='20');
+progressReply={stage:'publishing',outcome:null,part:0,parts:2,completed:0,total:0};
+await until(()=>document.querySelector('.split-progress')?.textContent.includes('发布到最终 Opt'));ok(!document.querySelector('progress').hasAttribute('value'),'indeterminate publication');
+progressReply={stage:'done',outcome:'installed',part:2,parts:2,completed:0,total:0};
+await until(()=>document.querySelector('[data-phase=installed]') && !document.querySelector('[aria-busy="true"]'));
+ok(!btn('重新获取空闲 Opt 和曲号').disabled && btn('一键安装到游戏…').disabled,'form unlocked, fresh IDs required');
+ok(calls.filter(c=>c[0]==='Install').length===2,'cannot automatically resubmit while reconciling');
+document.querySelector('#test-result').textContent='PASS';
+}catch(e){document.querySelector('#test-result').textContent='FAIL: '+e.stack;}
+await originalFetch('/__result',{method:'POST',body:document.querySelector('#test-result').textContent});
+</script></html>

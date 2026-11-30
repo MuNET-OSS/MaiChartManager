@@ -9,6 +9,7 @@ const router = createRouter({
   routes: [
     { path: '/', component: Index },
     { path: '/chart-preview', component: ChartPreviewPage },
+    { path: '/chart-split', component: () => import('@/views/ChartSplit') },
     { path: '/fancy-tool', component: FancyTool },
     { path: '/oobe', component: Oobe, name: 'oobe' },
     { path: '/server', component: Oobe, name: 'server' },
