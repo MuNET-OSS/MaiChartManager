@@ -402,6 +402,23 @@ mod:
     message: AquaMai 和 MuMod 同時存在，請選擇保留哪一個
     deleteAquaMai: 刪除 AquaMai
     deleteMuMod: 刪除 MuMod
+  backup:
+    title: 備份還原
+    empty: 暫無歷史備份
+    diffCount: '{count} 項差異'
+    noDiff: 無差異
+    parseFailed: 無法解析
+    identical: 與目前設定一致
+    item: 設定項
+    backupValue: 備份
+    currentValue: 目前
+    restore: 還原
+    restoreSection: 還原此欄位
+    restoreAll: 全部還原
+    restored: 已還原
+    undo: 復原
+    emptyValue: (空)
+    loadFailed: 載入備份列表失敗
   pdx:
     noDevice: 未偵測到 PDX 設備
     deviceCount: 偵測到 {count} 個 PDX 設備

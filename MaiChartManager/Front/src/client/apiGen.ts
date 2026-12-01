@@ -107,6 +107,15 @@ export interface AppVersionResult {
   export?: boolean;
 }
 
+export interface AquaMaiConfigBackupDto {
+  fileName?: string | null;
+  /** @format date-time */
+  timestamp?: string;
+  sectionOverrides?: Record<string, boolean>;
+  entryOverrides?: Record<string, any>;
+  parseError?: string | null;
+}
+
 export interface AudioPreviewTime {
   /** @format double */
   startTime?: number;
@@ -318,6 +327,11 @@ export interface GetAssetsDirsResult {
   dirName?: string | null;
   subFiles?: string[] | null;
   version?: string | null;
+}
+
+export interface HardwareBridgeStatusDto {
+  available?: boolean;
+  platform?: string | null;
 }
 
 export interface ImportChartCheckResult {
@@ -822,7 +836,7 @@ export class HttpClient<SecurityDataType = unknown> {
 }
 
 /**
- * @title MaiChartManager
+ * @title MaiChartManager.GenClient
  * @version 1.0
  */
 export class Api<
@@ -1374,6 +1388,28 @@ export class Api<
      * No description
      *
      * @tags Configuration
+     * @name GetAquaMaiConfigBackups
+     * @request GET:/MaiChartManagerServlet/GetAquaMaiConfigBackupsApi
+     */
+    GetAquaMaiConfigBackups: (
+      query?: {
+        /** @default false */
+        skipSignatureCheck?: boolean;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<AquaMaiConfigBackupDto[], any>({
+        path: `/MaiChartManagerServlet/GetAquaMaiConfigBackupsApi`,
+        method: "GET",
+        query: query,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Configuration
      * @name SetAquaMaiConfig
      * @request PUT:/MaiChartManagerServlet/SetAquaMaiConfigApi
      */
@@ -1874,6 +1910,21 @@ export class Api<
       this.request<void, any>({
         path: `/MaiChartManagerServlet/DeleteGenreApi/${id}`,
         method: "DELETE",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags HardwareBridge
+     * @name HardwareBridgeStatus
+     * @request GET:/MaiChartManagerServlet/HardwareBridgeStatusApi
+     */
+    HardwareBridgeStatus: (params: RequestParams = {}) =>
+      this.request<HardwareBridgeStatusDto, any>({
+        path: `/MaiChartManagerServlet/HardwareBridgeStatusApi`,
+        method: "GET",
+        format: "json",
         ...params,
       }),
 

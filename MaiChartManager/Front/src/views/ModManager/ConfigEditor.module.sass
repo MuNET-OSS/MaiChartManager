@@ -1,0 +1,34 @@
+.pane
+  position: absolute
+  inset: 0
+  display: flex
+  flex-direction: column
+  min-height: 0
+  width: 100%
+  height: 100%
+
+  &:global(.mod-slide-forward-enter-active), &:global(.mod-slide-forward-leave-active), &:global(.mod-slide-backward-enter-active), &:global(.mod-slide-backward-leave-active)
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease
+
+  &:global(.mod-slide-forward-enter-from)
+    transform: translateX(40%)
+    opacity: 0
+
+  &:global(.mod-slide-forward-leave-to)
+    transform: translateX(-40%)
+    opacity: 0
+
+  &:global(.mod-slide-backward-enter-from)
+    transform: translateX(-40%)
+    opacity: 0
+
+  &:global(.mod-slide-backward-leave-to)
+    transform: translateX(40%)
+    opacity: 0
+
+  @media (prefers-reduced-motion: reduce)
+    &:global(.mod-slide-forward-enter-active), &:global(.mod-slide-forward-leave-active), &:global(.mod-slide-backward-enter-active), &:global(.mod-slide-backward-leave-active)
+      transition-duration: 1ms
+
+    &:global(.mod-slide-forward-enter-from), &:global(.mod-slide-forward-leave-to), &:global(.mod-slide-backward-enter-from), &:global(.mod-slide-backward-leave-to)
+      transform: none

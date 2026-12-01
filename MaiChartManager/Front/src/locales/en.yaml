@@ -437,6 +437,23 @@ mod:
     message: Both AquaMai and MuMod are present, please choose which to keep
     deleteAquaMai: Delete AquaMai
     deleteMuMod: Delete MuMod
+  backup:
+    title: Backup & Restore
+    empty: No backups found
+    diffCount: '{count} diff(s)'
+    noDiff: No diff
+    parseFailed: Parse failed
+    identical: Matches current config
+    item: Option
+    backupValue: Backup
+    currentValue: Current
+    restore: Restore
+    restoreSection: Restore Section
+    restoreAll: Restore All
+    restored: Restored
+    undo: Undo
+    emptyValue: (Empty)
+    loadFailed: Failed to load backups
   pdx:
     noDevice: No PDX device detected
     deviceCount: '{count} PDX device(s) detected'
