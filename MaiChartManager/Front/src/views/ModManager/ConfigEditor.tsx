@@ -1,4 +1,4 @@
-import { defineComponent, nextTick, ref, watch } from "vue";
+import { defineComponent, nextTick, ref, Transition, watch } from "vue";
 
 import api from "@/client/api";
 import { globalCapture, modInfo, updateModInfo, updateMusicList } from "@/store/refs";
@@ -9,10 +9,11 @@ import { getMcmSectionPanelOverride } from './sectionPanelOverride';
 import { latestVersion, shouldShowUpdate, isMuModMode } from "./shouldShowUpdateController";
 import ModInstallDropdown from "@/views/ModManager/ModInstallDropdown";
 import { useI18n } from 'vue-i18n';
-import { Button, addToast, Radio } from '@munet/ui';
+import { Button, addToast, Radio, theme } from '@munet/ui';
 import { debounce } from 'perfect-debounce';
 import AquaMaiSignatureStatusDisplay from "./AquaMaiSignatureStatusDisplay";
-import BackupRestoreModal from "./BackupRestoreModal";
+import BackupRestoreView from "./BackupRestoreView";
+import styles from "./ConfigEditor.module.sass";
 import { useAsyncState } from '@vueuse/core';
 import { aquaMaiConfig as config, configReadErr, configReadErrTitle, updateAquaMaiConfig, configJustLoaded, muModChannel, isBothModsPresent, updateMuModChannel } from "./refs";
 
@@ -96,6 +97,12 @@ export default defineComponent({
       }
     });
 
+    watch([editorConfig, isBothModsPresent], ([cfg, conflict]) => {
+      if (!cfg || conflict) {
+        showBackupRestore.value = false;
+      }
+    });
+
     return () => {
 
       let editorPart = <></>;
@@ -164,17 +171,25 @@ export default defineComponent({
             <Button onClick={() => api.KillGameProcess()}>
               {t('mod.killGameProcess')}
             </Button>
-            {editorConfig.value && !isBothModsPresent.value && (
-              <Button onClick={() => { showBackupRestore.value = true; }}>
-                {t('mod.backup.title')}
-              </Button>
-            )}
             {isMuModMode.value && (
               <div class="flex gap-2 items-center">
                 <span class="shrink-0">{t('mod.mumodChannel')}:</span>
                 <Radio k={'slow'} v-model:value={localMuModChannel.value}>{t('mod.mumodChannelSlow')}</Radio>
                 <Radio k={'fast'} v-model:value={localMuModChannel.value}>{t('mod.mumodChannelFast')}</Radio>
               </div>
+            )}
+            {editorConfig.value && !isBothModsPresent.value && (
+              <span
+                class={[theme.value.lc, 'fl cursor-pointer ml-auto mr-1 shrink-0 select-none inline-flex items-center gap-1 z-0']}
+                onClick={() => { showBackupRestore.value = !showBackupRestore.value; }}
+              >
+                {showBackupRestore.value ? (
+                  <>
+                    <span class="i-mdi-arrow-left" />
+                    <span>{t('common.back')}</span>
+                  </>
+                ) : t('mod.backup.title')}
+              </span>
             )}
           </div>
           {isBothModsPresent.value && (
@@ -187,14 +202,22 @@ export default defineComponent({
               </div>
             </div>
           )}
-          {!isBothModsPresent.value && editorPart}
+          {!isBothModsPresent.value && (
+            <div class="flex-1 min-h-0 relative of-hidden">
+              <Transition name={showBackupRestore.value ? 'mod-slide-forward' : 'mod-slide-backward'}>
+                {showBackupRestore.value && editorConfig.value ? (
+                  <div key="backup" class={styles.pane}>
+                    <BackupRestoreView config={editorConfig.value} />
+                  </div>
+                ) : (
+                  <div key="editor" class={styles.pane}>
+                    {editorPart}
+                  </div>
+                )}
+              </Transition>
+            </div>
+          )}
         </div>}
-        {editorConfig.value && (
-          <BackupRestoreModal
-            v-model:show={showBackupRestore.value}
-            config={editorConfig.value}
-          />
-        )}
       </div>
     };
   }

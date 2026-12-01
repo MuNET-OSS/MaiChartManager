@@ -1,6 +1,6 @@
-import { computed, defineComponent, ref, watch, type PropType } from 'vue';
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Button, Modal, theme } from '@munet/ui';
+import { Button, theme } from '@munet/ui';
 import {
   formatConfigEntryValue,
   getNameForPath,
@@ -63,13 +63,14 @@ interface DisplaySectionDiff {
   readonly backupEnabled: boolean;
 }
 
+// 使用固定 rem 列宽，避免表头与正文因字体大小不同及操作按钮宽度变化导致错位
+const DIFF_GRID_COLS = 'grid cols-[minmax(8rem,12rem)_1fr_1fr_8rem] items-center gap-2';
+
 export default defineComponent({
   props: {
-    show: Boolean,
-    onUpdateShow: Function as PropType<(v: boolean) => void>,
     config: { type: Object as PropType<ConfigDto>, required: true },
   },
-  setup(props, { emit }) {
+  setup(props) {
     const { t, locale } = useI18n();
     const loading = ref(false);
     const backups = ref<NormalizedBackup[]>([]);
@@ -77,14 +78,6 @@ export default defineComponent({
     const restoredRecords = ref<Record<string, RestoredRecord>>({});
 
     let loadEpoch = 0;
-
-    const show = computed({
-      get: () => props.show,
-      set: (value: boolean) => {
-        props.onUpdateShow?.(value);
-        emit('update:show', value);
-      },
-    });
 
     const loadBackups = async () => {
       const epoch = ++loadEpoch;
@@ -116,13 +109,12 @@ export default defineComponent({
       }
     };
 
-    watch(() => props.show, (visible) => {
-      if (visible) {
-        void loadBackups();
-      } else {
-        ++loadEpoch;
-        restoredRecords.value = {};
-      }
+    onMounted(() => {
+      void loadBackups();
+    });
+
+    onBeforeUnmount(() => {
+      ++loadEpoch;
     });
 
     watch(selectedFileName, () => {
@@ -363,8 +355,8 @@ export default defineComponent({
       const highlightClass = restored
         ? 'bg-neutral-500/8 border-neutral-500/20'
         : side === 'backup'
-          ? 'bg-emerald-500/12 border-emerald-500/25'
-          : 'bg-red-500/12 border-red-500/25';
+          ? 'bg-red-500/12 border-red-500/25'
+          : 'bg-emerald-500/12 border-emerald-500/25';
 
       return (
         <div
@@ -379,33 +371,20 @@ export default defineComponent({
       );
     };
 
-    const renderSwitchRow = (
-      section: AquaMaiConfigSection,
-      item: NonNullable<DisplaySectionDiff['switchItem']>,
-    ) => (
-      <div
-        key={item.key}
-        class="grid cols-[minmax(8em,12em)_1fr_1fr_auto] items-center gap-2 py-1"
-      >
-        <div class="text-sm font-medium truncate" title={`${section.path}.Disabled`}>
-          {t('mod.backup.sectionEnabled')}
-        </div>
-        {renderValueCell(formatSwitchDisplay(item.backupEnabled), false, 'backup', item.restored)}
-        {renderValueCell(formatSwitchDisplay(item.currentEnabled), false, 'current', item.restored)}
-        <div class="flex items-center justify-end gap-2 min-w-6.5em">
-          {item.restored ? (
-            <>
-              <span class="text-xs c-green-6">{t('mod.backup.restored')}</span>
-              <Button size="small" onClick={() => undoRecord(item.key)}>
-                {t('mod.backup.undo')}
-              </Button>
-            </>
-          ) : (
-            <Button size="small" onClick={() => restoreSwitch(section.path, item.backupEnabled)}>
-              {t('mod.backup.restore')}
+    const renderActionCell = (key: string, restored: boolean, onRestore: () => void) => (
+      <div class="flex items-center justify-end gap-2">
+        {restored ? (
+          <>
+            <span class="text-xs c-green-6 shrink-0">{t('mod.backup.restored')}</span>
+            <Button size="small" onClick={() => undoRecord(key)}>
+              {t('mod.backup.undo')}
             </Button>
-          )}
-        </div>
+          </>
+        ) : (
+          <Button size="small" onClick={onRestore}>
+            {t('mod.backup.restore')}
+          </Button>
+        )}
       </div>
     );
 
@@ -419,7 +398,7 @@ export default defineComponent({
       return (
         <div
           key={item.key}
-          class="grid cols-[minmax(8em,12em)_1fr_1fr_auto] items-center gap-2 py-1"
+          class={[DIFF_GRID_COLS, 'py-1']}
         >
           <div class="text-sm truncate" title={item.entry.path}>
             {getNameForPath(
@@ -431,82 +410,126 @@ export default defineComponent({
           </div>
           {renderValueCell(backupDisplay.text, backupDisplay.muted, 'backup', item.restored)}
           {renderValueCell(currentDisplay.text, currentDisplay.muted, 'current', item.restored)}
-          <div class="flex items-center justify-end gap-2 min-w-6.5em">
-            {item.restored ? (
-              <>
-                <span class="text-xs c-green-6">{t('mod.backup.restored')}</span>
-                <Button size="small" onClick={() => undoRecord(item.key)}>
-                  {t('mod.backup.undo')}
-                </Button>
-              </>
-            ) : (
-              <Button
-                size="small"
-                onClick={() => restoreEntry(section, item.entry, item.backupValue, backupEnabled)}
-              >
-                {t('mod.backup.restore')}
-              </Button>
-            )}
-          </div>
+          {renderActionCell(item.key, item.restored, () =>
+            restoreEntry(section, item.entry, item.backupValue, backupEnabled),
+          )}
         </div>
       );
     };
 
-    const renderBackupList = () => {
-      if (loading.value) {
-        return (
-          <div class="h-full flex items-center justify-center gap-2 text-sm op-60">
-            <span class="i-mdi-loading animate-spin text-lg" />
-            <span>{t('common.loading')}</span>
-          </div>
-        );
-      }
+    const renderBackupList = () => (
+      <div class="flex flex-col gap-1 pr-1">
+        {backupEntries.value.map(({ backup, diffCount }) => {
+          const label = formatBackupTitle(backup);
+          const selected = selectedFileName.value === backup.fileName;
+          return (
+            <div
+              key={backup.fileName}
+              class={[
+                'px-3 py-2 rd cursor-pointer transition-colors flex flex-col gap-1',
+                selected && theme.value.listItemSelect,
+                theme.value.listItemHover,
+              ]}
+              onClick={() => {
+                selectedFileName.value = backup.fileName;
+              }}
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-mono truncate" title={backup.fileName}>
+                  {label.title}
+                </span>
+              </div>
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="op-55 truncate">{label.subtitle ?? ''}</span>
+                {backup.parseError !== null ? (
+                  <span class="c-orange-6 shrink-0">{t('mod.backup.parseFailed')}</span>
+                ) : diffCount > 0 ? (
+                  <span class="px-1.5 py-0.5 rd bg-[color-mix(in_oklab,var(--link-color)_16%,transparent)] text-[var(--link-color)] font-500 shrink-0">
+                    {t('mod.backup.diffCount', { count: diffCount })}
+                  </span>
+                ) : (
+                  <span class="op-50 shrink-0">{t('mod.backup.noDiff')}</span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
 
-      if (backupEntries.value.length === 0) {
-        return (
-          <div class="h-full flex items-center justify-center text-sm op-60 text-center px-2">
-            {t('mod.backup.empty')}
-          </div>
-        );
-      }
+    const renderSectionCard = (sectionDiff: DisplaySectionDiff) => {
+      const sectionTitle = getNameForPath(
+        sectionDiff.section.path,
+        sectionDiff.section.path.split('.').pop() ?? sectionDiff.section.path,
+        sectionDiff.section.attribute.comment.nameZh,
+        locale.value,
+      );
+      const { switchItem } = sectionDiff;
 
       return (
-        <div class="flex flex-col gap-1 pr-1">
-          {backupEntries.value.map(({ backup, diffCount }) => {
-            const label = formatBackupTitle(backup);
-            const selected = selectedFileName.value === backup.fileName;
-            return (
-              <div
-                key={backup.fileName}
-                class={[
-                  'px-3 py-2 rd cursor-pointer transition-colors flex flex-col gap-1',
-                  selected && theme.value.listItemSelect,
-                  theme.value.listItemHover,
-                ]}
-                onClick={() => {
-                  selectedFileName.value = backup.fileName;
-                }}
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-sm font-mono truncate" title={backup.fileName}>
-                    {label.title}
-                  </span>
-                </div>
-                <div class="flex items-center justify-between gap-2 text-xs">
-                  <span class="op-55 truncate">{label.subtitle ?? ''}</span>
-                  {backup.parseError !== null ? (
-                    <span class="c-orange-6 shrink-0">{t('mod.backup.parseFailed')}</span>
-                  ) : diffCount > 0 ? (
-                    <span class="px-1.5 py-0.5 rd bg-[color-mix(in_oklab,var(--link-color)_16%,transparent)] text-[var(--link-color)] font-500 shrink-0">
-                      {t('mod.backup.diffCount', { count: diffCount })}
-                    </span>
-                  ) : (
-                    <span class="op-50 shrink-0">{t('mod.backup.noDiff')}</span>
-                  )}
-                </div>
+        <div
+          key={sectionDiff.section.path}
+          class={['flex flex-col gap-1 px-3 py-2.5 rd-lg', theme.value.listItem]}
+        >
+          {switchItem ? (
+            <div
+              class={[
+                DIFF_GRID_COLS,
+                sectionDiff.entryItems.length > 0 && 'pb-2 border-b border-b-solid border-neutral-500/12',
+              ]}
+            >
+              <div class="font-600 text-base truncate" title={sectionDiff.section.path}>
+                {sectionTitle}
               </div>
-            );
-          })}
+              {renderValueCell(
+                formatSwitchDisplay(switchItem.backupEnabled),
+                false,
+                'backup',
+                switchItem.restored,
+              )}
+              {renderValueCell(
+                formatSwitchDisplay(switchItem.currentEnabled),
+                false,
+                'current',
+                switchItem.restored,
+              )}
+              {renderActionCell(switchItem.key, switchItem.restored, () =>
+                restoreSwitch(sectionDiff.section.path, switchItem.backupEnabled),
+              )}
+            </div>
+          ) : (
+            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-b-solid border-neutral-500/12">
+              <div class="font-600 text-base truncate" title={sectionDiff.section.path}>
+                {sectionTitle}
+              </div>
+              {sectionDiff.liveDiff && sectionDiff.liveDiff.diffCount > 1 && (
+                <Button
+                  size="small"
+                  onClick={() => restoreSectionDiff(sectionDiff.liveDiff!)}
+                >
+                  {t('mod.backup.restoreSection')}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {sectionDiff.entryItems.map((entryItem) =>
+            renderEntryRow(sectionDiff.section, sectionDiff.backupEnabled, entryItem),
+          )}
+
+          {switchItem
+            && sectionDiff.liveDiff
+            && sectionDiff.liveDiff.diffCount > 1
+            && (switchItem.backupEnabled || switchItem.restored) && (
+              <div class="flex justify-end pt-1">
+                <Button
+                  size="small"
+                  onClick={() => restoreSectionDiff(sectionDiff.liveDiff!)}
+                >
+                  {t('mod.backup.restoreSection')}
+                </Button>
+              </div>
+          )}
         </div>
       );
     };
@@ -551,42 +574,14 @@ export default defineComponent({
             </div>
           ) : (
             <div class="flex flex-col flex-1 min-h-0 gap-2">
-              <div class="grid cols-[minmax(8em,12em)_1fr_1fr_auto] items-center gap-2 px-2 text-xs font-600 op-60 shrink-0">
+              <div class={[DIFF_GRID_COLS, 'px-3 mr-1 text-xs font-600 op-60 shrink-0']}>
                 <div>{t('mod.backup.item')}</div>
                 <div>{t('mod.backup.backupValue')}</div>
                 <div>{t('mod.backup.currentValue')}</div>
-                <div class="min-w-6.5em text-right" />
+                <div />
               </div>
               <div class="flex-1 min-h-0 of-y-auto cst pr-1 flex flex-col gap-3">
-                {displaySections.value.map((sectionDiff) => (
-                  <div
-                    key={sectionDiff.section.path}
-                    class="flex flex-col gap-1 p-2.5 rd-lg border border-solid border-neutral-500/20"
-                  >
-                    <div class="flex items-center justify-between gap-2 pb-1 border-b border-b-solid border-neutral-500/12">
-                      <div class="font-600 text-base truncate" title={sectionDiff.section.path}>
-                        {getNameForPath(
-                          sectionDiff.section.path,
-                          sectionDiff.section.path.split('.').pop() ?? sectionDiff.section.path,
-                          sectionDiff.section.attribute.comment.nameZh,
-                          locale.value,
-                        )}
-                      </div>
-                      {sectionDiff.liveDiff && sectionDiff.liveDiff.diffCount > 1 && (
-                        <Button
-                          size="small"
-                          onClick={() => restoreSectionDiff(sectionDiff.liveDiff!)}
-                        >
-                          {t('mod.backup.restoreSection')}
-                        </Button>
-                      )}
-                    </div>
-                    {sectionDiff.switchItem && renderSwitchRow(sectionDiff.section, sectionDiff.switchItem)}
-                    {sectionDiff.entryItems.map((entryItem) =>
-                      renderEntryRow(sectionDiff.section, sectionDiff.backupEnabled, entryItem),
-                    )}
-                  </div>
-                ))}
+                {displaySections.value.map(renderSectionCard)}
               </div>
             </div>
           )}
@@ -595,21 +590,27 @@ export default defineComponent({
     };
 
     return () => (
-      <Modal
-        width="min(92vw, 76em)"
-        innerClass="h-[min(85dvh,48em)]"
-        title={t('mod.backup.title')}
-        v-model:show={show.value}
-      >
-        <div class="h-full min-h-0 grid cols-[16em_1fr] max-[760px]:cols-1 max-[760px]:rows-[12em_1fr] gap-4">
-          <div class="min-h-0 of-y-auto cst border-r max-[760px]:border-r-0 max-[760px]:border-b border-solid border-neutral-500/20 pr-2 max-[760px]:pr-0 max-[760px]:pb-2">
-            {renderBackupList()}
+      <div class="h-full min-h-0 flex flex-col">
+        {loading.value ? (
+          <div class="flex-1 flex items-center justify-center gap-2 text-sm op-60">
+            <span class="i-mdi-loading animate-spin text-lg" />
+            <span>{t('common.loading')}</span>
           </div>
-          <div class="min-h-0 overflow-hidden">
-            {renderDiffPanel()}
+        ) : backupEntries.value.length === 0 ? (
+          <div class="flex-1 flex items-center justify-center text-sm op-60 text-center px-2">
+            {t('mod.backup.empty')}
           </div>
-        </div>
-      </Modal>
+        ) : (
+          <div class="grid cols-[15em_1fr] max-[760px]:cols-1 max-[760px]:rows-[12em_1fr] gap-4 flex-1 min-h-0">
+            <div class="min-h-0 of-y-auto cst border-r max-[760px]:border-r-0 max-[760px]:border-b border-solid border-neutral-500/20 pr-2 max-[760px]:pr-0 max-[760px]:pb-2">
+              {renderBackupList()}
+            </div>
+            <div class="min-h-0 overflow-hidden">
+              {renderDiffPanel()}
+            </div>
+          </div>
+        )}
+      </div>
     );
   },
 });

@@ -412,7 +412,6 @@ mod:
     item: 設定項
     backupValue: 備份
     currentValue: 目前
-    sectionEnabled: 啟用狀態
     restore: 還原
     restoreSection: 還原此欄位
     restoreAll: 全部還原

@@ -447,7 +447,6 @@ mod:
     item: Option
     backupValue: Backup
     currentValue: Current
-    sectionEnabled: Enabled
     restore: Restore
     restoreSection: Restore Section
     restoreAll: Restore All
