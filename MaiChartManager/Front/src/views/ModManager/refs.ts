@@ -9,6 +9,7 @@ import { compareVersions } from "./shouldShowUpdateController";
 // 请求参数 ref
 const forceDefaultRef = ref(false);
 const skipSignatureCheckRef = ref(false);
+export const configSignatureSkipped = ref(false);
 
 // 错误信息
 export const configReadErr = ref('');
@@ -63,6 +64,7 @@ export { aquaMaiConfig, configLoading };
 export const updateAquaMaiConfig = async (forceDefault = false, skipSignatureCheck = false) => {
   forceDefaultRef.value = forceDefault;
   skipSignatureCheckRef.value = skipSignatureCheck;
+  configSignatureSkipped.value = skipSignatureCheck;
   configJustLoaded.value = true;
   await executeGetConfig();
   await nextTick();

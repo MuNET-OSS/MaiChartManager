@@ -29,9 +29,14 @@ public class ConfigurationController : ControllerBase
     {
         var dllPath = await modConfigService.GetAquaMaiDllPath();
         var configSortYaml = ReadConfigSortYaml(dllPath);
-        var shouldSkipSignatureCheck = skipSignatureCheck || !string.Equals(dllPath, ModPaths.AquaMaiDllInstalledPath, StringComparison.OrdinalIgnoreCase);
-        var config = await modConfigService.GetCurrentAquaMaiConfig(forceDefault, shouldSkipSignatureCheck);
+        var config = await modConfigService.GetCurrentAquaMaiConfig(forceDefault, skipSignatureCheck);
         return AquaMaiConfigDto.From(config, configSortYaml);
+    }
+
+    [HttpGet]
+    public async Task<IReadOnlyList<AquaMaiConfigBackupDto>> GetAquaMaiConfigBackups(bool skipSignatureCheck = false, CancellationToken ct = default)
+    {
+        return await modConfigService.GetAquaMaiConfigBackups(skipSignatureCheck, ct);
     }
 
     [HttpPut]

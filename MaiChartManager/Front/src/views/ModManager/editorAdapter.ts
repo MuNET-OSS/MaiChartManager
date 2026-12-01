@@ -21,7 +21,7 @@ import type {
 // 这里只做一件事：apiGen 生成的类型一律是可选的（Swashbuckle 没有输出 required），
 // 收窄成编辑器要求的非可选形状。
 
-const toConfigValue = (value: unknown): ConfigValue => {
+export const toConfigValue = (value: unknown): ConfigValue => {
   if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return value;
   }

@@ -396,6 +396,24 @@ mod:
     message: AquaMai 和 MuMod 同时存在，请选择保留哪一个
     deleteAquaMai: 删除 AquaMai
     deleteMuMod: 删除 MuMod
+  backup:
+    title: 备份恢复
+    empty: 暂无历史备份
+    diffCount: '{count} 项差异'
+    noDiff: 无差异
+    parseFailed: 无法解析
+    identical: 与当前配置一致
+    item: 配置项
+    backupValue: 备份
+    currentValue: 当前
+    sectionEnabled: 启用状态
+    restore: 恢复
+    restoreSection: 恢复此栏目
+    restoreAll: 全部恢复
+    restored: 已恢复
+    undo: 撤销
+    emptyValue: (空)
+    loadFailed: 加载备份列表失败
   pdx:
     noDevice: 未检测到 PDX 设备
     deviceCount: 检测到 {count} 个 PDX 设备

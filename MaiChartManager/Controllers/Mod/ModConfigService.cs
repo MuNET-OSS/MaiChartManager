@@ -1,8 +1,19 @@
+using System.Globalization;
+using System.Text.Json;
+using AquaMai.Config.Dto;
 using AquaMai.Config.HeadlessLoader;
 using AquaMai.Config.Interfaces;
 using MaiChartManager.Utils;
 
 namespace MaiChartManager.Controllers.Mod;
+
+public record AquaMaiConfigBackupDto(
+    string FileName,
+    DateTimeOffset Timestamp,
+    IReadOnlyDictionary<string, bool>? SectionOverrides,
+    IReadOnlyDictionary<string, JsonElement>? EntryOverrides,
+    string? ParseError
+);
 
 public class ModConfigService
 {
@@ -98,12 +109,12 @@ public class ModConfigService
         }
     }
 
-    public async Task<IConfig> GetCurrentAquaMaiConfig(bool forceDefault = false, bool skipSignatureCheck = false, CancellationToken ct = default)
+    private async Task<HeadlessConfigInterface> LoadConfigInterface(bool skipSignatureCheck, CancellationToken ct)
     {
         var dllPath = await GetAquaMaiDllPath(ct);
-
         var binary = await File.ReadAllBytesAsync(dllPath, ct);
-        if (!skipSignatureCheck)
+        var shouldSkipSignatureCheck = skipSignatureCheck || !string.Equals(dllPath, ModPaths.AquaMaiDllInstalledPath, StringComparison.OrdinalIgnoreCase);
+        if (!shouldSkipSignatureCheck)
         {
             var sigResult = AquaMaiSignatureV2.VerifySignature(binary);
             if (sigResult.Status != AquaMaiSignatureV2.VerifyStatus.Valid)
@@ -112,8 +123,14 @@ public class ModConfigService
             }
         }
         var configInterface = HeadlessConfigLoader.LoadFromPacked(binary);
-        var config = configInterface.CreateConfig();
         CheckConfigApiVersion(configInterface);
+        return configInterface;
+    }
+
+    public async Task<IConfig> GetCurrentAquaMaiConfig(bool forceDefault = false, bool skipSignatureCheck = false, CancellationToken ct = default)
+    {
+        var configInterface = await LoadConfigInterface(skipSignatureCheck, ct);
+        var config = configInterface.CreateConfig();
         if (File.Exists(ModPaths.AquaMaiConfigPath) && !forceDefault)
         {
             try
@@ -145,5 +162,103 @@ public class ModConfigService
         }
 
         return config;
+    }
+
+    public async Task<IReadOnlyList<AquaMaiConfigBackupDto>> GetAquaMaiConfigBackups(bool skipSignatureCheck = false, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(StaticSettings.GamePath) || !Directory.Exists(ModPaths.AquaMaiConfigBackupDirPath))
+        {
+            return [];
+        }
+
+        var files = Directory.GetFiles(ModPaths.AquaMaiConfigBackupDirPath, "*.toml");
+        if (files.Length == 0)
+        {
+            return [];
+        }
+
+        var backupFiles = files
+            .Select(filePath =>
+            {
+                var fileName = Path.GetFileName(filePath);
+                var stem = Path.GetFileNameWithoutExtension(filePath);
+                var timestamp = DateTime.TryParseExact(
+                    stem,
+                    "yyyy-MM-dd_HH-mm-ss",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeLocal,
+                    out var parsed)
+                    ? new DateTimeOffset(parsed)
+                    : new DateTimeOffset(File.GetLastWriteTime(filePath));
+                return (filePath, fileName, timestamp);
+            })
+            .OrderByDescending(x => x.timestamp)
+            .ThenByDescending(x => x.fileName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var configInterface = await LoadConfigInterface(skipSignatureCheck, ct);
+        // SetEntryValue 会写回 ReflectionField.Value，复用同一个 ReflectionManager 时每次解析前必须恢复默认值
+        var defaultFieldValues = configInterface.ReflectionManager.Entries
+            .Select(entry => (entry, value: entry.Field.GetValue(null)))
+            .ToArray();
+
+        var results = new List<AquaMaiConfigBackupDto>(backupFiles.Length);
+        foreach (var (filePath, fileName, timestamp) in backupFiles)
+        {
+            foreach (var (entry, defaultValue) in defaultFieldValues)
+            {
+                entry.Field.SetValue(null, defaultValue);
+            }
+
+            try
+            {
+                var toml = await File.ReadAllTextAsync(filePath, ct);
+                var config = configInterface.CreateConfig();
+                var view = configInterface.CreateConfigView(toml);
+                var migrationManager = configInterface.GetConfigMigrationManager();
+
+                if (migrationManager.GetVersion(view) != migrationManager.LatestVersion)
+                {
+                    view = migrationManager.Migrate(view);
+                }
+
+                configInterface.GetConfigParser().Parse(config, view);
+
+                var sectionOverrides = new Dictionary<string, bool>();
+                var entryOverrides = new Dictionary<string, JsonElement>();
+                foreach (var section in config.ReflectionManager.Sections)
+                {
+                    var sectionState = config.GetSectionState(section);
+                    var effectiveEnabled = section.Attribute.AlwaysEnabled || sectionState.Enabled;
+                    if (!section.Attribute.AlwaysEnabled && sectionState.Enabled != sectionState.DefaultEnabled)
+                    {
+                        sectionOverrides[section.Path] = sectionState.Enabled;
+                    }
+
+                    // 禁用栏目下的条目不会生效，保存时也会跳过
+                    if (!effectiveEnabled)
+                    {
+                        continue;
+                    }
+
+                    foreach (var entry in section.Entries)
+                    {
+                        var entryState = config.GetEntryState(entry);
+                        if (!Equals(entryState.Value, entryState.DefaultValue))
+                        {
+                            entryOverrides[entry.Path] = AquaMaiConfigDto.SerializeValue(entryState.Value);
+                        }
+                    }
+                }
+
+                results.Add(new AquaMaiConfigBackupDto(fileName, timestamp, sectionOverrides, entryOverrides, null));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                results.Add(new AquaMaiConfigBackupDto(fileName, timestamp, null, null, ex.Message));
+            }
+        }
+
+        return results;
     }
 }

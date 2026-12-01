@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n';
 import { Button, addToast, Radio } from '@munet/ui';
 import { debounce } from 'perfect-debounce';
 import AquaMaiSignatureStatusDisplay from "./AquaMaiSignatureStatusDisplay";
+import BackupRestoreModal from "./BackupRestoreModal";
 import { useAsyncState } from '@vueuse/core';
 import { aquaMaiConfig as config, configReadErr, configReadErrTitle, updateAquaMaiConfig, configJustLoaded, muModChannel, isBothModsPresent, updateMuModChannel } from "./refs";
 
@@ -20,6 +21,7 @@ export default defineComponent({
 
     const { t } = useI18n();
     const editorConfig = ref<EditorConfigDto>();
+    const showBackupRestore = ref(false);
     const { isLoading: installingMelonLoader, execute: installMelonLoader } = useAsyncState(async () => {
       await api.InstallMelonLoader()
       await updateModInfo()
@@ -162,6 +164,11 @@ export default defineComponent({
             <Button onClick={() => api.KillGameProcess()}>
               {t('mod.killGameProcess')}
             </Button>
+            {editorConfig.value && !isBothModsPresent.value && (
+              <Button onClick={() => { showBackupRestore.value = true; }}>
+                {t('mod.backup.title')}
+              </Button>
+            )}
             {isMuModMode.value && (
               <div class="flex gap-2 items-center">
                 <span class="shrink-0">{t('mod.mumodChannel')}:</span>
@@ -182,6 +189,12 @@ export default defineComponent({
           )}
           {!isBothModsPresent.value && editorPart}
         </div>}
+        {editorConfig.value && (
+          <BackupRestoreModal
+            v-model:show={showBackupRestore.value}
+            config={editorConfig.value}
+          />
+        )}
       </div>
     };
   }
