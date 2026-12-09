@@ -1,4 +1,4 @@
-﻿using MaiChartManager.Attributes;
+using MaiChartManager.Attributes;
 using MaiChartManager.Platform;
 using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Mvc;
@@ -119,15 +119,14 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
             }
         }
 
-        if (!StaticSettings.ADirRegex().IsMatch(destName) || StaticSettings.AssetsDirs.Contains(destName))
+        await settings.PublishAssetDir(destName, true, stage =>
         {
-            destName = settings.GetFreeAssetDir();
-        }
-
-        var dest = Path.Combine(StaticSettings.StreamingAssets, destName);
-        logger.LogInformation("Src: {src} Dest: {dest}", src, dest);
-        PlatformFile.CopyDirectory(src, dest);
-        await settings.RescanAll();
+            var relative = Path.GetRelativePath(src, stage);
+            if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                throw new IOException("不能导入包含目标目录的文件夹。");
+            PlatformFile.CopyDirectory(src, stage);
+            return Task.CompletedTask;
+        }, HttpContext.RequestAborted);
     }
 
     public record UploadAssetDirResult(string DirName);

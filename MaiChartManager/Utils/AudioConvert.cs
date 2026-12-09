@@ -1,4 +1,4 @@
-﻿using NAudio.Lame;
+using NAudio.Lame;
 using Standart.Hash.xxHash;
 using FFMpegCore;
 
@@ -57,20 +57,35 @@ public static class AudioConvert
         return await GetCachedWavPath(acbPath, awbPath);
     }
 
+    private static readonly SemaphoreSlim WavCacheGate = new(1, 1);
+
     public static async Task<string> GetCachedWavPath(string acbPath, string awbPath)
     {
-        string hash;
-        await using (var readStream = File.OpenRead(awbPath))
+        static async Task<ulong> Hash(string path)
         {
-            hash = (await xxHash64.ComputeHashAsync(readStream)).ToString();
+            await using var stream = File.OpenRead(path);
+            return await xxHash64.ComputeHashAsync(stream);
         }
 
-        var cachePath = Path.Combine(StaticSettings.tempPath, hash + ".wav");
-        if (File.Exists(cachePath)) return cachePath;
-
-        var wav = Audio.AcbToWav(acbPath);
-        await File.WriteAllBytesAsync(cachePath, wav);
-        return cachePath;
+        // Unity and Practice can request the same bank. Serialize reads too: the native
+        // decoder may open an AWB for read/write, which conflicts with File.OpenRead.
+        await WavCacheGate.WaitAsync();
+        string? temporary = null;
+        try
+        {
+            // ACB selects the waveform; equal AWB bytes do not necessarily mean equal audio.
+            var cachePath = Path.Combine(StaticSettings.tempPath, $"{await Hash(acbPath):x16}-{await Hash(awbPath):x16}.wav");
+            if (File.Exists(cachePath)) return cachePath;
+            temporary = cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            await File.WriteAllBytesAsync(temporary, Audio.AcbToWav(acbPath));
+            File.Move(temporary, cachePath, overwrite: true);
+            return cachePath;
+        }
+        finally
+        {
+            try { if (temporary != null) File.Delete(temporary); }
+            finally { WavCacheGate.Release(); }
+        }
     }
 
     public static byte[] ConvertWavToMp3(byte[] wav, ID3TagData? tagData = null)

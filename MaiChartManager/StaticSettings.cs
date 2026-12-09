@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 using System.Xml;
 using AquaMai.Config.Interfaces;
 using MaiChartManager.Models;
@@ -91,6 +91,53 @@ public partial class StaticSettings
         return Directory.EnumerateDirectories(parent)
             .FirstOrDefault(d => string.Equals(Path.GetFileName(d), name, StringComparison.OrdinalIgnoreCase));
     }
+
+    private readonly SemaphoreSlim assetPublication = new(1, 1);
+
+    // Import and generation both publish only complete Opts, then run the normal library scan.
+    internal async Task<string> PublishAssetDir(string? requested, bool allowRename, Func<string, Task> prepare, CancellationToken token = default)
+    {
+        await assetPublication.WaitAsync(token);
+        try
+        {
+            var root = StreamingAssets;
+            var name = requested ?? "";
+            bool Taken(string n) => Directory.EnumerateFileSystemEntries(root).Any(p => string.Equals(Path.GetFileName(p), n, StringComparison.OrdinalIgnoreCase));
+            bool Valid(string n) => n.Length == 4 && ADirRegex().IsMatch(n) && n != "A000";
+            if (!Valid(name) || Taken(name))
+            {
+                if (!allowRename) throw new IOException("Opt 名称无效或已被占用，不会覆盖。");
+                name = GetFreeAssetDir();
+            }
+            if (!Valid(name) || Taken(name)) throw new IOException("没有可用的 Opt 名称。");
+            var destination = Path.Combine(root, name);
+            var stage = Directory.CreateDirectory(Path.Combine(root, $".mcm-import-{Guid.NewGuid():N}"));
+            bool published = false;
+            try
+            {
+                await prepare(stage.FullName);
+                token.ThrowIfCancellationRequested();
+                if (StreamingAssets != root) throw new IOException("游戏目录已切换，未导入。");
+                if (Taken(name)) throw new IOException("Opt 已被占用，不会覆盖。");
+                if (OperatingSystem.IsLinux())
+                {
+                    // A plain Unix rename can replace an existing empty directory.
+                    if (RenameNoReplace(-100, stage.FullName, -100, destination, 1) != 0)
+                        throw new IOException("无法发布新 Opt，不会覆盖目标。", new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error()));
+                }
+                else Directory.Move(stage.FullName, destination);
+                published = true;
+                try { await RescanAll(); }
+                catch (Exception ex) { throw new IOException($"{name} 已写入，但重新扫描失败。请刷新曲库，不要重新生成。", ex); }
+                return name;
+            }
+            finally { if (!published && Directory.Exists(stage.FullName)) stage.Delete(true); }
+        }
+        finally { assetPublication.Release(); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "renameat2", SetLastError = true)]
+    private static extern int RenameNoReplace(int oldDir, string oldPath, int newDir, string newPath, uint flags);
 
     public int gameVersion;
     private List<MusicXmlWithABJacket> _musicList = [];
