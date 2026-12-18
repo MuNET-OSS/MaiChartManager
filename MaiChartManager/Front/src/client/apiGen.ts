@@ -611,6 +611,7 @@ export interface SettingsDto {
   noScale?: boolean;
   ignoreLevel?: boolean;
   disableBga?: boolean;
+  enablePreviewMovie?: boolean;
   convertJacketToAssetBundle?: boolean;
   /** @format int32 */
   uiZoom?: number;

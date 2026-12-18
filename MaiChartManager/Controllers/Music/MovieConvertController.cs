@@ -22,6 +22,8 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
     [HttpHead]
     public async Task<ActionResult> GetPreviewMovie(int id, string assetDir)
     {
+        if (!StaticSettings.Config.EnablePreviewMovie) return NotFound(); // 如果配置项被关闭，则一律按没有PV处理
+
         var mp4Path = await GetMovieCachedMp4Path(id, assetDir);
         if (mp4Path != null) return PhysicalFile(mp4Path, "video/mp4", enableRangeProcessing: true); 
         else return NotFound();
