@@ -86,6 +86,7 @@ public partial class AppMain : ISingleInstance
 
             Directory.CreateDirectory(StaticSettings.appData);
             Directory.CreateDirectory(StaticSettings.tempPath);
+            MediaCache.CleanUp(isStartup: true);
             InitConfiguration();
 
             // 初始化语言设置

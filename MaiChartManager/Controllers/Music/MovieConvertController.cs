@@ -43,16 +43,10 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
             var cachePath = GenerateMovieCachePath(moviePath);
             if (!System.IO.File.Exists(cachePath))
             {
-                // 之所以要用一个tempOutputPath、而不是直接输出到cachePath，是为了防止明明转换没有正常完成（比如转到一半直接结束进程了），但是不完整的视频占据了正确的文件名，导致后面在调用时，误以为视频已被正确地生成并缓存，的情况。
-                var tempOutputPath = Path.Combine(StaticSettings.tempPath, ".tmp." + Path.GetFileName(cachePath));
                 var stopwatch = Stopwatch.StartNew();
-                try
-                {
-                    await VideoConvert.ConvertUsmToMp4(moviePath, tempOutputPath);
-                    System.IO.File.Move(tempOutputPath, cachePath, true);
-                    logger.LogInformation("GetMovieCachedMp4Path：已将{src}转码为{dst}，耗时{elapsed}ms", moviePath, cachePath, stopwatch.ElapsedMilliseconds);
-                }
-                finally { System.IO.File.Delete(tempOutputPath); }
+                // 使用MediaCache提供的原子写入方法，避免转换中断后留下文件名正确但内容不完整的视频。
+                await MediaCache.WriteAsync(cachePath, tempPath => VideoConvert.ConvertUsmToMp4(moviePath, tempPath));
+                logger.LogInformation("GetMovieCachedMp4Path：已将{src}转码为{dst}，耗时{elapsed}ms", moviePath, cachePath, stopwatch.ElapsedMilliseconds);
             }
             return cachePath;
         }
