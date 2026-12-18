@@ -1,4 +1,7 @@
-﻿using System.Text.Json;
+﻿using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,6 +17,53 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
     };
 
     private record SseErrorPayload(string Message, string? Detail);
+
+    [HttpGet]
+    [HttpHead]
+    public async Task<ActionResult> GetPreviewMovie(int id, string assetDir)
+    {
+        var mp4Path = await GetMovieCachedMp4Path(id, assetDir);
+        if (mp4Path != null) return PhysicalFile(mp4Path, "video/mp4", enableRangeProcessing: true); 
+        else return NotFound();
+    }
+    
+    [NonAction]
+    public async Task<string?> GetMovieCachedMp4Path(int id, string assetDir)
+    {
+        id %= 10000;
+        if (!StaticSettings.MovieDataMap.TryGetValue(id, out var moviePath) || !System.IO.File.Exists(moviePath))
+            return null;
+        var ext = Path.GetExtension(moviePath);
+        if (ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+            return moviePath; // 已经是MP4，直接返回
+        else if (ext.Equals(".dat", StringComparison.OrdinalIgnoreCase) || ext.Equals(".usm", StringComparison.OrdinalIgnoreCase))
+        { // 需要进行转码
+            var cachePath = GenerateMovieCachePath(moviePath);
+            if (!System.IO.File.Exists(cachePath))
+            {
+                // 之所以要用一个tempOutputPath、而不是直接输出到cachePath，是为了防止明明转换没有正常完成（比如转到一半直接结束进程了），但是不完整的视频占据了正确的文件名，导致后面在调用时，误以为视频已被正确地生成并缓存，的情况。
+                var tempOutputPath = Path.Combine(StaticSettings.tempPath, ".tmp." + Path.GetFileName(cachePath));
+                var stopwatch = Stopwatch.StartNew();
+                try
+                {
+                    await VideoConvert.ConvertUsmToMp4(moviePath, tempOutputPath);
+                    System.IO.File.Move(tempOutputPath, cachePath, true);
+                    logger.LogInformation("GetMovieCachedMp4Path：已将{src}转码为{dst}，耗时{elapsed}ms", moviePath, cachePath, stopwatch.ElapsedMilliseconds);
+                }
+                finally { System.IO.File.Delete(tempOutputPath); }
+            }
+            return cachePath;
+        }
+        else return null; // 不是MP4也不是dat/usm，那我也不知道该怎么办了，当没有吧
+    }
+
+    private static string GenerateMovieCachePath(string moviePath)
+    {
+        var fileInfo = new FileInfo(moviePath);
+        var cacheKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{fileInfo.FullName}\0{fileInfo.Length}\0{fileInfo.LastWriteTimeUtc.Ticks}")));
+        return Path.Combine(StaticSettings.tempPath, $"Movie_{cacheKey}.mp4");
+    }
 
     public enum SetMovieEventType
     {

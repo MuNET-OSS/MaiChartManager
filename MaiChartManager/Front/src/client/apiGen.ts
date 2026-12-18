@@ -107,6 +107,20 @@ export interface AppVersionResult {
   export?: boolean;
 }
 
+export interface AquaMaiHints {
+  touchPort1p?: string | null;
+  touchPort2p?: string | null;
+  /** @format int32 */
+  touchBaudRate?: number | null;
+  ledPort1p?: string | null;
+  ledPort2p?: string | null;
+  adxHidEnabled?: boolean | null;
+  maimollerEnabled?: boolean | null;
+  pdxTouchEnabled?: boolean | null;
+  pdxPath1p?: string | null;
+  pdxPath2p?: string | null;
+}
+
 export interface AudioPreviewTime {
   /** @format double */
   startTime?: number;
@@ -198,6 +212,14 @@ export interface DeleteAssetRequest {
   assetDir?: string | null;
   type?: AssetType;
   fileName?: string | null;
+}
+
+export interface DiscoveryResult {
+  serialPorts?: SerialDeviceCandidate[] | null;
+  hidDevices?: HidDeviceCandidate[] | null;
+  usbDevices?: UsbDeviceCandidate[] | null;
+  recommendedSetups?: RecommendedSetup[] | null;
+  aquaMaiHints?: AquaMaiHints;
 }
 
 export interface EnsureCacheResultDto {
@@ -318,6 +340,31 @@ export interface GetAssetsDirsResult {
   dirName?: string | null;
   subFiles?: string[] | null;
   version?: string | null;
+}
+
+export interface HardwareBridgeStatusDto {
+  available?: boolean;
+  platform?: string | null;
+}
+
+export interface HidCollectionInfo {
+  /** @format int32 */
+  usagePage?: number;
+  /** @format int32 */
+  usage?: number;
+}
+
+export interface HidDeviceCandidate {
+  id?: string | null;
+  /** @format int32 */
+  vendorId?: number;
+  /** @format int32 */
+  productId?: number;
+  productName?: string | null;
+  deviceKind?: string | null;
+  playerSide?: string | null;
+  collections?: HidCollectionInfo[] | null;
+  recommendationReason?: string | null;
 }
 
 export interface ImportChartCheckResult {
@@ -447,6 +494,20 @@ export interface PutAssetDirTxtValueRequest {
   content?: string | null;
 }
 
+export interface RecommendedSetup {
+  mode?: string | null;
+  confidence?: string | null;
+  reason?: string | null;
+  autoConnect?: boolean;
+  playerSide?: string | null;
+  touchSerialId?: string | null;
+  /** @format int32 */
+  touchBaudRate?: number | null;
+  ledSerialId?: string | null;
+  hidDeviceId?: string | null;
+  usbDeviceId?: string | null;
+}
+
 export interface RequestCopyToRequest {
   music?: MusicIdAndAssetDirPair[] | null;
   removeEvents?: boolean;
@@ -515,6 +576,24 @@ export interface SectionState {
   enabled?: boolean;
 }
 
+export interface SerialDeviceCandidate {
+  id?: string | null;
+  portName?: string | null;
+  friendlyName?: string | null;
+  /** @format int32 */
+  vendorId?: number | null;
+  /** @format int32 */
+  productId?: number | null;
+  location?: string | null;
+  recommendedFor?: string[] | null;
+  recommendationReason?: string | null;
+}
+
+export interface SerialProbeResult {
+  detected?: string | null;
+  detail?: string | null;
+}
+
 export interface SetAudioPreviewRequest {
   /** @format double */
   startTime?: number;
@@ -541,6 +620,22 @@ export interface SettingsDto {
 
 export interface UploadAssetDirResult {
   dirName?: string | null;
+}
+
+export interface UsbDeviceCandidate {
+  id?: string | null;
+  /** @format int32 */
+  vendorId?: number;
+  /** @format int32 */
+  productId?: number;
+  productName?: string | null;
+  /** @format int32 */
+  interfaceNumber?: number;
+  deviceKind?: string | null;
+  playerSide?: string | null;
+  location?: string | null;
+  serialNumber?: string | null;
+  recommendationReason?: string | null;
 }
 
 export interface VerifyResult {
@@ -1880,6 +1975,57 @@ export class Api<
     /**
      * No description
      *
+     * @tags HardwareBridge
+     * @name HardwareBridgeStatus
+     * @request GET:/MaiChartManagerServlet/HardwareBridgeStatusApi
+     */
+    HardwareBridgeStatus: (params: RequestParams = {}) =>
+      this.request<HardwareBridgeStatusDto, any>({
+        path: `/MaiChartManagerServlet/HardwareBridgeStatusApi`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags HardwareBridge
+     * @name HardwareBridgeDiscover
+     * @request GET:/MaiChartManagerServlet/HardwareBridgeDiscoverApi
+     */
+    HardwareBridgeDiscover: (params: RequestParams = {}) =>
+      this.request<DiscoveryResult, any>({
+        path: `/MaiChartManagerServlet/HardwareBridgeDiscoverApi`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags HardwareBridge
+     * @name HardwareBridgeProbeSerial
+     * @request POST:/MaiChartManagerServlet/HardwareBridgeProbeSerialApi
+     */
+    HardwareBridgeProbeSerial: (
+      query?: {
+        portName?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<SerialProbeResult, any>({
+        path: `/MaiChartManagerServlet/HardwareBridgeProbeSerialApi`,
+        method: "POST",
+        query: query,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
      * @tags ImageToAbTool
      * @name ImageToAbTool
      * @request POST:/MaiChartManagerServlet/ImageToAbToolApi
@@ -2296,6 +2442,44 @@ export class Api<
         method: "POST",
         body: data,
         type: ContentType.FormData,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags MovieConvert
+     * @name GetPreviewMovie
+     * @request GET:/MaiChartManagerServlet/GetPreviewMovieApi/{assetDir}/{id}
+     */
+    GetPreviewMovie: (
+      id: number,
+      assetDir: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/GetPreviewMovieApi/${assetDir}/${id}`,
+        method: "GET",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags MovieConvert
+     * @name GetPreviewMovie2
+     * @request HEAD:/MaiChartManagerServlet/GetPreviewMovieApi/{assetDir}/{id}
+     * @originalName GetPreviewMovie
+     * @duplicate
+     */
+    GetPreviewMovie2: (
+      id: number,
+      assetDir: string,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/GetPreviewMovieApi/${assetDir}/${id}`,
+        method: "HEAD",
         ...params,
       }),
 
