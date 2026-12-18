@@ -69,7 +69,7 @@ public static class AudioConvert
         if (File.Exists(cachePath)) return cachePath;
 
         var wav = Audio.AcbToWav(acbPath);
-        await File.WriteAllBytesAsync(cachePath, wav);
+        await MediaCache.WriteAsync(cachePath, tempPath => File.WriteAllBytesAsync(tempPath, wav));
         return cachePath;
     }
 

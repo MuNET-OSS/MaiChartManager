@@ -6,6 +6,15 @@ namespace MaiChartManager.Utils;
 
 public static class VideoConvert
 {
+    public static string? ResolveMoviePath(int id, string assetDir)
+    {
+        if (!StaticSettings.AssetsDirs.Contains(assetDir, StringComparer.OrdinalIgnoreCase)) return null;
+        id %= 10000;
+        return new[] { ".dat", ".usm", ".mp4" }
+            .Select(ext => PathUtils.ResolveIgnoreCase(StaticSettings.StreamingAssets, assetDir, "MovieData", $"{id:000000}{ext}"))
+            .FirstOrDefault(File.Exists);
+    }
+
     public enum HardwareAccelerationStatus
     {
         Pending,

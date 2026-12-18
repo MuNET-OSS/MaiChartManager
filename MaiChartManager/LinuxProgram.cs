@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Photino.NET;
 using FFMpegCore;
+using MaiChartManager.Utils;
 
 namespace MaiChartManager;
 
@@ -12,6 +13,7 @@ public static class LinuxProgram
     {
         Directory.CreateDirectory(StaticSettings.appData);
         Directory.CreateDirectory(StaticSettings.tempPath);
+        MediaCache.CleanUp(isStartup: true);
         InitConfiguration();
         ConfigureFfmpeg();
 

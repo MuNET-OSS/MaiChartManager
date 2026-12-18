@@ -709,6 +709,7 @@ settings:
   importOptions: Import Options
   ignoreLevel: Ignore level, exclude from B50
   disableBga: Don't import BGA even if present
+  enablePreviewMovie: Load PV during chart preview (may slow down loading; disable on low-performance devices)
   videoOptions: Video Options
   movieCodec: PV Codec
   yuv420p: Use YUV420P color space when converting USM

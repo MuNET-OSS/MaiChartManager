@@ -1,4 +1,7 @@
-﻿using System.Text.Json;
+﻿using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,6 +17,48 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
     };
 
     private record SseErrorPayload(string Message, string? Detail);
+
+    [HttpGet]
+    [HttpHead]
+    public async Task<ActionResult> GetPreviewMovie(int id, string assetDir)
+    {
+        if (!StaticSettings.Config.EnablePreviewMovie) return NotFound(); // 如果配置项被关闭，则一律按没有PV处理
+
+        var mp4Path = await GetMovieCachedMp4Path(id, assetDir);
+        if (mp4Path != null) return PhysicalFile(mp4Path, "video/mp4", enableRangeProcessing: true); 
+        else return NotFound();
+    }
+    
+    [NonAction]
+    public async Task<string?> GetMovieCachedMp4Path(int id, string assetDir)
+    {
+        var moviePath = VideoConvert.ResolveMoviePath(id, assetDir);
+        if (moviePath is null) return null;
+        var ext = Path.GetExtension(moviePath);
+        if (ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+            return moviePath; // 已经是MP4，直接返回
+        else if (ext.Equals(".dat", StringComparison.OrdinalIgnoreCase) || ext.Equals(".usm", StringComparison.OrdinalIgnoreCase))
+        { // 需要进行转码
+            var cachePath = GenerateMovieCachePath(moviePath);
+            if (!System.IO.File.Exists(cachePath))
+            {
+                var stopwatch = Stopwatch.StartNew();
+                // 使用MediaCache提供的原子写入方法，避免转换中断后留下文件名正确但内容不完整的视频。
+                await MediaCache.WriteAsync(cachePath, tempPath => VideoConvert.ConvertUsmToMp4(moviePath, tempPath));
+                logger.LogInformation("GetMovieCachedMp4Path：已将{src}转码为{dst}，耗时{elapsed}ms", moviePath, cachePath, stopwatch.ElapsedMilliseconds);
+            }
+            return cachePath;
+        }
+        else return null; // 不是MP4也不是dat/usm，那我也不知道该怎么办了，当没有吧
+    }
+
+    private static string GenerateMovieCachePath(string moviePath)
+    {
+        var fileInfo = new FileInfo(moviePath);
+        var cacheKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{fileInfo.FullName}\0{fileInfo.Length}\0{fileInfo.LastWriteTimeUtc.Ticks}")));
+        return Path.Combine(StaticSettings.tempPath, $"Movie_{cacheKey}.mp4");
+    }
 
     public enum SetMovieEventType
     {
