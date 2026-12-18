@@ -90,7 +90,7 @@ export const getBackupEntryValue = (
   currentState: EntryState,
 ): ConfigValue => {
   if (Object.prototype.hasOwnProperty.call(backup.entryOverrides, entryPath)) {
-    return backup.entryOverrides[entryPath] ?? currentState.defaultValue;
+    return backup.entryOverrides[entryPath]!;
   }
   return currentState.defaultValue;
 };

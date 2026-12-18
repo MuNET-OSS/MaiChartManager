@@ -32,15 +32,36 @@ export default defineComponent({
     })
 
 
+    // 串行化保存请求，避免慢保存（含曲库扫描）期间再次修改导致并发乱序覆盖
+    let isSaving = false;
+    let hasPendingSave = false;
+    let activeSavePromise: Promise<void> | null = null;
     const saveImpl = async () => {
-      if (!editorConfig.value) return;
-      try {
-        await api.SetAquaMaiConfig(toSaveDto(editorConfig.value))
-        await updateMusicList()
-        addToast({ message: t('music.save.saveSuccess'), type: 'success' })
-      } catch (e) {
-        globalCapture(e, t('mod.saveConfigFailed'))
+      if (isSaving) {
+        hasPendingSave = true;
+        await activeSavePromise;
+        return;
       }
+      isSaving = true;
+      activeSavePromise = (async () => {
+        try {
+          do {
+            hasPendingSave = false;
+            if (!editorConfig.value) return;
+            try {
+              await api.SetAquaMaiConfig(toSaveDto(editorConfig.value))
+              await updateMusicList()
+              addToast({ message: t('music.save.saveSuccess'), type: 'success' })
+            } catch (e) {
+              globalCapture(e, t('mod.saveConfigFailed'))
+            }
+          } while (hasPendingSave);
+        } finally {
+          isSaving = false;
+          activeSavePromise = null;
+        }
+      })();
+      await activeSavePromise;
     }
     const save = debounce(saveImpl, 2000);
 

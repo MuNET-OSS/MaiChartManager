@@ -413,7 +413,7 @@ mod:
     backupValue: 備份
     currentValue: 目前
     restore: 還原
-    restoreSection: 還原此欄位
+    restoreSection: 還原此分區
     restoreAll: 全部還原
     restored: 已還原
     undo: 復原

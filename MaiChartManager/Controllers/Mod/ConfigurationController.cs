@@ -13,6 +13,7 @@ namespace MaiChartManager.Controllers.Mod;
 [Route("MaiChartManagerServlet/[action]Api")]
 public class ConfigurationController : ControllerBase
 {
+    private static readonly SemaphoreSlim SaveLock = new(1, 1);
     private readonly StaticSettings settings;
     private readonly ILogger<ConfigurationController> logger;
     private readonly ModConfigService modConfigService;
@@ -85,21 +86,44 @@ public class ConfigurationController : ControllerBase
             IncludeBanner = true,
         });
         var serializedConfig = serializer.Serialize(configEdit);
+        var configPath = Path.Combine(StaticSettings.GamePath, "AquaMai.toml");
 
-        if (System.IO.File.Exists(ModPaths.AquaMaiConfigPath))
+        await SaveLock.WaitAsync();
+        try
         {
-            var originalContent = await System.IO.File.ReadAllTextAsync(ModPaths.AquaMaiConfigPath);
-            if (originalContent == serializedConfig)
+            if (System.IO.File.Exists(ModPaths.AquaMaiConfigPath))
             {
-                // 没改动就不写了
-                return;
+                var originalContent = await System.IO.File.ReadAllTextAsync(ModPaths.AquaMaiConfigPath);
+                if (originalContent == serializedConfig)
+                {
+                    // 没改动就不写了
+                    return;
+                }
+                Directory.CreateDirectory(ModPaths.AquaMaiConfigBackupDirPath);
+                var backupPath = Path.Combine(ModPaths.AquaMaiConfigBackupDirPath, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.toml");
+                // 先写非 .toml 临时文件再原子替换，避免备份列表并发扫描时读到半截 TOML
+                var tempBackupPath = $"{backupPath}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    await System.IO.File.WriteAllTextAsync(tempBackupPath, originalContent);
+                    System.IO.File.Move(tempBackupPath, backupPath, overwrite: true);
+                }
+                catch
+                {
+                    if (System.IO.File.Exists(tempBackupPath))
+                    {
+                        System.IO.File.Delete(tempBackupPath);
+                    }
+                    throw;
+                }
             }
-            Directory.CreateDirectory(ModPaths.AquaMaiConfigBackupDirPath);
-            var backupPath = Path.Combine(ModPaths.AquaMaiConfigBackupDirPath, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.toml");
-            await System.IO.File.WriteAllTextAsync(backupPath, originalContent);
-        }
 
-        await System.IO.File.WriteAllTextAsync(Path.Combine(StaticSettings.GamePath, "AquaMai.toml"), serializer.Serialize(configEdit));
+            await System.IO.File.WriteAllTextAsync(configPath, serializedConfig);
+        }
+        finally
+        {
+            SaveLock.Release();
+        }
         StaticSettings.UpdateAssetPathsFromAquaMaiConfig(configEdit);
         // 可能修改了歌曲封面目录
         settings.ScanMusicList();

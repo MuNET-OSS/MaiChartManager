@@ -37,9 +37,11 @@ interface RestoredEntryRecord {
   readonly backupValue: ConfigValue;
   readonly prevValue: ConfigValue;
   readonly prevIsDefault: boolean;
-  readonly autoEnabledSection: boolean;
-  readonly prevSectionEnabled: boolean;
-  readonly prevSectionIsDefault: boolean;
+}
+
+interface AutoEnabledSectionState {
+  readonly prevEnabled: boolean;
+  readonly prevIsDefault: boolean;
 }
 
 type RestoredRecord = RestoredSectionRecord | RestoredEntryRecord;
@@ -76,6 +78,8 @@ export default defineComponent({
     const backups = ref<NormalizedBackup[]>([]);
     const selectedFileName = ref<string | null>(null);
     const restoredRecords = ref<Record<string, RestoredRecord>>({});
+    // 按栏目维度记录自动启用前的状态，避免同栏目多条恢复记录撤销顺序影响栏目开关
+    const autoEnabledSections = ref<Record<string, AutoEnabledSectionState>>({});
 
     let loadEpoch = 0;
 
@@ -85,6 +89,7 @@ export default defineComponent({
       backups.value = [];
       selectedFileName.value = null;
       restoredRecords.value = {};
+      autoEnabledSections.value = {};
       try {
         const res = await api.GetAquaMaiConfigBackups({
           skipSignatureCheck: configSignatureSkipped.value,
@@ -119,6 +124,7 @@ export default defineComponent({
 
     watch(selectedFileName, () => {
       restoredRecords.value = {};
+      autoEnabledSections.value = {};
     });
 
     const backupEntries = computed(() =>
@@ -223,6 +229,12 @@ export default defineComponent({
       if (!sectionState) {
         return;
       }
+      // 显式恢复开关后由该开关记录接管栏目状态，不再作为自动启用处理
+      if (autoEnabledSections.value[sectionPath]) {
+        const nextAutoEnabled = { ...autoEnabledSections.value };
+        delete nextAutoEnabled[sectionPath];
+        autoEnabledSections.value = nextAutoEnabled;
+      }
       const key = `section:${sectionPath}`;
       restoredRecords.value = {
         ...restoredRecords.value,
@@ -250,14 +262,17 @@ export default defineComponent({
         return;
       }
 
-      const prevSectionEnabled = sectionState.enabled;
-      const prevSectionIsDefault = sectionState.isDefault;
-      let autoEnabledSection = false;
       // 禁用栏目下的条目在保存时会被后端跳过，因此恢复其中条目时需一并启用栏目
       if (!section.attribute.alwaysEnabled && !sectionState.enabled && backupEnabled) {
+        autoEnabledSections.value = {
+          ...autoEnabledSections.value,
+          [section.path]: {
+            prevEnabled: sectionState.enabled,
+            prevIsDefault: sectionState.isDefault,
+          },
+        };
         sectionState.enabled = true;
         sectionState.isDefault = sectionState.enabled === sectionState.defaultEnabled;
-        autoEnabledSection = true;
       }
 
       const key = `entry:${entry.path}`;
@@ -270,9 +285,6 @@ export default defineComponent({
           backupValue,
           prevValue: entryState.value,
           prevIsDefault: entryState.isDefault,
-          autoEnabledSection,
-          prevSectionEnabled,
-          prevSectionIsDefault,
         },
       };
       entryState.value = backupValue;
@@ -308,7 +320,6 @@ export default defineComponent({
       }
       const nextRecords = { ...restoredRecords.value };
       delete nextRecords[key];
-      restoredRecords.value = nextRecords;
 
       if (record.kind === 'section') {
         const sectionState = props.config.sectionStates[record.sectionPath];
@@ -316,24 +327,48 @@ export default defineComponent({
           sectionState.enabled = record.prevEnabled;
           sectionState.isDefault = record.prevIsDefault;
         }
+        // 撤销开关后栏目回到禁用态时，同栏目已恢复条目在保存时会被跳过，需一并回滚
+        if (!record.prevEnabled) {
+          for (const [otherKey, other] of Object.entries(nextRecords)) {
+            if (other.kind === 'entry' && other.sectionPath === record.sectionPath) {
+              const entryState = props.config.entryStates[other.entry.path];
+              if (entryState) {
+                entryState.value = other.prevValue;
+                entryState.isDefault = other.prevIsDefault;
+              }
+              delete nextRecords[otherKey];
+            }
+          }
+          if (autoEnabledSections.value[record.sectionPath]) {
+            const nextAutoEnabled = { ...autoEnabledSections.value };
+            delete nextAutoEnabled[record.sectionPath];
+            autoEnabledSections.value = nextAutoEnabled;
+          }
+        }
+        restoredRecords.value = nextRecords;
         return;
       }
 
+      restoredRecords.value = nextRecords;
       const entryState = props.config.entryStates[record.entry.path];
       if (entryState) {
         entryState.value = record.prevValue;
         entryState.isDefault = record.prevIsDefault;
       }
-      if (record.autoEnabledSection) {
+      const autoEnabled = autoEnabledSections.value[record.sectionPath];
+      if (autoEnabled) {
         const stillNeedsSection = Object.values(nextRecords).some(
-          (other) => other.kind === 'entry' && other.sectionPath === record.sectionPath && other.autoEnabledSection,
+          (other) => other.sectionPath === record.sectionPath,
         );
         if (!stillNeedsSection) {
           const sectionState = props.config.sectionStates[record.sectionPath];
           if (sectionState) {
-            sectionState.enabled = record.prevSectionEnabled;
-            sectionState.isDefault = record.prevSectionIsDefault;
+            sectionState.enabled = autoEnabled.prevEnabled;
+            sectionState.isDefault = autoEnabled.prevIsDefault;
           }
+          const nextAutoEnabled = { ...autoEnabledSections.value };
+          delete nextAutoEnabled[record.sectionPath];
+          autoEnabledSections.value = nextAutoEnabled;
         }
       }
     };
