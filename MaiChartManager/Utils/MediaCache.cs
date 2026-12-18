@@ -7,7 +7,7 @@ public static class MediaCache
 {
     public const long MaxTotalBytes = 2L * 1024 * 1024 * 1024; // 当缓存量超时过此值时，就会开始清理掉较旧的缓存。当前值为2GB。
 
-    private static readonly TimeSpan CleanupInterval = TimeSpan.FromDays(1);
+    private static readonly TimeSpan CleanupInterval = TimeSpan.FromHours(1);
     private static readonly TimeSpan AccessRefreshInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan TempFileRetention = TimeSpan.FromHours(6);
     private static readonly object SyncRoot = new();
@@ -39,7 +39,7 @@ public static class MediaCache
         {
             try
             {
-                _cleanup(CacheDirectories, MaxTotalBytes, DateTime.UtcNow, isStartup);
+                DoClean(CacheDirectories, MaxTotalBytes, DateTime.UtcNow, isStartup);
             }
             catch (Exception e)
             {
@@ -109,7 +109,7 @@ public static class MediaCache
         }
     }
 
-    internal static void _cleanup(IEnumerable<string> cacheDirectories, long maxTotalBytes, DateTime utcNow,
+    private static void DoClean(IEnumerable<string> cacheDirectories, long maxTotalBytes, DateTime utcNow,
         bool deleteAllTempFiles = false)
     {
         if (maxTotalBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxTotalBytes));

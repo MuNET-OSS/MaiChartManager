@@ -32,9 +32,8 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
     [NonAction]
     public async Task<string?> GetMovieCachedMp4Path(int id, string assetDir)
     {
-        id %= 10000;
-        if (!StaticSettings.MovieDataMap.TryGetValue(id, out var moviePath) || !System.IO.File.Exists(moviePath))
-            return null;
+        var moviePath = VideoConvert.ResolveMoviePath(id, assetDir);
+        if (moviePath is null) return null;
         var ext = Path.GetExtension(moviePath);
         if (ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase))
             return moviePath; // 已经是MP4，直接返回
