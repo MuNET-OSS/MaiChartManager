@@ -53,8 +53,14 @@ public static class WannaCRI
         UsmExtractor.Extract(src, output, keyValue);
     }
 
-    private static bool TryParseHexKey(string key, out ulong keyValue)
+    public static bool TryParseHexKey(string? key, out ulong keyValue)
     {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            keyValue = 0;
+            return false;
+        }
+
         var normalized = key.Trim();
         if (normalized.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
         {

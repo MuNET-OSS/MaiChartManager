@@ -6,7 +6,7 @@ using MaiChartManager.CLI.Utils;
 
 namespace MaiChartManager.CLI.Commands;
 
-public class MakeMp4Command : AsyncCommand<MakeMp4Command.Settings>
+public class DecodeUsmCommand : AsyncCommand<DecodeUsmCommand.Settings>
 {
     public class Settings : CommandSettings
     {
@@ -17,6 +17,10 @@ public class MakeMp4Command : AsyncCommand<MakeMp4Command.Settings>
         [CommandOption("-O|--output")]
         [Description("输出文件路径（仅单文件时可用）")]
         public string? Output { get; set; }
+
+        [CommandOption("-k|--key")]
+        [Description("自定义 USM 解密密钥（十六进制）")]
+        public string? Key { get; set; }
 
         [CommandOption("-f|--force")]
         [Description("覆盖已存在的输出文件")]
@@ -33,6 +37,11 @@ public class MakeMp4Command : AsyncCommand<MakeMp4Command.Settings>
             if (Sources.Length > 1 && !string.IsNullOrEmpty(Output))
             {
                 return ValidationResult.Error("多文件转换时不能使用 -O 选项");
+            }
+
+            if (Key is not null && !WannaCRI.WannaCRI.TryParseHexKey(Key, out _))
+            {
+                return ValidationResult.Error($"无效的密钥格式: {Key}（请提供十六进制密钥，例如 0x7F4551499DF55E68）");
             }
 
             foreach (var source in Sources)
@@ -62,7 +71,7 @@ public class MakeMp4Command : AsyncCommand<MakeMp4Command.Settings>
                     return 1;
                 }
 
-                await ConvertSingleFile(source, output);
+                await ConvertSingleFile(source, output, settings);
             }
             else
             {
@@ -85,7 +94,7 @@ public class MakeMp4Command : AsyncCommand<MakeMp4Command.Settings>
         }
     }
 
-    private async Task ConvertSingleFile(string source, string output)
+    private async Task ConvertSingleFile(string source, string output, Settings settings)
     {
         AnsiConsole.MarkupLine($"[yellow]正在转换:[/] {Path.GetFileName(source)} → {Path.GetFileName(output)}");
 
@@ -109,7 +118,8 @@ public class MakeMp4Command : AsyncCommand<MakeMp4Command.Settings>
                     {
                         TerminalProgress.Set(percent);
                         task.Value = percent;
-                    });
+                    },
+                    key: settings.Key);
 
                 TerminalProgress.Clear();
                 task.Value = 100;
@@ -161,7 +171,8 @@ public class MakeMp4Command : AsyncCommand<MakeMp4Command.Settings>
                         await VideoConvert.ConvertUsmToMp4(
                             source,
                             output,
-                            onProgress: percent => task.Value = percent
+                            onProgress: percent => task.Value = percent,
+                            key: settings.Key
                         );
 
                         doneCount++;

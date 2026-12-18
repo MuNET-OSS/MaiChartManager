@@ -477,7 +477,8 @@ public static class VideoConvert
     /// <param name="inputPath">输入的 USM 或 DAT 文件路径</param>
     /// <param name="outputPath">输出的 MP4 文件路径</param>
     /// <param name="onProgress">进度回调（可选）</param>
-    public static async Task ConvertUsmToMp4(string inputPath, string outputPath, Action<int>? onProgress = null)
+    /// <param name="key">自定义 USM 解密密钥（十六进制，可选）</param>
+    public static async Task ConvertUsmToMp4(string inputPath, string outputPath, Action<int>? onProgress = null, string? key = null)
     {
         await UsmToMp4Semaphore.WaitAsync();
         try
@@ -492,7 +493,15 @@ public static class VideoConvert
 
                 // 解包 USM
                 onProgress?.Invoke(30);
-                WannaCRI.WannaCRI.UnpackUsm(movieUsm, Path.Combine(tmpDir.FullName, "output"));
+                var unpackOutputDir = Path.Combine(tmpDir.FullName, "output");
+                if (string.IsNullOrWhiteSpace(key))
+                {
+                    WannaCRI.WannaCRI.UnpackUsm(movieUsm, unpackOutputDir);
+                }
+                else
+                {
+                    WannaCRI.WannaCRI.UnpackUsm(movieUsm, unpackOutputDir, key);
+                }
 
                 // 查找解包后的 IVF 文件
                 onProgress?.Invoke(50);
