@@ -15,6 +15,12 @@ public record AquaMaiConfigBackupDto(
     string? ParseError
 );
 
+public record AquaMaiConfigBackupPageDto(
+    IReadOnlyList<AquaMaiConfigBackupDto> Items,
+    int TotalCount,
+    bool HasMore
+);
+
 public class ModConfigService
 {
     private const string ExclusiveFullscreenSectionPath = "GameSystem.Window";
@@ -164,17 +170,24 @@ public class ModConfigService
         return config;
     }
 
-    public async Task<IReadOnlyList<AquaMaiConfigBackupDto>> GetAquaMaiConfigBackups(bool skipSignatureCheck = false, CancellationToken ct = default)
+    public async Task<AquaMaiConfigBackupPageDto> GetAquaMaiConfigBackups(
+        bool skipSignatureCheck = false,
+        int offset = 0,
+        int limit = 30,
+        CancellationToken ct = default)
     {
+        offset = Math.Max(0, offset);
+        limit = Math.Clamp(limit, 1, 100);
+
         if (string.IsNullOrEmpty(StaticSettings.GamePath) || !Directory.Exists(ModPaths.AquaMaiConfigBackupDirPath))
         {
-            return [];
+            return new AquaMaiConfigBackupPageDto([], 0, false);
         }
 
         var files = Directory.GetFiles(ModPaths.AquaMaiConfigBackupDirPath, "*.toml");
         if (files.Length == 0)
         {
-            return [];
+            return new AquaMaiConfigBackupPageDto([], 0, false);
         }
 
         var backupFiles = files
@@ -196,14 +209,22 @@ public class ModConfigService
             .ThenByDescending(x => x.fileName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+        if (offset >= backupFiles.Length)
+        {
+            return new AquaMaiConfigBackupPageDto([], backupFiles.Length, false);
+        }
+
+        var pageFiles = backupFiles.Skip(offset).Take(limit).ToArray();
+        var hasMore = offset + pageFiles.Length < backupFiles.Length;
+
         var configInterface = await LoadConfigInterface(skipSignatureCheck, ct);
         // SetEntryValue 会写回 ReflectionField.Value，复用同一个 ReflectionManager 时每次解析前必须恢复默认值
         var defaultFieldValues = configInterface.ReflectionManager.Entries
             .Select(entry => (entry, value: entry.Field.GetValue(null)))
             .ToArray();
 
-        var results = new List<AquaMaiConfigBackupDto>(backupFiles.Length);
-        foreach (var (filePath, fileName, timestamp) in backupFiles)
+        var results = new List<AquaMaiConfigBackupDto>(pageFiles.Length);
+        foreach (var (filePath, fileName, timestamp) in pageFiles)
         {
             foreach (var (entry, defaultValue) in defaultFieldValues)
             {
@@ -259,6 +280,6 @@ public class ModConfigService
             }
         }
 
-        return results;
+        return new AquaMaiConfigBackupPageDto(results, backupFiles.Length, hasMore);
     }
 }

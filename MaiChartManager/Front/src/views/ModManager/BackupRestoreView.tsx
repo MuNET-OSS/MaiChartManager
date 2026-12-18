@@ -1,4 +1,4 @@
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue';
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button, theme } from '@munet/ui';
 import {
@@ -67,6 +67,8 @@ interface DisplaySectionDiff {
 
 // 使用固定 rem 列宽，避免表头与正文因字体大小不同及操作按钮宽度变化导致错位
 const DIFF_GRID_COLS = 'grid cols-[minmax(8rem,12rem)_1fr_1fr_8rem] items-center gap-2';
+const PAGE_SIZE = 30;
+const LOAD_MORE_THRESHOLD_PX = 120;
 
 export default defineComponent({
   props: {
@@ -75,34 +77,101 @@ export default defineComponent({
   setup(props) {
     const { t, locale } = useI18n();
     const loading = ref(false);
+    const loadingMore = ref(false);
+    const hasMore = ref(false);
     const backups = ref<NormalizedBackup[]>([]);
     const selectedFileName = ref<string | null>(null);
     const restoredRecords = ref<Record<string, RestoredRecord>>({});
     // 按栏目维度记录自动启用前的状态，避免同栏目多条恢复记录撤销顺序影响栏目开关
     const autoEnabledSections = ref<Record<string, AutoEnabledSectionState>>({});
+    const listScrollEl = ref<HTMLElement | null>(null);
 
     let loadEpoch = 0;
+    let nextOffset = 0;
 
-    const loadBackups = async () => {
-      const epoch = ++loadEpoch;
-      loading.value = true;
-      backups.value = [];
-      selectedFileName.value = null;
-      restoredRecords.value = {};
-      autoEnabledSections.value = {};
+    const checkLoadMoreIfNeeded = () => {
+      const el = listScrollEl.value;
+      if (!el || loading.value || loadingMore.value || !hasMore.value) {
+        return;
+      }
+      if (el.scrollHeight - el.scrollTop - el.clientHeight <= LOAD_MORE_THRESHOLD_PX) {
+        void loadMoreBackups();
+      }
+    };
+
+    const loadMoreBackups = async () => {
+      if (loading.value || loadingMore.value || !hasMore.value) {
+        return;
+      }
+      const epoch = loadEpoch;
+      const offset = nextOffset;
+      loadingMore.value = true;
+      let succeeded = false;
       try {
         const res = await api.GetAquaMaiConfigBackups({
           skipSignatureCheck: configSignatureSkipped.value,
+          offset,
+          limit: PAGE_SIZE,
         });
         if (epoch !== loadEpoch) {
           return;
         }
-        const normalized = res.data.map(toNormalizedBackup);
+        const rawItems = res.data.items ?? [];
+        const existingNames = new Set(backups.value.map((item) => item.fileName));
+        const appended = rawItems
+          .map(toNormalizedBackup)
+          .filter((item) => !existingNames.has(item.fileName));
+        if (appended.length > 0) {
+          backups.value = [...backups.value, ...appended];
+        }
+        nextOffset = offset + rawItems.length;
+        hasMore.value = Boolean(res.data.hasMore) && rawItems.length > 0;
+        succeeded = true;
+      } catch (e) {
+        if (epoch === loadEpoch) {
+          globalCapture(e, t('mod.backup.loadFailed'));
+        }
+      } finally {
+        if (epoch === loadEpoch) {
+          loadingMore.value = false;
+          // 仅在本次请求成功后检查容器是否未撑满，避免失败时陷入重试循环
+          if (succeeded && hasMore.value) {
+            void nextTick().then(checkLoadMoreIfNeeded);
+          }
+        }
+      }
+    };
+
+    const loadBackups = async () => {
+      const epoch = ++loadEpoch;
+      loading.value = true;
+      loadingMore.value = false;
+      hasMore.value = false;
+      nextOffset = 0;
+      backups.value = [];
+      selectedFileName.value = null;
+      restoredRecords.value = {};
+      autoEnabledSections.value = {};
+      let succeeded = false;
+      try {
+        const res = await api.GetAquaMaiConfigBackups({
+          skipSignatureCheck: configSignatureSkipped.value,
+          offset: 0,
+          limit: PAGE_SIZE,
+        });
+        if (epoch !== loadEpoch) {
+          return;
+        }
+        const rawItems = res.data.items ?? [];
+        const normalized = rawItems.map(toNormalizedBackup);
         backups.value = normalized;
+        nextOffset = rawItems.length;
+        hasMore.value = Boolean(res.data.hasMore) && rawItems.length > 0;
         const firstWithDiff = normalized.find(
           (item) => item.parseError === null && countBackupDiffs(computeBackupDiff(item, props.config)) > 0,
         );
         selectedFileName.value = (firstWithDiff ?? normalized[0])?.fileName ?? null;
+        succeeded = true;
       } catch (e) {
         if (epoch === loadEpoch) {
           globalCapture(e, t('mod.backup.loadFailed'));
@@ -110,6 +179,9 @@ export default defineComponent({
       } finally {
         if (epoch === loadEpoch) {
           loading.value = false;
+          if (succeeded && hasMore.value) {
+            void nextTick().then(checkLoadMoreIfNeeded);
+          }
         }
       }
     };
@@ -489,6 +561,12 @@ export default defineComponent({
             </div>
           );
         })}
+        {loadingMore.value && (
+          <div class="flex items-center justify-center gap-1.5 py-2 text-xs op-60">
+            <span class="i-mdi-loading animate-spin text-sm" />
+            <span>{t('common.loading')}</span>
+          </div>
+        )}
       </div>
     );
 
@@ -637,7 +715,11 @@ export default defineComponent({
           </div>
         ) : (
           <div class="grid cols-[15em_1fr] max-[760px]:cols-1 max-[760px]:rows-[12em_1fr] gap-4 flex-1 min-h-0">
-            <div class="min-h-0 of-y-auto cst border-r max-[760px]:border-r-0 max-[760px]:border-b border-solid border-neutral-500/20 pr-2 max-[760px]:pr-0 max-[760px]:pb-2">
+            <div
+              ref={listScrollEl}
+              class="min-h-0 of-y-auto cst border-r max-[760px]:border-r-0 max-[760px]:border-b border-solid border-neutral-500/20 pr-2 max-[760px]:pr-0 max-[760px]:pb-2"
+              onScroll={checkLoadMoreIfNeeded}
+            >
               {renderBackupList()}
             </div>
             <div class="min-h-0 overflow-hidden">

@@ -35,9 +35,13 @@ public class ConfigurationController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IReadOnlyList<AquaMaiConfigBackupDto>> GetAquaMaiConfigBackups(bool skipSignatureCheck = false, CancellationToken ct = default)
+    public async Task<AquaMaiConfigBackupPageDto> GetAquaMaiConfigBackups(
+        bool skipSignatureCheck = false,
+        int offset = 0,
+        int limit = 30,
+        CancellationToken ct = default)
     {
-        return await modConfigService.GetAquaMaiConfigBackups(skipSignatureCheck, ct);
+        return await modConfigService.GetAquaMaiConfigBackups(skipSignatureCheck, offset, limit, ct);
     }
 
     [HttpPut]

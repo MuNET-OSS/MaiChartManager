@@ -116,6 +116,13 @@ export interface AquaMaiConfigBackupDto {
   parseError?: string | null;
 }
 
+export interface AquaMaiConfigBackupPageDto {
+  items?: AquaMaiConfigBackupDto[] | null;
+  /** @format int32 */
+  totalCount?: number;
+  hasMore?: boolean;
+}
+
 export interface AudioPreviewTime {
   /** @format double */
   startTime?: number;
@@ -1395,10 +1402,20 @@ export class Api<
       query?: {
         /** @default false */
         skipSignatureCheck?: boolean;
+        /**
+         * @format int32
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * @format int32
+         * @default 30
+         */
+        limit?: number;
       },
       params: RequestParams = {},
     ) =>
-      this.request<AquaMaiConfigBackupDto[], any>({
+      this.request<AquaMaiConfigBackupPageDto, any>({
         path: `/MaiChartManagerServlet/GetAquaMaiConfigBackupsApi`,
         method: "GET",
         query: query,
