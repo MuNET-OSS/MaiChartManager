@@ -35,6 +35,7 @@ export default defineComponent({
     // Step 2 state
     const completing = ref(false);
     const lanAddresses = ref<string[]>([]);
+    const lanAddressesLoaded = ref(false);
 
     const canGoNext = computed(() => {
       if (step.value === 0) return true;
@@ -47,6 +48,7 @@ export default defineComponent({
         await ensureBackendUrl();
         const res = await api.GetLanAddresses();
         lanAddresses.value = res.data || [];
+        lanAddressesLoaded.value = true;
       }
     })
 
@@ -80,6 +82,7 @@ export default defineComponent({
         // 或者说其实不应该这么做，服务器运行中那一页应该算是第四页吧
         setTimeout(() => {
           lanAddresses.value = [];
+          lanAddressesLoaded.value = false;
         }, 500);
       }
     };
@@ -102,6 +105,7 @@ export default defineComponent({
             try {
               const res = await api.GetLanAddresses();
               lanAddresses.value = res.data || [];
+              lanAddressesLoaded.value = true;
               direction.value = 'forward';
               step.value = Step.ServerRunning;
               completing.value = false;
@@ -151,6 +155,7 @@ export default defineComponent({
               <ServerRunningPage
                 key="serverrunning"
                 lanAddresses={lanAddresses.value}
+                ready={lanAddressesLoaded.value}
               />
             }
           </Transition>
