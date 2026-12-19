@@ -15,7 +15,7 @@ license=('custom')
 #   webkit2gtk-4.1      —— Photino 在 Linux 的窗口宿主（libwebkit2gtk-4.1 / gtk3 / libsoup3）
 #   ffmpeg              —— 音视频转码（系统 ffmpeg/ffprobe，已不内置）
 depends=('aspnet-runtime-10.0' 'webkit2gtk-4.1' 'gtk3' 'ffmpeg')
-makedepends=('dotnet-sdk-10.0' 'aspnet-targeting-pack-10.0' 'pnpm')
+makedepends=('dotnet-sdk-10.0' 'aspnet-targeting-pack-10.0' 'nodejs' 'pnpm')
 # vaapi 硬件视频编码（可选，没有则自动回退软件编码）
 optdepends=('libva-mesa-driver: AMD/Intel VAAPI 硬件视频编码'
             'intel-media-driver: Intel QSV/VAAPI 硬件视频编码')
