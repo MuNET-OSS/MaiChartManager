@@ -18,7 +18,9 @@ use crossbeam_channel::{Receiver, Sender, unbounded};
 use eframe::egui::{self, Color32, ColorImage, Key, Rect, TextureOptions, Vec2};
 
 use i18n::Lang;
-use loader::{BottomEvent, LoaderHandle, PrimaryEvent, SidebarEvent, scan_sibling_bundles};
+use loader::{
+    BottomEvent, InitialTexture, LoaderHandle, PrimaryEvent, SidebarEvent, scan_sibling_bundles,
+};
 use properties::show_properties_window;
 use settings::AppSettings;
 use strips::{
@@ -211,17 +213,44 @@ impl ViewerApp {
             self.scroll_bottom_to_current = true;
         }
 
-        self.start_loading_current(path, ctx);
+        self.start_loading_current(path, InitialTexture::First, ctx);
     }
 
-    fn select_sibling(&mut self, idx: usize, ctx: &egui::Context) {
+    fn select_sibling(&mut self, idx: usize, initial: InitialTexture, ctx: &egui::Context) {
         if idx >= self.siblings.len() || idx == self.current_ab_idx {
             return;
         }
         self.current_ab_idx = idx;
         self.scroll_bottom_to_current = true;
         let path = self.siblings[idx].clone();
-        self.start_loading_current(path, ctx);
+        self.start_loading_current(path, initial, ctx);
+    }
+
+    fn apply_nav_action(&mut self, action: NavAction, ctx: &egui::Context) {
+        match action {
+            NavAction::InnerTexture(idx) => self.select_inner_texture(idx, true),
+            NavAction::Sibling { index, initial } => self.select_sibling(index, initial, ctx),
+        }
+    }
+
+    fn navigate_prev(&mut self, ctx: &egui::Context) {
+        if let Some(action) =
+            resolve_prev_action(self.loading_meta, self.selected_tex_idx, self.current_ab_idx)
+        {
+            self.apply_nav_action(action, ctx);
+        }
+    }
+
+    fn navigate_next(&mut self, ctx: &egui::Context) {
+        if let Some(action) = resolve_next_action(
+            self.loading_meta,
+            self.selected_tex_idx,
+            self.textures.len(),
+            self.current_ab_idx,
+            self.siblings.len(),
+        ) {
+            self.apply_nav_action(action, ctx);
+        }
     }
 
     fn begin_canvas_transition(&mut self) {
@@ -243,7 +272,12 @@ impl ViewerApp {
         // 如果 active_tex 已为空（快速连按切换），保留现有 fading_out 避免画面变空白
     }
 
-    fn start_loading_current(&mut self, path: PathBuf, ctx: &egui::Context) {
+    fn start_loading_current(
+        &mut self,
+        path: PathBuf,
+        initial: InitialTexture,
+        ctx: &egui::Context,
+    ) {
         self.begin_canvas_transition();
         self.primary_generation = self.primary_generation.wrapping_add(1);
         self.current_path = Some(path.clone());
@@ -259,7 +293,8 @@ impl ViewerApp {
             None => self.lang.app_title().to_owned(),
         };
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
-        self.loader.open_bundle(self.primary_generation, path);
+        self.loader
+            .open_bundle(self.primary_generation, path, initial);
     }
 
     fn select_inner_texture(&mut self, idx: usize, scroll_sidebar: bool) {
@@ -551,6 +586,7 @@ impl ViewerApp {
                     generation,
                     metadata,
                     textures,
+                    initial_index,
                 } => {
                     if generation != self.primary_generation {
                         continue;
@@ -560,7 +596,7 @@ impl ViewerApp {
                     let is_empty = textures.is_empty();
                     self.metadata = Some(metadata);
                     self.textures = textures;
-                    self.selected_tex_idx = 0;
+                    self.selected_tex_idx = initial_index;
                     self.sidebar_thumbs.clear();
                     self.last_scheduled_sidebar_range = (u64::MAX, 0, 0);
                     self.scroll_sidebar_to_current = true;
@@ -847,11 +883,11 @@ impl ViewerApp {
         if save_pressed {
             self.export_current_png();
         }
-        if left && self.current_ab_idx > 0 {
-            self.select_sibling(self.current_ab_idx - 1, ctx);
+        if left {
+            self.navigate_prev(ctx);
         }
-        if right && self.current_ab_idx + 1 < self.siblings.len() {
-            self.select_sibling(self.current_ab_idx + 1, ctx);
+        if right {
+            self.navigate_next(ctx);
         }
         if up && !self.loading_meta && self.selected_tex_idx > 0 {
             self.select_inner_texture(self.selected_tex_idx - 1, true);
@@ -986,22 +1022,53 @@ impl ViewerApp {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
 
-                        if self.siblings.len() > 1 {
+                        let show_nav = self.siblings.len() > 1 || self.textures.len() > 1;
+                        if show_nav {
+                            let prev_action = resolve_prev_action(
+                                self.loading_meta,
+                                self.selected_tex_idx,
+                                self.current_ab_idx,
+                            );
+                            let next_action = resolve_next_action(
+                                self.loading_meta,
+                                self.selected_tex_idx,
+                                self.textures.len(),
+                                self.current_ab_idx,
+                                self.siblings.len(),
+                            );
+                            let prev_tip = if matches!(prev_action, Some(NavAction::InnerTexture(_)))
+                                || (prev_action.is_none() && self.textures.len() > 1)
+                            {
+                                self.lang.prev_image()
+                            } else {
+                                self.lang.prev_ab()
+                            };
+                            let next_tip = if matches!(next_action, Some(NavAction::InnerTexture(_)))
+                                || (next_action.is_none() && self.textures.len() > 1)
+                            {
+                                self.lang.next_image()
+                            } else {
+                                self.lang.next_ab()
+                            };
+
                             if Self::floating_chevron_button(
                                 ui,
                                 false,
-                                self.lang.prev_ab(),
-                                self.current_ab_idx > 0,
+                                prev_tip,
+                                prev_action.is_some(),
                             ) {
-                                self.select_sibling(self.current_ab_idx - 1, ctx);
+                                if let Some(act) = prev_action {
+                                    self.apply_nav_action(act, ctx);
+                                }
                             }
-                            let max_digits = self.siblings.len().to_string().len();
+                            let (cur_num, total_num) = if self.textures.len() > 1 {
+                                (self.selected_tex_idx + 1, self.textures.len())
+                            } else {
+                                (self.current_ab_idx + 1, self.siblings.len())
+                            };
+                            let max_digits = total_num.to_string().len();
                             let counter_w = (max_digits * 2 + 3) as f32 * 7.8 + 8.0;
-                            let counter_text = format!(
-                                "{} / {}",
-                                self.current_ab_idx + 1,
-                                self.siblings.len()
-                            );
+                            let counter_text = format!("{cur_num} / {total_num}");
                             ui.add_sized(
                                 [counter_w, 34.0],
                                 egui::Label::new(egui::RichText::new(counter_text).size(13.0))
@@ -1010,10 +1077,12 @@ impl ViewerApp {
                             if Self::floating_chevron_button(
                                 ui,
                                 true,
-                                self.lang.next_ab(),
-                                self.current_ab_idx + 1 < self.siblings.len(),
+                                next_tip,
+                                next_action.is_some(),
                             ) {
-                                self.select_sibling(self.current_ab_idx + 1, ctx);
+                                if let Some(act) = next_action {
+                                    self.apply_nav_action(act, ctx);
+                                }
                             }
                             ui.separator();
                         }
@@ -1437,7 +1506,7 @@ impl ViewerApp {
                         } else {
                             Color32::from_rgba_unmultiplied(32, 32, 36, 215)
                         };
-                        let toast_y = if self.siblings.len() > 1 || self.active_tex.is_some() {
+                        let toast_y = if self.current_path.is_some() || self.siblings.len() > 1 {
                             rect.bottom() - 72.0
                         } else {
                             rect.bottom() - 28.0
@@ -1471,8 +1540,8 @@ impl eframe::App for ViewerApp {
         self.drain_events(&ctx);
         self.handle_shortcuts_and_drops(&ctx);
 
-        // 底部同目录其他 AB 切换栏
-        if !self.siblings.is_empty() {
+        // 底部同目录其他 AB 切换栏（仅在有多个可切换文件时显示）
+        if self.siblings.len() > 1 {
             let current_tex_count = if self.loading_meta {
                 None
             } else {
@@ -1512,7 +1581,9 @@ impl eframe::App for ViewerApp {
             }
             if let Some(action) = out.action {
                 match action {
-                    BottomAction::Select(idx) => self.select_sibling(idx, &ctx),
+                    BottomAction::Select(idx) => {
+                        self.select_sibling(idx, InitialTexture::First, &ctx)
+                    }
                     BottomAction::CopyFirstTexture(idx) => {
                         if let Some(path) = self.siblings.get(idx).cloned() {
                             self.copy_texture_from_bundle(path, 0, &ctx);
@@ -1616,6 +1687,48 @@ impl eframe::App for ViewerApp {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NavAction {
+    InnerTexture(usize),
+    Sibling { index: usize, initial: InitialTexture },
+}
+
+fn resolve_prev_action(
+    loading_meta: bool,
+    selected_tex_idx: usize,
+    current_ab_idx: usize,
+) -> Option<NavAction> {
+    if !loading_meta && selected_tex_idx > 0 {
+        Some(NavAction::InnerTexture(selected_tex_idx - 1))
+    } else if current_ab_idx > 0 {
+        Some(NavAction::Sibling {
+            index: current_ab_idx - 1,
+            initial: InitialTexture::Last,
+        })
+    } else {
+        None
+    }
+}
+
+fn resolve_next_action(
+    loading_meta: bool,
+    selected_tex_idx: usize,
+    tex_count: usize,
+    current_ab_idx: usize,
+    sibling_count: usize,
+) -> Option<NavAction> {
+    if !loading_meta && selected_tex_idx + 1 < tex_count {
+        Some(NavAction::InnerTexture(selected_tex_idx + 1))
+    } else if current_ab_idx + 1 < sibling_count {
+        Some(NavAction::Sibling {
+            index: current_ab_idx + 1,
+            initial: InitialTexture::First,
+        })
+    } else {
+        None
+    }
+}
+
 pub(crate) fn style_context_menu(ui: &mut egui::Ui) {
     ui.set_min_width(156.0);
     let style = ui.style_mut();
@@ -1691,4 +1804,88 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(ViewerApp::new(cc, initial_path, settings)))
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_file_multi_texture_navigation() {
+        assert_eq!(resolve_prev_action(false, 0, 0), None);
+        assert_eq!(
+            resolve_prev_action(false, 2, 0),
+            Some(NavAction::InnerTexture(1))
+        );
+        assert_eq!(
+            resolve_next_action(false, 0, 3, 0, 1),
+            Some(NavAction::InnerTexture(1))
+        );
+        assert_eq!(resolve_next_action(false, 2, 3, 0, 1), None);
+    }
+
+    #[test]
+    fn multi_file_multi_texture_boundary_jumps() {
+        // 第一张再往前 -> 上一个文件的最后一张
+        assert_eq!(
+            resolve_prev_action(false, 0, 2),
+            Some(NavAction::Sibling {
+                index: 1,
+                initial: InitialTexture::Last,
+            })
+        );
+        // 中间 -> 当前文件内切换
+        assert_eq!(
+            resolve_prev_action(false, 1, 2),
+            Some(NavAction::InnerTexture(0))
+        );
+        assert_eq!(
+            resolve_next_action(false, 1, 3, 2, 4),
+            Some(NavAction::InnerTexture(2))
+        );
+        // 最后一张再往后 -> 下一个文件的第一张
+        assert_eq!(
+            resolve_next_action(false, 2, 3, 2, 4),
+            Some(NavAction::Sibling {
+                index: 3,
+                initial: InitialTexture::First,
+            })
+        );
+    }
+
+    #[test]
+    fn multi_file_single_texture_navigation() {
+        assert_eq!(
+            resolve_prev_action(false, 0, 1),
+            Some(NavAction::Sibling {
+                index: 0,
+                initial: InitialTexture::Last,
+            })
+        );
+        assert_eq!(
+            resolve_next_action(false, 0, 1, 1, 3),
+            Some(NavAction::Sibling {
+                index: 2,
+                initial: InitialTexture::First,
+            })
+        );
+    }
+
+    #[test]
+    fn loading_meta_skips_inner_texture_indices() {
+        assert_eq!(
+            resolve_prev_action(true, 5, 2),
+            Some(NavAction::Sibling {
+                index: 1,
+                initial: InitialTexture::Last,
+            })
+        );
+        assert_eq!(
+            resolve_next_action(true, 0, 5, 2, 4),
+            Some(NavAction::Sibling {
+                index: 3,
+                initial: InitialTexture::First,
+            })
+        );
+    }
 }

@@ -407,4 +407,18 @@ impl Lang {
             Self::En => "Next File (→)",
         }
     }
+
+    pub fn prev_image(self) -> &'static str {
+        match self {
+            Self::Zh => "上一张 (←)",
+            Self::En => "Previous (←)",
+        }
+    }
+
+    pub fn next_image(self) -> &'static str {
+        match self {
+            Self::Zh => "下一张 (→)",
+            Self::En => "Next (→)",
+        }
+    }
 }

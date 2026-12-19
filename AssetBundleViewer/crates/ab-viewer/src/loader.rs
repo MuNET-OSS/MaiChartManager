@@ -153,11 +153,18 @@ pub fn scan_sibling_bundles(target: &Path) -> (Vec<PathBuf>, usize) {
     (paths, current_idx)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InitialTexture {
+    First,
+    Last,
+}
+
 pub enum PrimaryEvent {
     MetaLoaded {
         generation: u64,
         metadata: BundleMetadata,
         textures: Vec<TextureDescriptor>,
+        initial_index: usize,
     },
     TextureDecoded {
         generation: u64,
@@ -206,6 +213,7 @@ enum PrimaryCmd {
     Open {
         generation: u64,
         path: PathBuf,
+        initial: InitialTexture,
     },
     DecodeTexture {
         generation: u64,
@@ -294,7 +302,11 @@ impl LoaderHandle {
 
                     while let Ok(cmd) = primary_rx_cmd.recv() {
                         match cmd {
-                            PrimaryCmd::Open { generation, path } => {
+                            PrimaryCmd::Open {
+                                generation,
+                                path,
+                                initial,
+                            } => {
                                 if *latest.lock().unwrap() > generation {
                                     continue;
                                 }
@@ -308,6 +320,15 @@ impl LoaderHandle {
                                         }
                                         let opened = Arc::new(opened);
                                         let tex_count = opened.textures.len();
+                                        let initial_index = if tex_count == 0 {
+                                            0
+                                        } else {
+                                            match initial {
+                                                InitialTexture::First => 0,
+                                                InitialTexture::Last => tex_count - 1,
+                                            }
+                                        };
+                                        *latest_tex.lock().unwrap() = (generation, initial_index);
                                         // 先把 bundle 放入侧边栏共享状态，确保 UI 收到 MetaLoaded 后调度范围时已就绪
                                         {
                                             let (lock, cvar) = &*sidebar_shared;
@@ -321,20 +342,26 @@ impl LoaderHandle {
                                             generation,
                                             metadata: opened.metadata.clone(),
                                             textures: opened.textures.clone(),
+                                            initial_index,
                                         });
                                         ctx.request_repaint();
 
-                                        // 优先解码第 0 张主图，并在后台顺带生成底部/侧边栏第 0 张缩略图
+                                        // 优先解码初始主图，并在后台顺带生成对应侧边栏（及首张时的底部）缩略图
                                         if tex_count > 0 {
-                                            match opened.decode_texture(0) {
+                                            match opened.decode_texture(initial_index) {
                                                 Ok(decoded) => {
                                                     if *latest.lock().unwrap() == generation {
-                                                        let bottom_thumb = Some(resize_fit_premul(
-                                                            &decoded.straight_rgba,
-                                                            decoded.width,
-                                                            decoded.height,
-                                                            BOTTOM_THUMB_MAX,
-                                                        ));
+                                                        // 底部栏缩略图始终代表第 0 张，切回上一个多图文件末张时不要误写
+                                                        let bottom_thumb = if initial_index == 0 {
+                                                            Some(resize_fit_premul(
+                                                                &decoded.straight_rgba,
+                                                                decoded.width,
+                                                                decoded.height,
+                                                                BOTTOM_THUMB_MAX,
+                                                            ))
+                                                        } else {
+                                                            None
+                                                        };
                                                         if tex_count > 1 {
                                                             let side_thumb = resize_fit_premul(
                                                                 &decoded.straight_rgba,
@@ -345,7 +372,7 @@ impl LoaderHandle {
                                                             let _ = sidebar_ev_tx.send(
                                                                 SidebarEvent::Loaded {
                                                                     generation,
-                                                                    index: 0,
+                                                                    index: initial_index,
                                                                     image: side_thumb,
                                                                 },
                                                             );
@@ -353,7 +380,7 @@ impl LoaderHandle {
                                                         let _ = primary_ev_tx.send(
                                                             PrimaryEvent::TextureDecoded {
                                                                 generation,
-                                                                index: 0,
+                                                                index: initial_index,
                                                                 decoded,
                                                                 bottom_thumb,
                                                             },
@@ -365,7 +392,7 @@ impl LoaderHandle {
                                                     let _ = primary_ev_tx.send(
                                                         PrimaryEvent::TextureDecodeFailed {
                                                             generation,
-                                                            index: 0,
+                                                            index: initial_index,
                                                             error: err.to_string(),
                                                         },
                                                     );
@@ -583,7 +610,7 @@ impl LoaderHandle {
         }
     }
 
-    pub fn open_bundle(&self, generation: u64, path: PathBuf) {
+    pub fn open_bundle(&self, generation: u64, path: PathBuf, initial: InitialTexture) {
         *self.latest_primary_gen.lock().unwrap() = generation;
         *self.latest_tex_req.lock().unwrap() = (generation, 0);
         {
@@ -597,7 +624,11 @@ impl LoaderHandle {
             st.in_flight_or_queued.clear();
             cvar.notify_all();
         }
-        let _ = self.primary_tx.send(PrimaryCmd::Open { generation, path });
+        let _ = self.primary_tx.send(PrimaryCmd::Open {
+            generation,
+            path,
+            initial,
+        });
     }
 
     pub fn request_texture(&self, generation: u64, index: usize) {
