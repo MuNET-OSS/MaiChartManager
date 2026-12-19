@@ -109,6 +109,9 @@
             <uap:DisplayName>Unity AssetBundle</uap:DisplayName>
             <uap:SupportedFileTypes>
               <uap:FileType>.ab</uap:FileType>
+              <uap:FileType>.bundle</uap:FileType>
+              <uap:FileType>.unity3d</uap:FileType>
+              <uap:FileType>.assetbundle</uap:FileType>
             </uap:SupportedFileTypes>
             <desktop2:ThumbnailHandler Clsid="DD474801-BDCB-4A67-BE91-58A464FFF236" />
           </uap:FileTypeAssociation>
