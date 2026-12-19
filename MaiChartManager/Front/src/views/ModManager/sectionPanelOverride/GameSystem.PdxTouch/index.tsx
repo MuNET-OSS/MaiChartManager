@@ -111,7 +111,8 @@ export default defineComponent({
                     trigger: (toggle: (val?: boolean) => void) =>
                       <TextInput
                         class="w-full" innerClass="h-42px!"
-                        v-model:value={props.entryStates[PREFIX + 'Path1p']!.value}
+                        value={String(props.entryStates[PREFIX + 'Path1p']!.value ?? '')}
+                        onUpdate:value={value => props.entryStates[PREFIX + 'Path1p']!.value = value}
                         onFocus={() => paths.length > 0 && toggle(true)}
                       />,
                   }}
@@ -136,7 +137,8 @@ export default defineComponent({
                     trigger: (toggle: (val?: boolean) => void) =>
                       <TextInput
                         class="w-full" innerClass="h-42px!"
-                        v-model:value={props.entryStates[PREFIX + 'Path2p']!.value}
+                        value={String(props.entryStates[PREFIX + 'Path2p']!.value ?? '')}
+                        onUpdate:value={value => props.entryStates[PREFIX + 'Path2p']!.value = value}
                         onFocus={() => paths.length > 0 && toggle(true)}
                       />,
                   }}

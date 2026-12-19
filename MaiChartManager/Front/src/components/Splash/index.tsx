@@ -22,7 +22,10 @@ export default defineComponent({
     >
       {show.value && <div class="fixed inset-0 bg-[oklch(0.95_0.01_var(--hue))] flex flex-col items-center justify-center gap-14 z-40">
         <img src={rei} alt="Rei" class="h-65" />
-        <div class="op-90">Loading Data...</div>
+        <div class="flex items-center gap-3 op-90">
+          <span class="i-mdi-loading animate-spin text-2xl" />
+          Loading Data...
+        </div>
       </div>}
     </Transition>;
   },

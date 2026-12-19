@@ -725,6 +725,7 @@ oobe:
   complete: 完成
   completing: 正在完成設定...
   remoteReady: 遠端存取已就緒
+  remotePreparing: 遠端存取準備中
   lanAddresses: 區域網路位址
   openMainUI: 開啟主介面
   initializingData: 正在初始化遊戲資料...
