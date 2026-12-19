@@ -16,6 +16,7 @@ pub const SIDEBAR_THUMB_MAX: u32 = 160;
 pub const BOTTOM_THUMB_MAX: u32 = 128;
 
 const SUPPORTED_EXTS: &[&str] = &["ab", "bundle", "unity3d", "assetbundle"];
+const SIDEBAR_WORKER_COUNT: usize = 3;
 const BOTTOM_WORKER_COUNT: usize = 3;
 
 /// 判断路径是否是支持的 AssetBundle 扩展名
@@ -162,11 +163,7 @@ pub enum PrimaryEvent {
         generation: u64,
         index: usize,
         decoded: DecodedTexture,
-    },
-    SidebarThumb {
-        generation: u64,
-        index: usize,
-        image: PremulRgbaImage,
+        bottom_thumb: Option<PremulRgbaImage>,
     },
     LoadFailed {
         generation: u64,
@@ -176,6 +173,18 @@ pub enum PrimaryEvent {
         generation: u64,
         index: usize,
         error: String,
+    },
+}
+
+pub enum SidebarEvent {
+    Loaded {
+        generation: u64,
+        index: usize,
+        image: PremulRgbaImage,
+    },
+    Failed {
+        generation: u64,
+        index: usize,
     },
 }
 
@@ -204,6 +213,16 @@ enum PrimaryCmd {
     },
 }
 
+struct SidebarQueueState {
+    bundle_generation: u64,
+    bundle: Option<Arc<OpenedBundle>>,
+    visible_start: usize,
+    visible_end: usize,
+    queue: VecDeque<(u64, usize)>,
+    in_flight_or_queued: HashSet<(u64, usize)>,
+    shutdown: bool,
+}
+
 struct BottomQueueState {
     dir_generation: u64,
     visible_start: usize,
@@ -216,9 +235,12 @@ struct BottomQueueState {
 pub struct LoaderHandle {
     primary_tx: Sender<PrimaryCmd>,
     pub primary_rx: Receiver<PrimaryEvent>,
+    pub sidebar_rx: Receiver<SidebarEvent>,
     pub bottom_rx: Receiver<BottomEvent>,
+    sidebar_shared: Arc<(Mutex<SidebarQueueState>, Condvar)>,
     bottom_shared: Arc<(Mutex<BottomQueueState>, Condvar)>,
     latest_primary_gen: Arc<Mutex<u64>>,
+    latest_tex_req: Arc<Mutex<(u64, usize)>>,
     workers_stop: Arc<AtomicBool>,
 }
 
@@ -226,9 +248,24 @@ impl LoaderHandle {
     pub fn spawn(ctx: egui::Context) -> Self {
         let (primary_tx, primary_rx_cmd) = unbounded::<PrimaryCmd>();
         let (primary_ev_tx, primary_ev_rx) = unbounded::<PrimaryEvent>();
+        let (sidebar_ev_tx, sidebar_ev_rx) = unbounded::<SidebarEvent>();
         let (bottom_ev_tx, bottom_ev_rx) = unbounded::<BottomEvent>();
         let latest_primary_gen = Arc::new(Mutex::new(0u64));
+        let latest_tex_req = Arc::new(Mutex::new((0u64, 0usize)));
         let workers_stop = Arc::new(AtomicBool::new(false));
+
+        let sidebar_shared = Arc::new((
+            Mutex::new(SidebarQueueState {
+                bundle_generation: 0,
+                bundle: None,
+                visible_start: 0,
+                visible_end: 0,
+                queue: VecDeque::new(),
+                in_flight_or_queued: HashSet::new(),
+                shutdown: false,
+            }),
+            Condvar::new(),
+        ));
 
         let bottom_shared = Arc::new((
             Mutex::new(BottomQueueState {
@@ -242,137 +279,142 @@ impl LoaderHandle {
             Condvar::new(),
         ));
 
-        // 高优先级线程：负责当前打开的 AB 解析、主图解码、同 AB 侧边栏缩略图
+        // 高优先级线程：专职负责当前打开的 AB 解析与主图解码，避免被侧边栏缩略图阻塞
         {
             let ctx = ctx.clone();
             let latest = latest_primary_gen.clone();
+            let latest_tex = latest_tex_req.clone();
+            let sidebar_shared = sidebar_shared.clone();
+            let sidebar_ev_tx = sidebar_ev_tx.clone();
             thread::Builder::new()
                 .name("ab-primary".into())
                 .spawn(move || {
                     let mut current_gen = 0u64;
-                    let mut current_bundle: Option<OpenedBundle> = None;
-                    let mut sidebar_pending: VecDeque<usize> = VecDeque::new();
+                    let mut current_bundle: Option<Arc<OpenedBundle>> = None;
 
-                    loop {
-                        // 如果没有待处理的侧边栏缩略图，阻塞等待新命令；否则非阻塞优先响应切换
-                        let cmd = if sidebar_pending.is_empty() {
-                            match primary_rx_cmd.recv() {
-                                Ok(c) => Some(c),
-                                Err(_) => break,
-                            }
-                        } else {
-                            match primary_rx_cmd.try_recv() {
-                                Ok(c) => Some(c),
-                                Err(crossbeam_channel::TryRecvError::Empty) => None,
-                                Err(crossbeam_channel::TryRecvError::Disconnected) => break,
-                            }
-                        };
+                    while let Ok(cmd) = primary_rx_cmd.recv() {
+                        match cmd {
+                            PrimaryCmd::Open { generation, path } => {
+                                if *latest.lock().unwrap() > generation {
+                                    continue;
+                                }
+                                current_gen = generation;
+                                current_bundle = None;
 
-                        if let Some(cmd) = cmd {
-                            match cmd {
-                                PrimaryCmd::Open { generation, path } => {
-                                    if *latest.lock().unwrap() > generation {
-                                        continue;
-                                    }
-                                    current_gen = generation;
-                                    current_bundle = None;
-                                    sidebar_pending.clear();
-
-                                    match OpenedBundle::open_path(&path) {
-                                        Ok(opened) => {
-                                            if *latest.lock().unwrap() != generation {
-                                                continue;
+                                match OpenedBundle::open_path(&path) {
+                                    Ok(opened) => {
+                                        if *latest.lock().unwrap() != generation {
+                                            continue;
+                                        }
+                                        let opened = Arc::new(opened);
+                                        let tex_count = opened.textures.len();
+                                        // 先把 bundle 放入侧边栏共享状态，确保 UI 收到 MetaLoaded 后调度范围时已就绪
+                                        {
+                                            let (lock, cvar) = &*sidebar_shared;
+                                            let mut st = lock.lock().unwrap();
+                                            if st.bundle_generation == generation && !st.shutdown {
+                                                st.bundle = Some(Arc::clone(&opened));
+                                                cvar.notify_all();
                                             }
-                                            let tex_count = opened.textures.len();
-                                            let _ = primary_ev_tx.send(PrimaryEvent::MetaLoaded {
-                                                generation,
-                                                metadata: opened.metadata.clone(),
-                                                textures: opened.textures.clone(),
-                                            });
-                                            ctx.request_repaint();
+                                        }
+                                        let _ = primary_ev_tx.send(PrimaryEvent::MetaLoaded {
+                                            generation,
+                                            metadata: opened.metadata.clone(),
+                                            textures: opened.textures.clone(),
+                                        });
+                                        ctx.request_repaint();
 
-                                            // 优先解码第 0 张主图，立刻呈现给用户
-                                            if tex_count > 0 {
-                                                match opened.decode_texture(0) {
-                                                    Ok(decoded) => {
-                                                        if *latest.lock().unwrap() == generation {
-                                                            let thumb = resize_fit_premul(
+                                        // 优先解码第 0 张主图，并在后台顺带生成底部/侧边栏第 0 张缩略图
+                                        if tex_count > 0 {
+                                            match opened.decode_texture(0) {
+                                                Ok(decoded) => {
+                                                    if *latest.lock().unwrap() == generation {
+                                                        let bottom_thumb = Some(resize_fit_premul(
+                                                            &decoded.straight_rgba,
+                                                            decoded.width,
+                                                            decoded.height,
+                                                            BOTTOM_THUMB_MAX,
+                                                        ));
+                                                        if tex_count > 1 {
+                                                            let side_thumb = resize_fit_premul(
                                                                 &decoded.straight_rgba,
                                                                 decoded.width,
                                                                 decoded.height,
                                                                 SIDEBAR_THUMB_MAX,
                                                             );
-                                                            if tex_count > 1 {
-                                                                let _ = primary_ev_tx.send(
-                                                                    PrimaryEvent::SidebarThumb {
-                                                                        generation,
-                                                                        index: 0,
-                                                                        image: thumb,
-                                                                    },
-                                                                );
-                                                            }
-                                                            let _ = primary_ev_tx.send(
-                                                                PrimaryEvent::TextureDecoded {
+                                                            let _ = sidebar_ev_tx.send(
+                                                                SidebarEvent::Loaded {
                                                                     generation,
                                                                     index: 0,
-                                                                    decoded,
+                                                                    image: side_thumb,
                                                                 },
                                                             );
-                                                            ctx.request_repaint();
                                                         }
-                                                    }
-                                                    Err(err) => {
                                                         let _ = primary_ev_tx.send(
-                                                            PrimaryEvent::TextureDecodeFailed {
+                                                            PrimaryEvent::TextureDecoded {
                                                                 generation,
                                                                 index: 0,
-                                                                error: err.to_string(),
+                                                                decoded,
+                                                                bottom_thumb,
                                                             },
                                                         );
                                                         ctx.request_repaint();
                                                     }
                                                 }
-                                                if tex_count > 1 {
-                                                    for i in 1..tex_count {
-                                                        sidebar_pending.push_back(i);
-                                                    }
+                                                Err(err) => {
+                                                    let _ = primary_ev_tx.send(
+                                                        PrimaryEvent::TextureDecodeFailed {
+                                                            generation,
+                                                            index: 0,
+                                                            error: err.to_string(),
+                                                        },
+                                                    );
+                                                    ctx.request_repaint();
                                                 }
                                             }
-
-                                            current_bundle = Some(opened);
                                         }
-                                        Err(err) => {
-                                            let _ = primary_ev_tx.send(PrimaryEvent::LoadFailed {
-                                                generation,
-                                                error: err.to_string(),
-                                            });
+
+                                        current_bundle = Some(opened);
+                                    }
+                                    Err(err) => {
+                                        let _ = primary_ev_tx.send(PrimaryEvent::LoadFailed {
+                                            generation,
+                                            error: err.to_string(),
+                                        });
+                                        ctx.request_repaint();
+                                    }
+                                }
+                            }
+                            PrimaryCmd::DecodeTexture { generation, index } => {
+                                if generation != current_gen
+                                    || *latest.lock().unwrap() != generation
+                                    || *latest_tex.lock().unwrap() != (generation, index)
+                                {
+                                    continue;
+                                }
+                                let Some(opened) = current_bundle.as_ref() else {
+                                    continue;
+                                };
+                                match opened.decode_texture(index) {
+                                    Ok(decoded) => {
+                                        if *latest.lock().unwrap() == generation
+                                            && *latest_tex.lock().unwrap() == (generation, index)
+                                        {
+                                            let _ = primary_ev_tx.send(
+                                                PrimaryEvent::TextureDecoded {
+                                                    generation,
+                                                    index,
+                                                    decoded,
+                                                    bottom_thumb: None,
+                                                },
+                                            );
                                             ctx.request_repaint();
                                         }
                                     }
-                                }
-                                PrimaryCmd::DecodeTexture { generation, index } => {
-                                    if generation != current_gen
-                                        || *latest.lock().unwrap() != generation
-                                    {
-                                        continue;
-                                    }
-                                    let Some(opened) = current_bundle.as_ref() else {
-                                        continue;
-                                    };
-                                    match opened.decode_texture(index) {
-                                        Ok(decoded) => {
-                                            if *latest.lock().unwrap() == generation {
-                                                let _ = primary_ev_tx.send(
-                                                    PrimaryEvent::TextureDecoded {
-                                                        generation,
-                                                        index,
-                                                        decoded,
-                                                    },
-                                                );
-                                                ctx.request_repaint();
-                                            }
-                                        }
-                                        Err(err) => {
+                                    Err(err) => {
+                                        if *latest.lock().unwrap() == generation
+                                            && *latest_tex.lock().unwrap() == (generation, index)
+                                        {
                                             let _ = primary_ev_tx.send(
                                                 PrimaryEvent::TextureDecodeFailed {
                                                     generation,
@@ -385,38 +427,76 @@ impl LoaderHandle {
                                     }
                                 }
                             }
-                            continue;
-                        }
-
-                        // 空闲时顺次解码当前多图 AB 的左侧缩略图
-                        if let Some(idx) = sidebar_pending.pop_front() {
-                            if *latest.lock().unwrap() != current_gen {
-                                sidebar_pending.clear();
-                                continue;
-                            }
-                            if let Some(opened) = current_bundle.as_ref() {
-                                if let Ok(thumb) =
-                                    opened.decode_texture_thumbnail(idx, SIDEBAR_THUMB_MAX)
-                                {
-                                    if *latest.lock().unwrap() == current_gen {
-                                        let premul = PremulRgbaImage {
-                                            width: thumb.width,
-                                            height: thumb.height,
-                                            rgba: straight_to_premul(&thumb.rgba),
-                                        };
-                                        let _ = primary_ev_tx.send(PrimaryEvent::SidebarThumb {
-                                            generation: current_gen,
-                                            index: idx,
-                                            image: premul,
-                                        });
-                                        ctx.request_repaint();
-                                    }
-                                }
-                            }
                         }
                     }
                 })
                 .expect("spawn ab-primary thread");
+        }
+
+        // 侧边栏缩略图线程池：按可视窗口 + 预取范围并发解码当前 bundle 的 Texture2D
+        for worker_id in 0..SIDEBAR_WORKER_COUNT {
+            let shared = sidebar_shared.clone();
+            let ev_tx = sidebar_ev_tx.clone();
+            let ctx = ctx.clone();
+            thread::Builder::new()
+                .name(format!("ab-sidebar-thumb-{worker_id}"))
+                .spawn(move || {
+                    loop {
+                        let task = {
+                            let (lock, cvar) = &*shared;
+                            let mut st = lock.lock().unwrap();
+                            loop {
+                                if st.shutdown {
+                                    return;
+                                }
+                                if st.bundle.is_some() {
+                                    if let Some((item_gen, idx)) = st.queue.pop_front() {
+                                        if item_gen != st.bundle_generation
+                                            || idx < st.visible_start
+                                            || idx >= st.visible_end
+                                        {
+                                            st.in_flight_or_queued.remove(&(item_gen, idx));
+                                            continue;
+                                        }
+                                        let bundle = Arc::clone(st.bundle.as_ref().unwrap());
+                                        break (item_gen, idx, bundle);
+                                    }
+                                }
+                                st = cvar.wait(st).unwrap();
+                            }
+                        };
+
+                        let (item_gen, idx, bundle) = task;
+                        let result = bundle.decode_texture_thumbnail_premul(idx, SIDEBAR_THUMB_MAX);
+                        let (lock, _) = &*shared;
+                        let still_current = {
+                            let mut st = lock.lock().unwrap();
+                            // 任务完成后立即移除去重标记，确保 LRU 淘汰后滚回可见区可重新加载
+                            st.in_flight_or_queued.remove(&(item_gen, idx));
+                            st.bundle_generation == item_gen && !st.shutdown
+                        };
+
+                        if still_current {
+                            match result {
+                                Ok(image) => {
+                                    let _ = ev_tx.send(SidebarEvent::Loaded {
+                                        generation: item_gen,
+                                        index: idx,
+                                        image,
+                                    });
+                                }
+                                Err(_) => {
+                                    let _ = ev_tx.send(SidebarEvent::Failed {
+                                        generation: item_gen,
+                                        index: idx,
+                                    });
+                                }
+                            }
+                            ctx.request_repaint();
+                        }
+                    }
+                })
+                .expect("spawn ab-sidebar-thumb worker");
         }
 
         // 低优先级线程池：仅后台加载底部条可见窗口及附近相邻 AB 缩略图
@@ -493,22 +573,81 @@ impl LoaderHandle {
         Self {
             primary_tx,
             primary_rx: primary_ev_rx,
+            sidebar_rx: sidebar_ev_rx,
             bottom_rx: bottom_ev_rx,
+            sidebar_shared,
             bottom_shared,
             latest_primary_gen,
+            latest_tex_req,
             workers_stop,
         }
     }
 
     pub fn open_bundle(&self, generation: u64, path: PathBuf) {
         *self.latest_primary_gen.lock().unwrap() = generation;
+        *self.latest_tex_req.lock().unwrap() = (generation, 0);
+        {
+            let (lock, cvar) = &*self.sidebar_shared;
+            let mut st = lock.lock().unwrap();
+            st.bundle_generation = generation;
+            st.bundle = None;
+            st.visible_start = 0;
+            st.visible_end = 0;
+            st.queue.clear();
+            st.in_flight_or_queued.clear();
+            cvar.notify_all();
+        }
         let _ = self.primary_tx.send(PrimaryCmd::Open { generation, path });
     }
 
     pub fn request_texture(&self, generation: u64, index: usize) {
+        *self.latest_tex_req.lock().unwrap() = (generation, index);
         let _ = self
             .primary_tx
             .send(PrimaryCmd::DecodeTexture { generation, index });
+    }
+
+    /// 清理侧边栏被 LRU 淘汰项可能残留的去重标记，确保重新滚入可见区时能够再次调度
+    pub fn forget_sidebar_indices(&self, generation: u64, indices: &[usize]) {
+        if indices.is_empty() {
+            return;
+        }
+        let (lock, _) = &*self.sidebar_shared;
+        let mut st = lock.lock().unwrap();
+        if st.bundle_generation != generation {
+            return;
+        }
+        for &idx in indices {
+            st.in_flight_or_queued.remove(&(generation, idx));
+        }
+    }
+
+    /// 按当前可见窗口 + 预取范围调度侧边栏缩略图加载（优先排近邻项）
+    pub fn schedule_sidebar_range(
+        &self,
+        generation: u64,
+        visible_start: usize,
+        visible_end: usize,
+        candidates: impl IntoIterator<Item = usize>,
+    ) {
+        let (lock, cvar) = &*self.sidebar_shared;
+        let mut st = lock.lock().unwrap();
+        if st.bundle_generation != generation {
+            return;
+        }
+        st.visible_start = visible_start;
+        st.visible_end = visible_end;
+        // 清空还未执行的旧队列并重排，保证快速滚动后立即加载眼前可见项
+        let pending_old: Vec<(u64, usize)> = st.queue.drain(..).collect();
+        for key in pending_old {
+            st.in_flight_or_queued.remove(&key);
+        }
+        for idx in candidates {
+            if st.in_flight_or_queued.insert((generation, idx)) {
+                st.queue.push_back((generation, idx));
+            }
+        }
+        cvar.notify_all();
     }
 
     pub fn reset_bottom_dir(&self, dir_generation: u64) {
@@ -569,6 +708,13 @@ impl LoaderHandle {
 impl Drop for LoaderHandle {
     fn drop(&mut self) {
         self.workers_stop.store(true, AtomicOrdering::Relaxed);
+        {
+            let (lock, cvar) = &*self.sidebar_shared;
+            let mut st = lock.lock().unwrap();
+            st.shutdown = true;
+            st.bundle = None;
+            cvar.notify_all();
+        }
         let (lock, cvar) = &*self.bottom_shared;
         let mut st = lock.lock().unwrap();
         st.shutdown = true;

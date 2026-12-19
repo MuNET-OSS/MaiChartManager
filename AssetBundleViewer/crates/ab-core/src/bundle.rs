@@ -8,10 +8,13 @@ use unity_rs_core::endian::EndianReader;
 use unity_rs_core::loader::{AssetCollection, AssetLoadOptions};
 use unity_rs_core::source::Region;
 use unity_rs_core::studio::Studio;
-use unity_rs_core::texture::{TEXTURE_2D_CLASS_ID, TextureReadLimits, read_texture2d};
+use unity_rs_core::texture::{TEXTURE_2D_CLASS_ID, Texture2D, TextureReadLimits, read_texture2d};
 
 use crate::class_ids::{class_id_name, target_platform_name, texture_format_name};
-use crate::mipmap::{MipChain, StraightRgbaImage, flip_vertical_rgba, resize_fit_straight};
+use crate::mipmap::{
+    MipChain, PremulRgbaImage, StraightRgbaImage, flip_vertical_rgba, resize_fit_premul,
+    resize_fit_straight,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AbError {
@@ -245,14 +248,33 @@ impl OpenedBundle {
         })
     }
 
-    /// 解码指定索引的 Texture2D 并缩放到 `max_size` 以内（不构建完整 MipChain，适合缩略图）
+    /// 解码指定索引的 Texture2D 并缩放到 `max_size` 以内（优先使用内建 mipmap 加速，不构建完整 MipChain）
     pub fn decode_texture_thumbnail(&self, index: usize, max_size: u32) -> Result<StraightRgbaImage> {
         let desc = self
             .textures
             .get(index)
             .ok_or(AbError::InvalidTextureIndex(index))?;
-        let straight = self.decode_texture_straight(desc)?;
+        let straight = self.decode_texture_for_thumbnail(desc, max_size)?;
         Ok(resize_fit_straight(
+            &straight.rgba,
+            straight.width,
+            straight.height,
+            max_size,
+        ))
+    }
+
+    /// 解码指定索引的 Texture2D 并缩放到 `max_size` 以内，直接返回预乘 RGBA（供 egui 缩略图使用）
+    pub fn decode_texture_thumbnail_premul(
+        &self,
+        index: usize,
+        max_size: u32,
+    ) -> Result<PremulRgbaImage> {
+        let desc = self
+            .textures
+            .get(index)
+            .ok_or(AbError::InvalidTextureIndex(index))?;
+        let straight = self.decode_texture_for_thumbnail(desc, max_size)?;
+        Ok(resize_fit_premul(
             &straight.rgba,
             straight.width,
             straight.height,
@@ -262,14 +284,35 @@ impl OpenedBundle {
 
     fn decode_texture_straight(&self, desc: &TextureDescriptor) -> Result<StraightRgbaImage> {
         let sf = &self.collection.serialized_files()[desc.file_index].file;
-        let tex = read_texture2d(
-            &self.collection,
-            sf,
-            desc.object_index,
-            TextureReadLimits::default(),
-        )?;
-        let mut rgba = tex.decode_mip_rgba8(0, TextureReadLimits::default())?;
+        let limits = TextureReadLimits::default();
+        let tex = read_texture2d(&self.collection, sf, desc.object_index, limits)?;
+        let base_mip = tex.mips_stripped.min(tex.mip_count.saturating_sub(1));
+        let mut rgba = tex.decode_mip_rgba8(base_mip, limits)?;
         // unity-rs-core 解码输出为 Unity 原生自底向上行序，转换为标准自顶向下行序
+        flip_vertical_rgba(rgba.width, rgba.height, &mut rgba.pixels);
+        Ok(StraightRgbaImage {
+            width: rgba.width,
+            height: rgba.height,
+            rgba: rgba.pixels,
+        })
+    }
+
+    fn decode_texture_for_thumbnail(
+        &self,
+        desc: &TextureDescriptor,
+        max_size: u32,
+    ) -> Result<StraightRgbaImage> {
+        let sf = &self.collection.serialized_files()[desc.file_index].file;
+        let limits = TextureReadLimits::default();
+        let tex = read_texture2d(&self.collection, sf, desc.object_index, limits)?;
+        let base_mip = tex.mips_stripped.min(tex.mip_count.saturating_sub(1));
+        let chosen_mip = pick_thumbnail_mip(&tex, max_size);
+        let mut rgba = match tex.decode_mip_rgba8(chosen_mip, limits) {
+            Ok(img) => img,
+            // Crunch / Switch swizzle / 多表面或被截断的 mip 仅支持 base_mip，失败时回退
+            Err(_) if chosen_mip != base_mip => tex.decode_mip_rgba8(base_mip, limits)?,
+            Err(err) => return Err(err.into()),
+        };
         flip_vertical_rgba(rgba.width, rgba.height, &mut rgba.pixels);
         Ok(StraightRgbaImage {
             width: rgba.width,
@@ -356,4 +399,79 @@ fn probe_opened(opened: &OpenedBundle, max_size: u32) -> Result<ThumbnailProbe> 
         is_alpha8: false,
         thumbnail: None,
     })
+}
+
+/// 挑选长边不小于 `max_size` 的最小可用 mip 层，避免缩略图解码整张 2K/4K 原始贴图
+fn pick_thumbnail_mip(tex: &Texture2D, max_size: u32) -> u32 {
+    let base = tex.mips_stripped.min(tex.mip_count.saturating_sub(1));
+    if max_size == 0 || tex.mip_count <= base + 1 {
+        return base;
+    }
+    let mut best = base;
+    for level in (base + 1)..tex.mip_count {
+        let Ok((w, h)) = tex.mip_dimensions(level) else {
+            break;
+        };
+        if w.max(h) >= max_size {
+            best = level;
+        } else {
+            break;
+        }
+    }
+    best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use unity_rs_core::texture::TextureFormat;
+
+    fn dummy_tex(width: u32, height: u32, mip_count: u32, mips_stripped: u32) -> Texture2D {
+        Texture2D {
+            path_id: 0,
+            name: String::new(),
+            width,
+            height,
+            complete_image_size: 0,
+            mips_stripped,
+            mip_count,
+            format: TextureFormat::RGBA32,
+            image_count: 1,
+            dimension: 2,
+            platform_blob_size: 0,
+            platform_blob: None,
+            target_platform: 19,
+            uses_unity_crunch: false,
+            data: Region::from_bytes(Arc::<[u8]>::from(&[][..])),
+        }
+    }
+
+    #[test]
+    fn opened_bundle_is_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<OpenedBundle>();
+    }
+
+    #[test]
+    fn pick_thumbnail_mip_selects_smallest_level_above_target() {
+        // 1024x1024: mip 0=1024, 1=512, 2=256, 3=128, 4=64
+        let tex = dummy_tex(1024, 1024, 11, 0);
+        assert_eq!(pick_thumbnail_mip(&tex, 160), 2);
+        assert_eq!(pick_thumbnail_mip(&tex, 128), 3);
+        assert_eq!(pick_thumbnail_mip(&tex, 1024), 0);
+        assert_eq!(pick_thumbnail_mip(&tex, 0), 0);
+
+        // 单 mip 时始终选 base
+        let single = dummy_tex(1024, 1024, 1, 0);
+        assert_eq!(pick_thumbnail_mip(&single, 128), 0);
+
+        // 存在 mips_stripped 时不得低于 stripped 边界
+        let stripped = dummy_tex(1024, 1024, 11, 3);
+        assert_eq!(pick_thumbnail_mip(&stripped, 256), 3);
+        assert_eq!(pick_thumbnail_mip(&stripped, 64), 4);
+
+        // 非方形长条图按长边判断：2048x256 -> mip 3 为 256x32 >= 160，mip 4 为 128x16 < 160
+        let rect = dummy_tex(2048, 256, 12, 0);
+        assert_eq!(pick_thumbnail_mip(&rect, 160), 3);
+    }
 }

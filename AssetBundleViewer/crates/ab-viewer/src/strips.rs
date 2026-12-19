@@ -17,10 +17,60 @@ pub const BOTTOM_STEP: f32 = BOTTOM_ITEM_W + BOTTOM_ITEM_GAP;
 pub const BOTTOM_LRU_CAP: usize = 160;
 const BOTTOM_PREFETCH_MARGIN: usize = 12;
 
+const SIDEBAR_ITEM_GAP: f32 = 4.0;
+pub const SIDEBAR_LRU_CAP: usize = 128;
+const SIDEBAR_PREFETCH_MARGIN: usize = 12;
+
 /// 左侧栏单张贴图的缩略图状态
-pub struct SidebarThumb {
-    pub texture: TextureHandle,
-    pub loaded_at: Instant,
+pub enum SidebarThumbState {
+    Loaded {
+        texture: TextureHandle,
+        loaded_at: Instant,
+        last_used: u64,
+    },
+    Failed {
+        last_used: u64,
+    },
+}
+
+impl SidebarThumbState {
+    pub fn touch(&mut self, tick: u64) {
+        match self {
+            Self::Loaded { last_used, .. } | Self::Failed { last_used } => *last_used = tick,
+        }
+    }
+
+    pub fn last_used(&self) -> u64 {
+        match self {
+            Self::Loaded { last_used, .. } | Self::Failed { last_used } => *last_used,
+        }
+    }
+}
+
+/// 淘汰超出 LRU 上限的左侧 GPU 缩略图纹理（优先保留当前选中项与可见项），返回被淘汰的索引
+pub fn evict_sidebar_lru(
+    cache: &mut HashMap<usize, SidebarThumbState>,
+    keep_start: usize,
+    keep_end: usize,
+    selected_idx: usize,
+) -> Vec<usize> {
+    if cache.len() <= SIDEBAR_LRU_CAP {
+        return Vec::new();
+    }
+    let mut candidates: Vec<(usize, u64)> = cache
+        .iter()
+        .filter(|&(idx, _)| *idx != selected_idx && (*idx < keep_start || *idx >= keep_end))
+        .map(|(&idx, st)| (idx, st.last_used()))
+        .collect();
+    candidates.sort_by_key(|&(_, ts)| ts);
+    let to_remove = cache.len().saturating_sub(SIDEBAR_LRU_CAP);
+    let mut evicted = Vec::with_capacity(to_remove.min(candidates.len()));
+    for (idx, _) in candidates.into_iter().take(to_remove) {
+        if cache.remove(&idx).is_some() {
+            evicted.push(idx);
+        }
+    }
+    evicted
 }
 
 /// 底部栏单个 AB 文件的缓存状态
@@ -91,18 +141,30 @@ pub enum BottomAction {
     ExportAllTextures(usize),
 }
 
-/// 绘制左侧同文件多图缩略图栏（仅在 textures.len() > 1 时调用，类似 macOS 预览.app）
+pub struct SidebarStripOutput {
+    pub action: Option<SidebarAction>,
+    pub visible_start: usize,
+    pub visible_end: usize,
+    pub load_candidates: Vec<usize>,
+}
+
+/// 绘制左侧同文件多图虚拟化缩略图栏（仅在 textures.len() > 1 时调用，类似 macOS 预览.app）
 pub fn show_sidebar_strip(
     root_ui: &mut egui::Ui,
     textures: &[TextureDescriptor],
     selected_idx: usize,
-    thumbs: &HashMap<usize, SidebarThumb>,
+    cache: &mut HashMap<usize, SidebarThumbState>,
+    tick: &mut u64,
+    scroll_to_current: &mut bool,
     lang: Lang,
     dark_mode: bool,
     show_checkerboard: bool,
-) -> Option<SidebarAction> {
+) -> SidebarStripOutput {
     let ctx = root_ui.ctx().clone();
     let mut action = None;
+    let mut visible_start = 0usize;
+    let mut visible_end = 0usize;
+    let mut load_candidates = Vec::new();
     let accent = ctx.global_style().visuals.selection.bg_fill;
     let subtle = ctx.global_style().visuals.weak_text_color();
 
@@ -112,128 +174,207 @@ pub fn show_sidebar_strip(
         .size_range(96.0..=220.0)
         .show(root_ui, |ui| {
             ui.add_space(4.0);
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    let item_w = (ui.available_width() - 8.0).clamp(64.0, 196.0);
-                    let thumb_h = (item_w * 0.72).clamp(48.0, 128.0);
+            // 统一在 ScrollArea 外计算卡片尺寸与总高度，避免横向溢出并确保滚动偏移精确
+            let item_w = (ui.available_width() - 14.0).clamp(64.0, 196.0);
+            let thumb_h = (item_w * 0.72).clamp(48.0, 128.0);
+            let card_h = thumb_h + 22.0;
+            let step_y = card_h + SIDEBAR_ITEM_GAP;
+            let total_h = (textures.len() as f32 * step_y - SIDEBAR_ITEM_GAP).max(0.0);
 
-                    for (idx, desc) in textures.iter().enumerate() {
-                        let is_selected = idx == selected_idx;
-                        let card_h = thumb_h + 22.0;
-                        let (rect, resp) =
-                            ui.allocate_exact_size(Vec2::new(item_w, card_h), Sense::click());
+            let mut scroll = egui::ScrollArea::vertical()
+                .id_salt("ab_sidebar_scroll")
+                .auto_shrink([false, false]);
 
-                        if resp.clicked() {
-                            action = Some(SidebarAction::Select(idx));
+            if *scroll_to_current {
+                let view_h = ui.available_height();
+                let target_y = selected_idx as f32 * step_y;
+                // 钳制到合法滚动范围，防止接近顶部/底部时触发回弹抽动
+                let max_offset = (total_h - view_h).max(0.0);
+                let desired = (target_y - (view_h - card_h) * 0.5).clamp(0.0, max_offset);
+                scroll = scroll.vertical_scroll_offset(desired);
+                *scroll_to_current = false;
+            }
+
+            let output = scroll.show_viewport(ui, |ui, viewport| {
+                let (strip_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(item_w, total_h), Sense::hover());
+
+                if textures.is_empty() {
+                    return;
+                }
+
+                let first_vis = (viewport.top() / step_y).floor().max(0.0) as usize;
+                let last_vis =
+                    ((viewport.bottom() / step_y).ceil().max(0.0) as usize + 1).min(textures.len());
+
+                visible_start = first_vis.saturating_sub(SIDEBAR_PREFETCH_MARGIN);
+                visible_end = (last_vis + SIDEBAR_PREFETCH_MARGIN).min(textures.len());
+
+                *tick = tick.wrapping_add(1);
+                let cur_tick = *tick;
+
+                // 仅绘制当前可视窗口内的卡片（上千张贴图依然 O(可见数量)）
+                for idx in first_vis..last_vis {
+                    let desc = &textures[idx];
+                    let is_selected = idx == selected_idx;
+                    let y = strip_rect.top() + idx as f32 * step_y;
+                    let rect =
+                        Rect::from_min_size(pos2(strip_rect.left(), y), Vec2::new(item_w, card_h));
+                    let resp = ui.interact(
+                        rect,
+                        ui.scope_id().with(("ab-side", idx)),
+                        Sense::click(),
+                    );
+
+                    if resp.clicked() {
+                        action = Some(SidebarAction::Select(idx));
+                    }
+                    let is_hovered = resp.hovered();
+                    let resp = resp.on_hover_text(format!(
+                        "{}\n{} × {} ({})",
+                        desc.name, desc.width, desc.height, desc.format_name
+                    ));
+                    resp.context_menu(|ui| {
+                        style_context_menu(ui);
+                        if ui.button(lang.copy_image()).clicked() {
+                            action = Some(SidebarAction::CopyTexture(idx));
+                            ui.close();
                         }
-                        let is_hovered = resp.hovered();
-                        let resp = resp.on_hover_text(format!(
-                            "{}\n{} × {} ({})",
-                            desc.name, desc.width, desc.height, desc.format_name
-                        ));
-                        resp.context_menu(|ui| {
-                            style_context_menu(ui);
-                            if ui.button(lang.copy_image()).clicked() {
-                                action = Some(SidebarAction::CopyTexture(idx));
-                                ui.close();
-                            }
-                            if ui.button(lang.export_png()).clicked() {
-                                action = Some(SidebarAction::ExportTexture(idx));
-                                ui.close();
-                            }
-                            ui.separator();
-                            if ui.button(lang.export_all_png()).clicked() {
-                                action = Some(SidebarAction::ExportAllTextures);
-                                ui.close();
-                            }
-                        });
-
-                        let bg = if is_selected {
-                            accent.linear_multiply(0.18)
-                        } else if is_hovered {
-                            ui.visuals().widgets.hovered.bg_fill.linear_multiply(0.45)
-                        } else {
-                            Color32::TRANSPARENT
-                        };
-                        ui.painter().rect_filled(rect, CornerRadius::same(6), bg);
-
-                        let thumb_box = Rect::from_min_size(
-                            pos2(rect.left() + 6.0, rect.top() + 6.0),
-                            Vec2::new((rect.width() - 12.0).max(8.0), (thumb_h - 6.0).max(8.0)),
-                        );
-
-                        let loaded_entry = thumbs.get(&idx);
-                        if loaded_entry.is_some() && desc.is_alpha8() {
-                            // Alpha8（如 SDF 字体图集）使用纯黑底避免棋盘格干扰轮廓辨认
-                            ui.painter().rect_filled(thumb_box, CornerRadius::same(2), Color32::BLACK);
-                        } else if loaded_entry.is_none() || show_checkerboard {
-                            paint_checkerboard(ui.painter(), thumb_box, dark_mode, 8.0);
-                        } else {
-                            ui.painter()
-                                .rect_filled(thumb_box, CornerRadius::same(2), ui.visuals().faint_bg_color);
+                        if ui.button(lang.export_png()).clicked() {
+                            action = Some(SidebarAction::ExportTexture(idx));
+                            ui.close();
                         }
-
-                        if let Some(entry) = loaded_entry {
-                            let alpha = fade_alpha(entry.loaded_at, &ctx);
-                            let tsize = entry.texture.resolution_vec2();
-                            let fit = fit_rect_in(thumb_box, tsize.x, tsize.y);
-                            let tint = Color32::from_white_alpha((alpha * 255.0).round() as u8);
-                            ui.painter().image(
-                                entry.texture.id(),
-                                fit,
-                                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                tint,
-                            );
+                        ui.separator();
+                        if ui.button(lang.export_all_png()).clicked() {
+                            action = Some(SidebarAction::ExportAllTextures);
+                            ui.close();
                         }
+                    });
 
-                        let stroke = if is_selected {
-                            Stroke::new(2.0, accent)
-                        } else {
-                            Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color)
-                        };
-                        ui.painter().rect_stroke(
+                    let (tex_opt, alpha, is_failed) = if let Some(st) = cache.get_mut(&idx) {
+                        st.touch(cur_tick);
+                        match st {
+                            SidebarThumbState::Loaded {
+                                texture, loaded_at, ..
+                            } => (Some(texture.clone()), fade_alpha(*loaded_at, &ctx), false),
+                            SidebarThumbState::Failed { .. } => (None, 1.0, true),
+                        }
+                    } else {
+                        (None, 0.0, false)
+                    };
+
+                    let bg = if is_selected {
+                        accent.linear_multiply(0.18)
+                    } else if is_hovered {
+                        ui.visuals().widgets.hovered.bg_fill.linear_multiply(0.45)
+                    } else {
+                        Color32::TRANSPARENT
+                    };
+                    ui.painter().rect_filled(rect, CornerRadius::same(6), bg);
+
+                    let thumb_box = Rect::from_min_size(
+                        pos2(rect.left() + 6.0, rect.top() + 6.0),
+                        Vec2::new((rect.width() - 12.0).max(8.0), (thumb_h - 6.0).max(8.0)),
+                    );
+
+                    if tex_opt.is_some() && desc.is_alpha8() {
+                        // Alpha8（如 SDF 字体图集）使用纯黑底避免棋盘格干扰轮廓辨认
+                        ui.painter()
+                            .rect_filled(thumb_box, CornerRadius::same(2), Color32::BLACK);
+                    } else if tex_opt.is_none() || show_checkerboard {
+                        paint_checkerboard(ui.painter(), thumb_box, dark_mode, 8.0);
+                    } else {
+                        ui.painter().rect_filled(
                             thumb_box,
                             CornerRadius::same(2),
-                            stroke,
-                            StrokeKind::Outside,
+                            ui.visuals().faint_bg_color,
                         );
-
-                        // 精简显示贴图名称，超出宽度截断
-                        let label_text = format!("{}. {}", idx + 1, desc.name);
-                        let text_pos = pos2(rect.center().x, thumb_box.bottom() + 9.0);
-                        let max_text_w = rect.width() - 8.0;
-                        let galley = ui.painter().layout(
-                            label_text,
-                            egui::FontId::proportional(11.0),
-                            if is_selected {
-                                ui.visuals().strong_text_color()
-                            } else {
-                                subtle
-                            },
-                            f32::INFINITY,
-                        );
-                        let clip = ui.painter().with_clip_rect(Rect::from_center_size(
-                            text_pos,
-                            Vec2::new(max_text_w, 16.0),
-                        ));
-                        let draw_x = if galley.size().x <= max_text_w {
-                            text_pos.x - galley.size().x * 0.5
-                        } else {
-                            rect.left() + 4.0
-                        };
-                        clip.galley(
-                            pos2(draw_x, text_pos.y - galley.size().y * 0.5),
-                            galley,
-                            Color32::WHITE,
-                        );
-
-                        ui.add_space(4.0);
                     }
-                });
+
+                    if let Some(tex) = tex_opt.as_ref() {
+                        let tsize = tex.resolution_vec2();
+                        let fit = fit_rect_in(thumb_box, tsize.x, tsize.y);
+                        let tint = Color32::from_white_alpha((alpha * 255.0).round() as u8);
+                        ui.painter().image(
+                            tex.id(),
+                            fit,
+                            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                            tint,
+                        );
+                    } else if is_failed {
+                        // 解码失败时画简洁的斜线空框标记，避免长期停留在加载占位态
+                        let muted = ui.visuals().weak_text_color();
+                        ui.painter().line_segment(
+                            [thumb_box.left_top(), thumb_box.right_bottom()],
+                            Stroke::new(1.0, muted.linear_multiply(0.55)),
+                        );
+                        ui.painter().line_segment(
+                            [thumb_box.right_top(), thumb_box.left_bottom()],
+                            Stroke::new(1.0, muted.linear_multiply(0.55)),
+                        );
+                    }
+
+                    let stroke = if is_selected {
+                        Stroke::new(2.0, accent)
+                    } else {
+                        Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color)
+                    };
+                    ui.painter().rect_stroke(
+                        thumb_box,
+                        CornerRadius::same(2),
+                        stroke,
+                        StrokeKind::Outside,
+                    );
+
+                    // 精简显示贴图名称，超出宽度截断
+                    let label_text = format!("{}. {}", idx + 1, desc.name);
+                    let text_pos = pos2(rect.center().x, thumb_box.bottom() + 9.0);
+                    let max_text_w = rect.width() - 8.0;
+                    let galley = ui.painter().layout(
+                        label_text,
+                        egui::FontId::proportional(11.0),
+                        if is_selected {
+                            ui.visuals().strong_text_color()
+                        } else {
+                            subtle
+                        },
+                        f32::INFINITY,
+                    );
+                    let clip = ui.painter().with_clip_rect(Rect::from_center_size(
+                        text_pos,
+                        Vec2::new(max_text_w, 16.0),
+                    ));
+                    let draw_x = if galley.size().x <= max_text_w {
+                        text_pos.x - galley.size().x * 0.5
+                    } else {
+                        rect.left() + 4.0
+                    };
+                    clip.galley(
+                        pos2(draw_x, text_pos.y - galley.size().y * 0.5),
+                        galley,
+                        Color32::WHITE,
+                    );
+                }
+            });
+            let _ = output;
+
+            // 先按距离可视中心由近及远收集未缓存的候选贴图，确保优先加载眼前可见项
+            let center = (visible_start + visible_end) / 2;
+            let mut order: Vec<usize> = (visible_start..visible_end).collect();
+            order.sort_by_key(|&i| i.abs_diff(center));
+            for idx in order {
+                if !cache.contains_key(&idx) {
+                    load_candidates.push(idx);
+                }
+            }
         });
 
-    action
+    SidebarStripOutput {
+        action,
+        visible_start,
+        visible_end,
+        load_candidates,
+    }
 }
 
 pub struct BottomStripOutput {
@@ -577,5 +718,27 @@ mod tests {
         // 不会在多字节字符中间切片 panic
         assert_eq!(strip_bundle_ext("一二三四五"), "一二三四五");
         assert_eq!(strip_bundle_ext("テスト"), "テスト");
+    }
+
+    #[test]
+    fn evict_sidebar_lru_keeps_selected_and_visible_entries() {
+        let mut cache = HashMap::new();
+        // 填入 SIDEBAR_LRU_CAP + 5 项，其中 0..=4 是最久未用的
+        for i in 0..(SIDEBAR_LRU_CAP + 5) {
+            cache.insert(
+                i,
+                SidebarThumbState::Failed {
+                    last_used: i as u64,
+                },
+            );
+        }
+        // selected_idx = 0, 可见区 = 1..3，应保留 0, 1, 2 并淘汰 3, 4, 5, 6, 7
+        let mut evicted = evict_sidebar_lru(&mut cache, 1, 3, 0);
+        evicted.sort_unstable();
+        assert_eq!(evicted, vec![3, 4, 5, 6, 7]);
+        assert_eq!(cache.len(), SIDEBAR_LRU_CAP);
+        assert!(cache.contains_key(&0));
+        assert!(cache.contains_key(&1));
+        assert!(cache.contains_key(&2));
     }
 }
