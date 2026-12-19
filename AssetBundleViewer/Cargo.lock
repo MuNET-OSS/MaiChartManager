@@ -12,6 +12,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ab-thumbnailer"
+version = "0.1.0"
+dependencies = [
+ "ab-core",
+]
+
+[[package]]
 name = "ab-viewer"
 version = "0.1.0"
 dependencies = [

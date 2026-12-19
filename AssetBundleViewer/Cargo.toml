@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/ab-core",
     "crates/ab-viewer",
+    "crates/ab-thumbnailer",
 ]
 
 [workspace.package]

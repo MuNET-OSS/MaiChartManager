@@ -1,0 +1,4 @@
+[Thumbnailer Entry]
+TryExec=/usr/bin/unity-thumbnailer
+Exec=/usr/bin/unity-thumbnailer %i %o %s
+MimeType=application/x-unity-assetbundle;

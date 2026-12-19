@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=AssetBundle Viewer
+Name[zh_CN]=AssetBundle 查看器
+Comment=Preview Texture2D assets inside Unity AssetBundles
+Comment[zh_CN]=预览 Unity AssetBundle 中的 Texture2D 贴图
+Exec=/usr/bin/asset-bundle-viewer %f
+Icon=maichartmanager
+MimeType=application/x-unity-assetbundle;
+Categories=Graphics;Viewer;Utility;
+Terminal=false
+StartupWMClass=AssetBundleViewer
