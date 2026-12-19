@@ -6,6 +6,8 @@ mod properties;
 mod settings;
 mod strips;
 mod viewer;
+#[cfg(target_os = "linux")]
+mod wayland_dnd;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -102,6 +104,9 @@ struct ViewerApp {
     show_properties: bool,
     theme_pref: egui::ThemePreference,
     show_checkerboard: bool,
+    dnd_hovering: bool,
+    #[cfg(target_os = "linux")]
+    wayland_dnd_rx: Option<Receiver<wayland_dnd::WaylandDndEvent>>,
     toast: Option<Toast>,
 }
 
@@ -115,6 +120,8 @@ impl ViewerApp {
         let (task_tx, task_rx) = unbounded();
         // 保持 Clipboard 实例随应用存活，防止 Linux X11/Wayland 退出作用域后剪贴板内容丢失
         let clipboard = arboard::Clipboard::new().ok();
+        #[cfg(target_os = "linux")]
+        let wayland_dnd_rx = wayland_dnd::try_spawn(cc, cc.egui_ctx.clone());
 
         let mut app = Self {
             lang: Lang::detect(),
@@ -150,6 +157,9 @@ impl ViewerApp {
             show_properties: false,
             theme_pref: settings.theme,
             show_checkerboard: settings.show_checkerboard,
+            dnd_hovering: false,
+            #[cfg(target_os = "linux")]
+            wayland_dnd_rx,
             toast: None,
         };
 
@@ -709,14 +719,34 @@ impl ViewerApp {
                 }
             }
         }
+
+        #[cfg(target_os = "linux")]
+        {
+            let mut dropped_paths = Vec::new();
+            if let Some(rx) = self.wayland_dnd_rx.as_ref() {
+                while let Ok(ev) = rx.try_recv() {
+                    match ev {
+                        wayland_dnd::WaylandDndEvent::HoverChanged(v) => {
+                            self.dnd_hovering = v;
+                        }
+                        wayland_dnd::WaylandDndEvent::Dropped(path) => {
+                            dropped_paths.push(path);
+                        }
+                    }
+                }
+            }
+            if let Some(path) = dropped_paths.into_iter().find(|p| p.is_file()) {
+                self.open_path(path, ctx);
+            }
+        }
     }
 
     fn handle_shortcuts_and_drops(&mut self, ctx: &egui::Context) {
-        // 拖拽文件打开
+        // 拖拽文件打开（Windows / X11 原生 winit 事件）
         let dropped = ctx.input(|i| i.raw.dropped_files.clone());
         if let Some(first) = dropped.into_iter().next() {
             let path = first.path();
-            if !path.as_os_str().is_empty() {
+            if path.is_file() {
                 self.open_path(path.to_path_buf(), ctx);
             }
         }
@@ -1292,6 +1322,25 @@ impl ViewerApp {
                     }
                 });
 
+                // 拖拽悬停视觉反馈
+                let hovering_file =
+                    self.dnd_hovering || ctx.input(|i| !i.raw.hovered_files.is_empty());
+                if hovering_file {
+                    let accent = ui.visuals().selection.bg_fill;
+                    let drop_rect = rect.shrink(6.0);
+                    painter.rect_filled(
+                        drop_rect,
+                        egui::CornerRadius::same(8),
+                        accent.linear_multiply(0.08),
+                    );
+                    painter.rect_stroke(
+                        drop_rect,
+                        egui::CornerRadius::same(8),
+                        egui::Stroke::new(2.0, accent.linear_multiply(0.8)),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+
                 // 轻提示 Toast（避开底部悬浮控制栏）
                 if let Some(toast) = self.toast.as_ref() {
                     if Instant::now() < toast.expires_at {
@@ -1492,7 +1541,7 @@ fn sanitize_filename(name: &str) -> String {
     }
 }
 
-fn parse_input_arg(arg: &str) -> PathBuf {
+pub(crate) fn parse_input_arg(arg: &str) -> PathBuf {
     if let Some(rest) = arg.strip_prefix("file://") {
         // file:///path/to/file.ab -> percent-decode
         let path_part = rest.strip_prefix("localhost").unwrap_or(rest);
@@ -1538,6 +1587,7 @@ fn main() -> eframe::Result<()> {
         .with_title(lang.app_title())
         .with_inner_size([1100.0, 760.0])
         .with_min_inner_size([520.0, 380.0])
+        .with_drag_and_drop(true)
         .with_app_id("AssetBundleViewer");
 
     let options = eframe::NativeOptions {

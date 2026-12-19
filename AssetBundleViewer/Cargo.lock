@@ -26,8 +26,11 @@ dependencies = [
  "arboard",
  "crossbeam-channel",
  "eframe",
+ "raw-window-handle",
  "rfd",
  "sys-locale",
+ "wayland-backend",
+ "wayland-client",
 ]
 
 [[package]]

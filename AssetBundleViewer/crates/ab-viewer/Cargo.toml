@@ -17,6 +17,9 @@ crossbeam-channel = "0.5"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.7", default-features = false, features = ["image-data", "wayland-data-control"] }
+raw-window-handle = "0.6"
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 arboard = { version = "3.7", default-features = false, features = ["image-data"] }
