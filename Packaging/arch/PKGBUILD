@@ -19,7 +19,7 @@ makedepends=('dotnet-sdk-10.0' 'aspnet-targeting-pack-10.0' 'nodejs' 'pnpm' 'rus
 # vaapi 硬件视频编码（可选，没有则自动回退软件编码）
 optdepends=('libva-mesa-driver: AMD/Intel VAAPI 硬件视频编码'
             'intel-media-driver: Intel QSV/VAAPI 硬件视频编码')
-options=('!strip')  # 已发布的托管程序集无需 strip
+options=('!strip' '!lto')  # 托管程序集无需 strip；关闭 makepkg GCC LTO 避免与 rustc ld.lld 链接 zstd-sys 静态库冲突
 install=
 source=()
 
