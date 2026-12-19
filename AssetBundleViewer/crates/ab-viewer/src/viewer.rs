@@ -108,17 +108,19 @@ impl ImageTransform {
 pub struct ActiveTexture {
     uid: u64,
     pub loaded_at: Instant,
+    pub is_alpha8: bool,
     pub decoded: DecodedTexture,
     mip_handles: Vec<Option<TextureHandle>>,
     nearest_handle: Option<TextureHandle>,
 }
 
 impl ActiveTexture {
-    pub fn new(decoded: DecodedTexture) -> Self {
+    pub fn new(decoded: DecodedTexture, is_alpha8: bool) -> Self {
         let len = decoded.mip_chain.levels.len();
         Self {
             uid: NEXT_TEXTURE_UID.fetch_add(1, Ordering::Relaxed),
             loaded_at: Instant::now(),
+            is_alpha8,
             decoded,
             mip_handles: vec![None; len],
             nearest_handle: None,

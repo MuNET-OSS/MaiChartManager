@@ -59,6 +59,12 @@ pub struct TextureDescriptor {
     pub mip_count: u32,
 }
 
+impl TextureDescriptor {
+    pub fn is_alpha8(&self) -> bool {
+        self.format_name == "Alpha8"
+    }
+}
+
 /// 解码后的 Texture2D（自顶向下行序，含直通 RGBA 与预乘 MipChain）
 #[derive(Debug, Clone)]
 pub struct DecodedTexture {
@@ -72,6 +78,7 @@ pub struct DecodedTexture {
 #[derive(Debug, Clone)]
 pub struct ThumbnailProbe {
     pub texture_count: usize,
+    pub is_alpha8: bool,
     pub thumbnail: Option<StraightRgbaImage>,
 }
 
@@ -358,12 +365,14 @@ fn probe_opened(opened: &OpenedBundle, max_size: u32) -> Result<ThumbnailProbe> 
         if let Ok(thumb) = opened.decode_texture_thumbnail(i, max_size) {
             return Ok(ThumbnailProbe {
                 texture_count,
+                is_alpha8: opened.textures[i].is_alpha8(),
                 thumbnail: Some(thumb),
             });
         }
     }
     Ok(ThumbnailProbe {
         texture_count,
+        is_alpha8: false,
         thumbnail: None,
     })
 }

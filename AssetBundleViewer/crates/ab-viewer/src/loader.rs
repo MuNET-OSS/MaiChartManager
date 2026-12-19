@@ -171,6 +171,7 @@ pub enum BottomEvent {
         dir_generation: u64,
         index: usize,
         texture_count: usize,
+        is_alpha8: bool,
         thumbnail: Option<PremulRgbaImage>,
     },
     Failed {
@@ -456,6 +457,7 @@ impl LoaderHandle {
                                         dir_generation: item_gen,
                                         index: idx,
                                         texture_count: probe.texture_count,
+                                        is_alpha8: probe.is_alpha8,
                                         thumbnail: thumb,
                                     });
                                 }

@@ -27,6 +27,7 @@ pub struct SidebarThumb {
 pub enum BottomThumbState {
     Loaded {
         texture_count: usize,
+        is_alpha8: bool,
         texture: Option<TextureHandle>,
         loaded_at: Instant,
         last_used: u64,
@@ -159,7 +160,10 @@ pub fn show_sidebar_strip(
                         );
 
                         let loaded_entry = thumbs.get(&idx);
-                        if loaded_entry.is_none() || show_checkerboard {
+                        if loaded_entry.is_some() && desc.is_alpha8() {
+                            // Alpha8（如 SDF 字体图集）使用纯黑底避免棋盘格干扰轮廓辨认
+                            ui.painter().rect_filled(thumb_box, CornerRadius::same(2), Color32::BLACK);
+                        } else if loaded_entry.is_none() || show_checkerboard {
                             paint_checkerboard(ui.painter(), thumb_box, dark_mode, 8.0);
                         } else {
                             ui.painter()
@@ -373,22 +377,23 @@ pub fn show_bottom_strip(
                         Vec2::new(BOTTOM_ITEM_W - 18.0, BOTTOM_ITEM_H - 28.0),
                     );
 
-                    let (tex_count, tex_opt, alpha) = if let Some(st) = cache.get_mut(&idx) {
+                    let (tex_count, is_alpha8, tex_opt, alpha) = if let Some(st) = cache.get_mut(&idx) {
                         st.touch(cur_tick);
                         match st {
                             BottomThumbState::Loaded {
                                 texture_count,
+                                is_alpha8,
                                 texture,
                                 loaded_at,
                                 ..
                             } => {
                                 let a = fade_alpha(*loaded_at, &ctx);
-                                (*texture_count, texture.as_ref(), a)
+                                (*texture_count, *is_alpha8, texture.as_ref(), a)
                             }
-                            BottomThumbState::Failed { .. } => (0, None, 1.0),
+                            BottomThumbState::Failed { .. } => (0, false, None, 1.0),
                         }
                     } else {
-                        (0, None, 0.0)
+                        (0, false, None, 0.0)
                     };
 
                     if is_selected {
@@ -440,8 +445,10 @@ pub fn show_bottom_strip(
                         );
                     }
 
-                    // 未加载完成时保持透明棋盘格占位；已加载后按设置决定是否保留棋盘格
-                    if tex_opt.is_none() || show_checkerboard {
+                    // 未加载完成时保持透明棋盘格占位；已加载后 Alpha8 用黑底，其余按设置决定
+                    if tex_opt.is_some() && is_alpha8 {
+                        ui.painter().rect_filled(thumb_area, CornerRadius::same(2), Color32::BLACK);
+                    } else if tex_opt.is_none() || show_checkerboard {
                         paint_checkerboard(ui.painter(), thumb_area, dark_mode, 7.0);
                     } else {
                         ui.painter()

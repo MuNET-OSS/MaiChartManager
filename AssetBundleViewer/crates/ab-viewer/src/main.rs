@@ -535,6 +535,7 @@ impl ViewerApp {
                             self.current_ab_idx,
                             BottomThumbState::Loaded {
                                 texture_count: 0,
+                                is_alpha8: false,
                                 texture: None,
                                 loaded_at: Instant::now(),
                                 last_used: self.lru_tick,
@@ -550,6 +551,10 @@ impl ViewerApp {
                     if generation != self.primary_generation || index != self.selected_tex_idx {
                         continue;
                     }
+                    let is_alpha8 = self
+                        .textures
+                        .get(index)
+                        .is_some_and(TextureDescriptor::is_alpha8);
                     // 复用当前 AB 第 0 张已解码图像作为底部条缩略图，避免后台线程重复解析同一文件
                     if index == 0 && !self.bottom_cache.contains_key(&self.current_ab_idx) {
                         let thumb = resize_fit_premul(
@@ -572,13 +577,14 @@ impl ViewerApp {
                             self.current_ab_idx,
                             BottomThumbState::Loaded {
                                 texture_count: self.textures.len(),
+                                is_alpha8,
                                 texture: Some(tex),
                                 loaded_at: Instant::now(),
                                 last_used: self.lru_tick,
                             },
                         );
                     }
-                    self.active_tex = Some(ActiveTexture::new(decoded));
+                    self.active_tex = Some(ActiveTexture::new(decoded, is_alpha8));
                     self.active_tex_error = None;
                     if self.fit_mode {
                         self.update_fit_zoom();
@@ -642,6 +648,7 @@ impl ViewerApp {
                     dir_generation,
                     index,
                     texture_count,
+                    is_alpha8,
                     thumbnail,
                 } => {
                     if dir_generation != self.dir_generation {
@@ -663,6 +670,7 @@ impl ViewerApp {
                         index,
                         BottomThumbState::Loaded {
                             texture_count,
+                            is_alpha8,
                             texture: tex,
                             loaded_at: Instant::now(),
                             last_used: self.lru_tick,
@@ -1084,7 +1092,14 @@ impl ViewerApp {
                             .oriented_size(fading.texture.decoded.width, fading.texture.decoded.height);
                         let display_size = Vec2::new(ow as f32 * fading.zoom, oh as f32 * fading.zoom);
                         let img_rect = Rect::from_center_size(rect.center() + fading.pan, display_size);
-                        if self.show_checkerboard {
+                        let alpha_u8 = (out_alpha * 255.0).round() as u8;
+                        if fading.texture.is_alpha8 {
+                            painter.rect_filled(
+                                img_rect,
+                                0.0,
+                                Color32::from_rgba_unmultiplied(0, 0, 0, alpha_u8),
+                            );
+                        } else if self.show_checkerboard {
                             paint_checkerboard_alpha(&painter, img_rect, dark_mode, 12.0, out_alpha);
                         }
                         let tex_handle = fading.texture.texture_for_display(
@@ -1098,7 +1113,7 @@ impl ViewerApp {
                             img_rect,
                             tex_handle,
                             fading.transform,
-                            Color32::from_white_alpha((out_alpha * 255.0).round() as u8),
+                            Color32::from_white_alpha(alpha_u8),
                         );
                     } else {
                         self.fading_out = None;
@@ -1153,7 +1168,14 @@ impl ViewerApp {
                     let display_size = Vec2::new(ow as f32 * self.zoom, oh as f32 * self.zoom);
                     let img_rect = Rect::from_center_size(rect.center() + self.pan, display_size);
 
-                    if self.show_checkerboard {
+                    let alpha_u8 = (in_alpha * 255.0).round() as u8;
+                    if active.is_alpha8 {
+                        painter.rect_filled(
+                            img_rect,
+                            0.0,
+                            Color32::from_rgba_unmultiplied(0, 0, 0, alpha_u8),
+                        );
+                    } else if self.show_checkerboard {
                         paint_checkerboard_alpha(&painter, img_rect, dark_mode, 12.0, in_alpha);
                     }
 
@@ -1166,7 +1188,7 @@ impl ViewerApp {
                         img_rect,
                         tex_handle,
                         self.transform,
-                        Color32::from_white_alpha((in_alpha * 255.0).round() as u8),
+                        Color32::from_white_alpha(alpha_u8),
                     );
                 } else if !self.loading_meta && self.textures.is_empty() {
                     painter.text(
