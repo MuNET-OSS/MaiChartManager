@@ -268,11 +268,11 @@ const Component = defineComponent({
 
           <div class="ml-1 text-sm">{t('music.edit.name')}</div>
           <div class="flex items-center gap-4 w-full">
-            <TextInput v-model:value={info.value.name} class="w-0 grow"/>
+            <TextInput value={info.value.name ?? ''} onUpdate:value={value => info.value!.name = value} class="w-0 grow"/>
             <CheckBox v-model:value={info.value.longMusic}>{t('common.longMusic')}</CheckBox>
           </div>
           <div class="ml-1 text-sm">{t('music.edit.artist')}</div>
-          <TextInput v-model:value={info.value.artist}/>
+          <TextInput value={info.value.artist ?? ''} onUpdate:value={value => info.value!.artist = value}/>
         </div>
         <JacketBox info={info.value} class="h-12em w-12em"/>
       </div>
@@ -286,7 +286,7 @@ const Component = defineComponent({
             }}
           </Popover>
         </div>
-        <TextInput v-model:value={info.value!.sortName} class="w-full"/>
+        <TextInput value={info.value.sortName ?? ''} onUpdate:value={value => info.value!.sortName = value} class="w-full"/>
         <div class="flex gap-4">
           <div class="flex flex-col gap-2 w-0 grow">
             <div class="ml-1 text-sm">{t('music.edit.genre')}</div>
@@ -320,11 +320,11 @@ const Component = defineComponent({
           <div class="flex gap-4">
             <div class="flex flex-col gap-2 w-0 grow">
               <div class="ml-1 text-sm">{t('music.edit.utageType')}</div>
-              <TextInput v-model:value={info.value.utageKanji}/>
+              <TextInput value={info.value.utageKanji ?? ''} onUpdate:value={value => info.value!.utageKanji = value}/>
             </div>
             <div class="flex flex-col gap-2 w-0 grow-3">
               <div class="ml-1 text-sm">{t('music.edit.utageComment')}</div>
-              <TextInput v-model:value={info.value.comment}/>
+              <TextInput value={info.value.comment ?? ''} onUpdate:value={value => info.value!.comment = value}/>
             </div>
           </div>}
         <AcbAwb song={info.value}/>

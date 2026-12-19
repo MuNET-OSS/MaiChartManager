@@ -69,7 +69,7 @@ export default defineComponent({
           <ProblemsDisplay problems={props.chart.problems!}/>
         </div>
         <div class="ml-1 text-sm">{t('music.edit.chartAuthor')}</div>
-        <TextInput v-model:value={props.chart.designer} placeholder=""/>
+        <TextInput value={props.chart.designer ?? ''} onUpdate:value={value => props.chart.designer = value} placeholder=""/>
         <div class="ml-1 text-sm">{t('music.edit.chartLevel')}</div>
         <Select options={LEVELS_OPTIONS} v-model:value={props.chart.levelId}/>
         <div class="ml-1 text-sm">{t('music.edit.chartConstant')}</div>
