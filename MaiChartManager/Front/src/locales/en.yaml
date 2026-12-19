@@ -766,6 +766,7 @@ oobe:
   complete: Complete
   completing: Completing setup...
   remoteReady: Remote access is ready
+  remotePreparing: Preparing remote access
   lanAddresses: LAN Addresses
   openMainUI: Open Main UI
   initializingData: Initializing game data...

@@ -3,7 +3,7 @@ import { Button, Section } from "@munet/ui";
 import { theme } from "@munet/ui";
 import { useI18n } from "vue-i18n";
 import api from "@/client/api";
-import { updateAll } from "@/store/refs";
+import { selectedADir, selectMusicId, updateAll } from "@/store/refs";
 
 export default defineComponent({
   setup() {
@@ -32,6 +32,8 @@ export default defineComponent({
         if (!res.data) return;
         switching.value = true;
         await api.SetGamePath(res.data, {save: true});
+        selectedADir.value = 'A000';
+        selectMusicId.value = 0;
         await api.InitializeGameData();
         await updateAll();
         gamePath.value = res.data;
@@ -51,6 +53,8 @@ export default defineComponent({
       switching.value = true;
       try {
         await api.SetGamePath(path, {save: true});
+        selectedADir.value = 'A000';
+        selectMusicId.value = 0;
         await api.InitializeGameData();
         await updateAll();
         gamePath.value = path;

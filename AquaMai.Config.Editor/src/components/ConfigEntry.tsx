@@ -129,7 +129,7 @@ export const ConfigEntry = defineComponent({
             </CheckBox>
           );
         case 'System.String':
-          return <TextInput class="w-full" innerClass="h-42px!" v-model:value={props.entryState.value} placeholder="" />;
+          return <TextInput class="w-full" innerClass="h-42px!" value={String(props.entryState.value ?? '')} onUpdate:value={value => props.entryState.value = value} placeholder="" />;
         case 'System.Int32':
         case 'System.Int64':
           return <NumberInput innerClass="h-42px!" v-model:value={props.entryState.value} decimal={0} step={1} />;
