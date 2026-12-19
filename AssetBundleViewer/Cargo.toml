@@ -4,6 +4,7 @@ members = [
     "crates/ab-core",
     "crates/ab-viewer",
     "crates/ab-thumbnailer",
+    "crates/ab-win-thumbnailer",
 ]
 
 [workspace.package]

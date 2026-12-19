@@ -116,12 +116,23 @@ try {
 }
 
 # ==========================================
+# 5.5 构建 AssetBundleViewer 与缩略图扩展 (Rust)
+# ==========================================
+Write-Host "Building AssetBundleViewer (Rust)..." -ForegroundColor Cyan
+cargo build --release --locked --manifest-path "$ProjectRoot\AssetBundleViewer\Cargo.toml" -p ab-viewer -p ab-win-thumbnailer
+if ($LASTEXITCODE -ne 0) { throw "AssetBundleViewer build failed with exit code $LASTEXITCODE" }
+
+# ==========================================
 # 6. 准备打包目录
 # ==========================================
 Write-Host "Preparing Package Directory..." -ForegroundColor Cyan
 
 # 复制 Base 资源
 Copy-Item "$PSScriptRoot\Base\*" $PackDir -Recurse -Force
+
+# 复制 Rust 构建产物（查看器 EXE + 资源管理器缩略图 COM DLL）
+Copy-Item "$ProjectRoot\AssetBundleViewer\target\release\asset-bundle-viewer.exe" "$PackDir\AssetBundleViewer.exe" -Force
+Copy-Item "$ProjectRoot\AssetBundleViewer\target\release\AssetBundleThumbnailHandler.dll" "$PackDir\AssetBundleThumbnailHandler.dll" -Force
 
 # 复制 Canary Base 资源 (如果存在且是 Canary 模式)
 if ($Mode -eq "Canary") {
@@ -146,6 +157,8 @@ if ($Mode -eq "Canary") {
     $ns.AddNamespace("x", "http://schemas.microsoft.com/appx/manifest/foundation/windows10")
     $ns.AddNamespace("uap", "http://schemas.microsoft.com/appx/manifest/uap/windows10")
     $ns.AddNamespace("desktop", "http://schemas.microsoft.com/appx/manifest/desktop/windows10")
+    $ns.AddNamespace("desktop2", "http://schemas.microsoft.com/appx/manifest/desktop/windows10/2")
+    $ns.AddNamespace("com", "http://schemas.microsoft.com/appx/manifest/com/windows10")
     $ns.AddNamespace("uap3", "http://schemas.microsoft.com/appx/manifest/uap/windows10/3")
 
     # 修改 Identity
@@ -170,6 +183,14 @@ if ($Mode -eq "Canary") {
         if ($app.Id -eq "MuConvert") {
             $aliasNode = $app.SelectSingleNode(".//desktop:ExecutionAlias", $ns)
             $aliasNode.Alias = "MuConvertCanary.exe"
+        }
+        if ($app.Id -eq "AssetBundleViewer") {
+            # 使用独立 CLSID 以便 Canary 与正式版并行安装时 COM 缩略图扩展不冲突
+            $canaryClsid = "FD47E99D-804D-4401-A2C4-29B19164CB9A"
+            $thumbNode = $app.SelectSingleNode(".//desktop2:ThumbnailHandler", $ns)
+            if ($thumbNode) { $thumbNode.Clsid = $canaryClsid }
+            $classNode = $app.SelectSingleNode(".//com:Class", $ns)
+            if ($classNode) { $classNode.Id = $canaryClsid }
         }
     }
 
