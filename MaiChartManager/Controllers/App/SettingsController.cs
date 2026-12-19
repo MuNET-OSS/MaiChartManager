@@ -10,6 +10,7 @@ public class SettingsDto
     public bool NoScale { get; set; }
     public bool IgnoreLevel { get; set; }
     public bool DisableBga { get; set; }
+    public bool EnablePreviewMovie { get; set; }
     public bool ConvertJacketToAssetBundle { get; set; }
     public int UiZoom { get; set; }
     public double TargetDpiScale { get; set; }
@@ -29,6 +30,7 @@ public class SettingsController(MaiChartManager.Platform.IAppShell appShell) : C
             NoScale = StaticSettings.Config.NoScale,
             IgnoreLevel = StaticSettings.Config.IgnoreLevel,
             DisableBga = StaticSettings.Config.DisableBga,
+            EnablePreviewMovie = StaticSettings.Config.EnablePreviewMovie,
             ConvertJacketToAssetBundle = StaticSettings.Config.ConvertJacketToAssetBundle,
             UiZoom = StaticSettings.Config.UiZoom,
             TargetDpiScale = appShell.GetTargetDpiScale(),
@@ -43,6 +45,7 @@ public class SettingsController(MaiChartManager.Platform.IAppShell appShell) : C
         StaticSettings.Config.NoScale = dto.NoScale;
         StaticSettings.Config.IgnoreLevel = dto.IgnoreLevel;
         StaticSettings.Config.DisableBga = dto.DisableBga;
+        StaticSettings.Config.EnablePreviewMovie = dto.EnablePreviewMovie;
         StaticSettings.Config.ConvertJacketToAssetBundle = dto.ConvertJacketToAssetBundle;
         StaticSettings.Config.Save();
     }

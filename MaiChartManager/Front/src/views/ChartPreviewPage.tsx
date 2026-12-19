@@ -34,7 +34,7 @@ export default defineComponent({
           chartUrl.toString(),
           getUrl(`GetMusicWavApi/${assetDir}/${songId}`),
           getUrl(`GetJacketApi/${assetDir}/${songId}`),
-          '',
+          getUrl(`GetPreviewMovieApi/${assetDir}/${songId}`),
           'lv0'
         ].join('\n'));
       }, 500);

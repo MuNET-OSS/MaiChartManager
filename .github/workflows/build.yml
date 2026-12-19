@@ -155,8 +155,14 @@ jobs:
             "File-Path" = $encodedPath
         }
         
-        Invoke-RestMethod -Uri "$alistUrl/api/fs/put" -Method Put -InFile $appxFile.FullName -Headers $headers
-        
+        $response = Invoke-RestMethod -Uri "$alistUrl/api/fs/put" -Method Put -InFile $appxFile.FullName -Headers $headers
+        Write-Host ($response | ConvertTo-Json -Depth 5 -Compress)
+
+        # Alist 业务失败时也会返回 HTTP 200，需要显式校验响应体里的 code
+        if ($response.code -ne 200) {
+            throw "Alist upload failed (code=$($response.code)): $($response.message)"
+        }
+
         Write-Host "Upload complete: $remotePath"
 
     - name: Update AppInstaller Config

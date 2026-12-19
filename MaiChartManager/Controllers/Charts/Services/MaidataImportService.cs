@@ -274,7 +274,7 @@ public class MaidataImportService : IMaidataImportService
                 if (chartPadding.bar != 0)
                 {
                     chart.Shift(chartPadding.bar, chartPadding.bpm);
-                    logger.LogInformation($"通过chart.Shift应用了{chartPadding}小节的偏移");
+                    logger.LogInformation($"通过chart.Shift应用了{chartPadding.bar}小节的偏移");
                 }
                 var (r, alerts2) = new MA2Generator(isUtage).Generate(chart);
                 resultMA2 = r;

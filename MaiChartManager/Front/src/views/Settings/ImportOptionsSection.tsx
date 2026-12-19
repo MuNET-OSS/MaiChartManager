@@ -30,6 +30,7 @@ export default defineComponent({
           <CheckBox v-model:value={appSettings.value.yuv420p} onChange={onSettingChange}>{t('settings.yuv420p')}</CheckBox>
           <CheckBox v-model:value={appSettings.value.noScale} onChange={onSettingChange}>{t('settings.noScale')}</CheckBox>
           <CheckBox v-model:value={appSettings.value.convertJacketToAssetBundle} onChange={onSettingChange}>{t('settings.convertJacketToAssetBundle')}</CheckBox>
+          <CheckBox v-model:value={appSettings.value.enablePreviewMovie} onChange={onSettingChange}>{t('settings.enablePreviewMovie')}</CheckBox>
         </div>
       </div>
     );

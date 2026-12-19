@@ -53,7 +53,7 @@ Sitreamai/
 | 应用启动流程 | `Program.cs` → `AppMain.cs` → `ServerManager.cs` | 单实例 + Kestrel + WebView2 |
 | 桌面窗口 | `Browser.cs`, `OobeBrowser.cs`, `Launcher.cs` | Browser=主窗口, OobeBrowser=引导页, Launcher=无WebView2时的旧壳 |
 | IAP/授权 | `IapManager.cs`, `OfflineReg.cs` | Windows Store IAP |
-| CLI 工具 | `MaiChartManager.CLI/` | `makeusm`, `makeacb`, `makemp4`, `makeab` 命令 |
+| CLI 工具 | `MaiChartManager.CLI/` | `makeusm`, `makeacb`, `decodeusm`, `makeab` 命令 |
 | AquaMai mod 配置 | `Controllers/Mod/`, `AquaMai.Config.Dto/` | 管理游戏 mod 的安装和配置 |
 | AquaMai 配置编辑器 | `AquaMai.Config.Editor/` | 组件被 Front 复用，也能单独构建成网页版 |
 | UI 组件库 | `MuNET-UI/` | @munet/ui, defineComponent + JSX，submodule |

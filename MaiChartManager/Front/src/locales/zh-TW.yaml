@@ -687,6 +687,7 @@ settings:
   importOptions: 匯入選項
   ignoreLevel: 忽略定數，不參與 B50 計算
   disableBga: 有 BGA 也不要匯入
+  enablePreviewMovie: 預覽譜面時載入 PV（可能拖慢預覽譜面時的載入速度，效能不佳的裝置建議關閉）
   videoOptions: 影片選項
   movieCodec: PV 編碼
   yuv420p: 轉換 USM 時使用 YUV420P 顏色空間

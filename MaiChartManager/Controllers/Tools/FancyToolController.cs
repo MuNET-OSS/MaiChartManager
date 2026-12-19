@@ -231,7 +231,7 @@ public class FancyToolController(ILogger<FancyToolController> logger) : Controll
             }
 
             var wavBytes = Audio.AcbToWav(acbPath);
-            System.IO.File.WriteAllBytes(wavPath, wavBytes);
+            MediaCache.Write(wavPath, tempPath => System.IO.File.WriteAllBytes(tempPath, wavBytes));
             return wavPath;
         }
         catch (Exception e)
