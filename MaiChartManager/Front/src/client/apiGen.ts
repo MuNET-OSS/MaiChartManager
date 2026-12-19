@@ -288,6 +288,8 @@ export interface FancyToolResult {
 
 export interface GameModInfo {
   melonLoaderInstalled?: boolean;
+  melonLoaderVersion?: string | null;
+  isMelonLoaderRecommendedVersion?: boolean;
   aquaMaiInstalled?: boolean;
   aquaMaiVersion?: string | null;
   isJudgeDisplay4BInstalled?: boolean;
@@ -2311,6 +2313,20 @@ export class Api<
     InstallMelonLoader: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/MaiChartManagerServlet/InstallMelonLoaderApi`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Installation
+     * @name ReinstallMelonLoader
+     * @request POST:/MaiChartManagerServlet/ReinstallMelonLoaderApi
+     */
+    ReinstallMelonLoader: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/ReinstallMelonLoaderApi`,
         method: "POST",
         ...params,
       }),
