@@ -1,0 +1,142 @@
+name: Arch
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      # 必须先装 git 再 checkout，否则 actions/checkout 会退化为 tarball，丢失 .git 和 submodule
+      - name: 安装基础构建工具
+        run: pacman -Syu --noconfirm --needed base-devel git sudo
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          submodules: recursive
+
+      # AquaMai.Config.HeadlessLoader 依赖私有仓库中的 AquaMai/Libs/Mono.Cecil.dll 等引用程序集
+      - name: Checkout AquaMai Build Assets
+        uses: actions/checkout@v4
+        with:
+          repository: MuNET-OSS/AquaMai-Build-Assets
+          token: ${{ secrets.BUILD_ASSETS_PAT }}
+          path: build-assets
+
+      - name: 复制 AquaMai 引用程序集
+        run: |
+          mkdir -p AquaMai/Libs
+          cp -rf build-assets/SDEZ/. AquaMai/Libs/
+          rm -rf build-assets
+
+      - name: 构建 Arch 软件包
+        run: |
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/builder
+          chown -R builder .
+          sudo -Hu builder git config --global --add safe.directory '*'
+
+          # 仅 v* tag 构建正式包 maichartmanager，其余构建自动切换为 maichartmanager-canary
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            CANARY_PKG=0
+          else
+            CANARY_PKG=1
+          fi
+
+          cd Packaging/arch
+          sudo -Hu builder env MAICHARTMANAGER_CANARY_PKG="$CANARY_PKG" makepkg -s --noconfirm
+
+      - name: 校验包名与版本号
+        run: |
+          set -euo pipefail
+          ls -la Packaging/arch/*.pkg.tar.zst
+          case "$GITHUB_REF" in
+            refs/tags/v*)
+              ls Packaging/arch/maichartmanager-[0-9]*.pkg.tar.zst >/dev/null
+              if ls Packaging/arch/*.pkg.tar.zst | grep -qE '(-canary-|\.r[0-9]+\.g)'; then
+                echo "::error::tag 构建产物不应带 -canary 或 .r<提交数>.g<hash>"
+                exit 1
+              fi
+              ;;
+            *)
+              ls Packaging/arch/maichartmanager-canary-*.pkg.tar.zst >/dev/null
+              ;;
+          esac
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: maichartmanager-arch
+          path: Packaging/arch/*.pkg.tar.zst
+          if-no-files-found: error
+
+  publish-repo:
+    # 投递到 pacman.ltd 的 _incoming/ 队列并触发串行发布，避免直接改写 DB 产生并发冲突
+    if: >-
+      github.repository == 'MuNET-OSS/MaiChartManager' &&
+      (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+    needs: arch
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: 下载 Arch 软件包产物
+        uses: actions/download-artifact@v4
+        with:
+          name: maichartmanager-arch
+          path: arch-pkgs
+
+      - name: 安装投递工具
+        run: pacman -Sy --noconfirm --needed rclone curl
+
+      - name: 投递软件包至 pacman.ltd _incoming/ 并触发发布
+        env:
+          RCLONE_CONFIG_RAW: ${{ secrets.PACMAN_REPO_RCLONE_CONFIG }}
+          DISPATCH_TOKEN: ${{ secrets.PACMAN_REPO_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RCLONE_CONFIG_RAW" ]; then
+            echo "::error::缺少 PACMAN_REPO_RCLONE_CONFIG Secret"
+            exit 1
+          fi
+          umask 077
+          RCLONE_CFG=$(mktemp)
+          trap 'rm -f "$RCLONE_CFG"' EXIT
+          printf '%s\n' "$RCLONE_CONFIG_RAW" > "$RCLONE_CFG"
+
+          uploaded=0
+          for pkg in arch-pkgs/*.pkg.tar.zst; do
+            [ -f "$pkg" ] || continue
+            name=$(basename "$pkg")
+            rclone --config "$RCLONE_CFG" copyto "$pkg" "r2:clansty-repo/_incoming/$name"
+            echo "已投递到 _incoming: $name"
+            uploaded=$((uploaded + 1))
+          done
+
+          if [ "$uploaded" -eq 0 ]; then
+            echo "::error::未找到可投递的 .pkg.tar.zst 软件包"
+            exit 1
+          fi
+
+          if [ -n "$DISPATCH_TOKEN" ]; then
+            curl -fsSL -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $DISPATCH_TOKEN" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              https://api.github.com/repos/clansty/pacman.ltd/actions/workflows/publish.yml/dispatches \
+              -d '{"ref":"main"}'
+            echo "已触发 clansty/pacman.ltd publish.yml"
+          else
+            echo "::warning::未配置 PACMAN_REPO_DISPATCH_TOKEN，包已留在 _incoming/，将在下次定时 publish 时自动入库"
+          fi
