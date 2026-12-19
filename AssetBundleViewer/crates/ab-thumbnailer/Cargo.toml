@@ -1,0 +1,12 @@
+[package]
+name = "ab-thumbnailer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "unity-thumbnailer"
+path = "src/main.rs"
+
+[dependencies]
+ab-core.workspace = true

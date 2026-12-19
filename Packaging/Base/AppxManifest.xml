@@ -6,8 +6,10 @@
   xmlns:build="http://schemas.microsoft.com/developer/appx/2015/build"
   xmlns:uap4="http://schemas.microsoft.com/appx/manifest/uap/windows10/4"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
-  IgnorableNamespaces="win32dependencies"
+  IgnorableNamespaces="win32dependencies desktop2 com"
 >
   <Identity Name="22369479C5405.MaiChartManager" Publisher="CN=86A51452-7790-46C3-9A4B-1207C2C97940"
     Version="1.7.2.0" ProcessorArchitecture="x64" />
@@ -87,6 +89,40 @@
             <desktop:ExecutionAlias Alias="MuConvert.exe" />
           </uap3:AppExecutionAlias>
         </uap3:Extension>
+      </Extensions>
+    </Application>
+
+    <Application Id="AssetBundleViewer"
+      Executable="AssetBundleViewer.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="AssetBundle Viewer"
+        Description="Unity AssetBundle Viewer"
+        BackgroundColor="transparent"
+        Square150x150Logo="Square150x150Logo.png"
+        Square44x44Logo="Square44x44Logo.png">
+      </uap:VisualElements>
+
+      <Extensions>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="unityassetbundle">
+            <uap:DisplayName>Unity AssetBundle</uap:DisplayName>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.ab</uap:FileType>
+              <uap:FileType>.bundle</uap:FileType>
+              <uap:FileType>.unity3d</uap:FileType>
+              <uap:FileType>.assetbundle</uap:FileType>
+            </uap:SupportedFileTypes>
+            <desktop2:ThumbnailHandler Clsid="DD474801-BDCB-4A67-BE91-58A464FFF236" />
+          </uap:FileTypeAssociation>
+        </uap:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="AssetBundle Thumbnail Handler">
+              <com:Class Id="DD474801-BDCB-4A67-BE91-58A464FFF236" Path="AssetBundleThumbnailHandler.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
       </Extensions>
     </Application>
 

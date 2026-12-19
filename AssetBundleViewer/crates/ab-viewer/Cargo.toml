@@ -1,0 +1,25 @@
+[package]
+name = "ab-viewer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "asset-bundle-viewer"
+path = "src/main.rs"
+
+[dependencies]
+ab-core.workspace = true
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "system_fonts", "wayland", "x11"] }
+rfd = "0.18"
+sys-locale = "0.3"
+crossbeam-channel = "0.5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+arboard = { version = "3.7", default-features = false, features = ["image-data", "wayland-data-control"] }
+raw-window-handle = "0.6"
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+arboard = { version = "3.7", default-features = false, features = ["image-data"] }

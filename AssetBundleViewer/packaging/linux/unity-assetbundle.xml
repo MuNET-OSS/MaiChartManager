@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+    <mime-type type="application/x-unity-assetbundle">
+        <comment>Unity AssetBundle</comment>
+        <comment xml:lang="zh_CN">Unity 资源包</comment>
+        <magic priority="80">
+            <match type="string" offset="0" value="UnityFS"/>
+        </magic>
+        <magic priority="80">
+            <match type="string" offset="0" value="UnityRaw"/>
+        </magic>
+        <magic priority="80">
+            <match type="string" offset="0" value="UnityWeb"/>
+        </magic>
+        <glob pattern="*.bundle"/>
+        <glob pattern="*.unity3d"/>
+        <glob pattern="*.assetbundle"/>
+        <glob pattern="*.ab" weight="40"/>
+    </mime-type>
+</mime-info>

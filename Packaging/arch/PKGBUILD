@@ -15,7 +15,7 @@ license=('custom')
 #   webkit2gtk-4.1      —— Photino 在 Linux 的窗口宿主（libwebkit2gtk-4.1 / gtk3 / libsoup3）
 #   ffmpeg              —— 音视频转码（系统 ffmpeg/ffprobe，已不内置）
 depends=('aspnet-runtime-10.0' 'webkit2gtk-4.1' 'gtk3' 'ffmpeg')
-makedepends=('dotnet-sdk-10.0' 'aspnet-targeting-pack-10.0' 'nodejs' 'pnpm')
+makedepends=('dotnet-sdk-10.0' 'aspnet-targeting-pack-10.0' 'nodejs' 'pnpm' 'rust')
 # vaapi 硬件视频编码（可选，没有则自动回退软件编码）
 optdepends=('libva-mesa-driver: AMD/Intel VAAPI 硬件视频编码'
             'intel-media-driver: Intel QSV/VAAPI 硬件视频编码')
@@ -125,6 +125,10 @@ EOF
     -o "$srcdir/out" \
     --no-self-contained \
     --nologo
+
+  # 3) 构建 Rust 版 AssetBundleViewer 与 Linux 缩略图生成器
+  cd "$root/AssetBundleViewer"
+  cargo build --release --locked -p ab-viewer -p ab-thumbnailer
 }
 
 package() {
@@ -180,4 +184,19 @@ EOF
   # .desktop 以图标主题名 $pkgname 引用
   install -Dm644 "$icon_src" \
     "$pkgdir/usr/share/icons/hicolor/256x256/apps/$pkgname.png"
+
+  # AssetBundleViewer 与 Linux 缩略图生成器
+  install -Dm755 "$root/AssetBundleViewer/target/release/asset-bundle-viewer" \
+    "$pkgdir/usr/bin/asset-bundle-viewer"
+  install -Dm755 "$root/AssetBundleViewer/target/release/unity-thumbnailer" \
+    "$pkgdir/usr/bin/unity-thumbnailer"
+  install -Dm644 "$root/AssetBundleViewer/packaging/linux/unity-assetbundle.xml" \
+    "$pkgdir/usr/share/mime/packages/unity-assetbundle.xml"
+  install -Dm644 "$root/AssetBundleViewer/packaging/linux/unity-assetbundle.thumbnailer" \
+    "$pkgdir/usr/share/thumbnailers/unity-assetbundle.thumbnailer"
+  sed "s/^Icon=.*/Icon=$pkgname/" \
+    "$root/AssetBundleViewer/packaging/linux/asset-bundle-viewer.desktop" \
+    > "$srcdir/asset-bundle-viewer.desktop"
+  install -Dm644 "$srcdir/asset-bundle-viewer.desktop" \
+    "$pkgdir/usr/share/applications/asset-bundle-viewer.desktop"
 }
