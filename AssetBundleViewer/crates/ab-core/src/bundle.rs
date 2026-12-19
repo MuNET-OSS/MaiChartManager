@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -6,12 +6,18 @@ use std::sync::Arc;
 use unity_rs_core::bundle::{BundleHeader, UnityFsBundle};
 use unity_rs_core::endian::EndianReader;
 use unity_rs_core::loader::{AssetCollection, AssetLoadOptions};
+use unity_rs_core::serialized::{
+    ASSET_BUNDLE_CLASS_ID, ContainerMetadataReadLimits, RESOURCE_MANAGER_CLASS_ID, SerializedFile,
+};
 use unity_rs_core::source::Region;
 use unity_rs_core::studio::Studio;
-use unity_rs_core::texture::{TEXTURE_2D_CLASS_ID, TextureReadLimits, read_texture2d};
+use unity_rs_core::texture::{TEXTURE_2D_CLASS_ID, Texture2D, TextureReadLimits, read_texture2d};
 
 use crate::class_ids::{class_id_name, target_platform_name, texture_format_name};
-use crate::mipmap::{MipChain, StraightRgbaImage, flip_vertical_rgba, resize_fit_straight};
+use crate::mipmap::{
+    MipChain, PremulRgbaImage, StraightRgbaImage, flip_vertical_rgba, resize_fit_premul,
+    resize_fit_straight,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AbError {
@@ -92,8 +98,13 @@ impl OpenedBundle {
         let file_size = std::fs::metadata(path)?.len();
         let region = Region::from_file(path)?;
         let header_info = inspect_bundle_header(&region);
+        let external_containers = if header_info.signature.is_none() {
+            load_external_resource_manager_containers(path)
+        } else {
+            None
+        };
         let studio = Studio::open_with_options(path, AssetLoadOptions::default())?;
-        Self::from_studio(studio, file_size, header_info)
+        Self::from_studio(studio, file_size, header_info, external_containers)
     }
 
     pub fn open_bytes(name: impl Into<String>, bytes: Arc<[u8]>) -> Result<Self> {
@@ -101,13 +112,14 @@ impl OpenedBundle {
         let region = Region::from_bytes(bytes);
         let header_info = inspect_bundle_header(&region);
         let studio = Studio::open_region_with_options(name, region, AssetLoadOptions::default())?;
-        Self::from_studio(studio, file_size, header_info)
+        Self::from_studio(studio, file_size, header_info, None)
     }
 
     fn from_studio(
         studio: Studio,
         file_size: u64,
         header_info: BundleHeaderInfo,
+        external_containers: Option<(String, HashMap<i64, String>)>,
     ) -> Result<Self> {
         let mut class_counts: HashMap<String, usize> = HashMap::new();
         let mut total_objects = 0usize;
@@ -120,6 +132,11 @@ impl OpenedBundle {
         // 扫描所有 SerializedFile：统计资产类型并收集 Texture2D（复用 loader 已解析的跨文件 container 信息）
         for (file_index, loaded) in collection.serialized_files().iter().enumerate() {
             let sf = &loaded.file;
+            // 仅把外部 ResourceManager 映射到文件名匹配的目标 SerializedFile，避免多文件 path_id 冲突
+            let file_external_containers = external_containers.as_ref().and_then(|(target_name, map)| {
+                let loaded_base = loaded.path.rsplit(['/', '\\']).next().unwrap_or(&loaded.path);
+                loaded_base.eq_ignore_ascii_case(target_name).then_some(map)
+            });
             if unity_version.is_none() && !sf.unity_version.is_stripped() {
                 unity_version = Some(sf.unity_version.to_string());
             }
@@ -155,8 +172,46 @@ impl OpenedBundle {
                         .to_owned();
                     let container_path = meta
                         .and_then(|m| m.container.as_deref())
-                        .map(str::to_owned);
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .or_else(|| {
+                            file_external_containers.and_then(|m| m.get(&info.path_id).cloned())
+                        });
                     tex_entries.push((file_index, object_index, info.path_id, meta_name, container_path));
+                }
+            }
+
+            // AssetBundle 兜底：若仍有缺失 container 的贴图，补读当前文件内 AssetBundle entry.asset 的直接引用
+            let has_missing_in_file = tex_entries
+                .iter()
+                .any(|e| e.0 == file_index && e.4.is_none());
+            if has_missing_in_file {
+                let mut direct_containers: HashMap<i64, String> = HashMap::new();
+                for (ab_obj_idx, ab_info) in sf.objects.iter().enumerate() {
+                    if ab_info.class_id != ASSET_BUNDLE_CLASS_ID {
+                        continue;
+                    }
+                    let Ok(ab_meta) =
+                        sf.read_asset_bundle_metadata(ab_obj_idx, ContainerMetadataReadLimits::default())
+                    else {
+                        continue;
+                    };
+                    for entry in ab_meta.container {
+                        if entry.asset.file_id == 0 && !entry.key.is_empty() {
+                            direct_containers
+                                .entry(entry.asset.path_id)
+                                .or_insert(entry.key);
+                        }
+                    }
+                }
+                if !direct_containers.is_empty() {
+                    for entry in &mut tex_entries {
+                        if entry.0 == file_index && entry.4.is_none() {
+                            if let Some(key) = direct_containers.get(&entry.2) {
+                                entry.4 = Some(key.clone());
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -245,14 +300,33 @@ impl OpenedBundle {
         })
     }
 
-    /// 解码指定索引的 Texture2D 并缩放到 `max_size` 以内（不构建完整 MipChain，适合缩略图）
+    /// 解码指定索引的 Texture2D 并缩放到 `max_size` 以内（优先使用内建 mipmap 加速，不构建完整 MipChain）
     pub fn decode_texture_thumbnail(&self, index: usize, max_size: u32) -> Result<StraightRgbaImage> {
         let desc = self
             .textures
             .get(index)
             .ok_or(AbError::InvalidTextureIndex(index))?;
-        let straight = self.decode_texture_straight(desc)?;
+        let straight = self.decode_texture_for_thumbnail(desc, max_size)?;
         Ok(resize_fit_straight(
+            &straight.rgba,
+            straight.width,
+            straight.height,
+            max_size,
+        ))
+    }
+
+    /// 解码指定索引的 Texture2D 并缩放到 `max_size` 以内，直接返回预乘 RGBA（供 egui 缩略图使用）
+    pub fn decode_texture_thumbnail_premul(
+        &self,
+        index: usize,
+        max_size: u32,
+    ) -> Result<PremulRgbaImage> {
+        let desc = self
+            .textures
+            .get(index)
+            .ok_or(AbError::InvalidTextureIndex(index))?;
+        let straight = self.decode_texture_for_thumbnail(desc, max_size)?;
+        Ok(resize_fit_premul(
             &straight.rgba,
             straight.width,
             straight.height,
@@ -262,13 +336,10 @@ impl OpenedBundle {
 
     fn decode_texture_straight(&self, desc: &TextureDescriptor) -> Result<StraightRgbaImage> {
         let sf = &self.collection.serialized_files()[desc.file_index].file;
-        let tex = read_texture2d(
-            &self.collection,
-            sf,
-            desc.object_index,
-            TextureReadLimits::default(),
-        )?;
-        let mut rgba = tex.decode_mip_rgba8(0, TextureReadLimits::default())?;
+        let limits = TextureReadLimits::default();
+        let tex = read_texture2d(&self.collection, sf, desc.object_index, limits)?;
+        let base_mip = tex.mips_stripped.min(tex.mip_count.saturating_sub(1));
+        let mut rgba = tex.decode_mip_rgba8(base_mip, limits)?;
         // unity-rs-core 解码输出为 Unity 原生自底向上行序，转换为标准自顶向下行序
         flip_vertical_rgba(rgba.width, rgba.height, &mut rgba.pixels);
         Ok(StraightRgbaImage {
@@ -277,6 +348,93 @@ impl OpenedBundle {
             rgba: rgba.pixels,
         })
     }
+
+    fn decode_texture_for_thumbnail(
+        &self,
+        desc: &TextureDescriptor,
+        max_size: u32,
+    ) -> Result<StraightRgbaImage> {
+        let sf = &self.collection.serialized_files()[desc.file_index].file;
+        let limits = TextureReadLimits::default();
+        let tex = read_texture2d(&self.collection, sf, desc.object_index, limits)?;
+        let base_mip = tex.mips_stripped.min(tex.mip_count.saturating_sub(1));
+        let chosen_mip = pick_thumbnail_mip(&tex, max_size);
+        let mut rgba = match tex.decode_mip_rgba8(chosen_mip, limits) {
+            Ok(img) => img,
+            // Crunch / Switch swizzle / 多表面或被截断的 mip 仅支持 base_mip，失败时回退
+            Err(_) if chosen_mip != base_mip => tex.decode_mip_rgba8(base_mip, limits)?,
+            Err(err) => return Err(err.into()),
+        };
+        flip_vertical_rgba(rgba.width, rgba.height, &mut rgba.pixels);
+        Ok(StraightRgbaImage {
+            width: rgba.width,
+            height: rgba.height,
+            rgba: rgba.pixels,
+        })
+    }
+}
+
+/// 对裸 SerializedFile（如 `resources.assets`），尝试从同目录 `globalgamemanagers` / `mainData` 读取 ResourceManager 容器路径
+fn load_external_resource_manager_containers(
+    target_path: &Path,
+) -> Option<(String, HashMap<i64, String>)> {
+    let parent = target_path.parent()?;
+    let target_name = target_path.file_name().and_then(|n| n.to_str())?;
+
+    for candidate_name in ["globalgamemanagers", "mainData"] {
+        if candidate_name.eq_ignore_ascii_case(target_name) {
+            continue;
+        }
+        let candidate = parent.join(candidate_name);
+        if !candidate.is_file() {
+            continue;
+        }
+        let Ok(region) = Region::from_file(&candidate) else {
+            continue;
+        };
+        let Ok(sf) = SerializedFile::open(region) else {
+            continue;
+        };
+
+        let matching_file_ids: HashSet<i32> = sf
+            .externals
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, ext)| {
+                let ext_base = ext.path.rsplit(['/', '\\']).next().unwrap_or(&ext.path);
+                if ext_base.eq_ignore_ascii_case(target_name) {
+                    i32::try_from(idx + 1).ok()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if matching_file_ids.is_empty() {
+            continue;
+        }
+
+        let mut map = HashMap::new();
+        for (obj_idx, info) in sf.objects.iter().enumerate() {
+            if info.class_id != RESOURCE_MANAGER_CLASS_ID {
+                continue;
+            }
+            let Ok(rm) = sf
+                .read_resource_manager_metadata(obj_idx, ContainerMetadataReadLimits::default())
+            else {
+                continue;
+            };
+            for entry in rm.container {
+                if matching_file_ids.contains(&entry.asset.file_id) && !entry.key.is_empty() {
+                    map.entry(entry.asset.path_id).or_insert(entry.key);
+                }
+            }
+        }
+        if !map.is_empty() {
+            return Some((target_name.to_owned(), map));
+        }
+    }
+
+    None
 }
 
 struct BundleHeaderInfo {
@@ -356,4 +514,79 @@ fn probe_opened(opened: &OpenedBundle, max_size: u32) -> Result<ThumbnailProbe> 
         is_alpha8: false,
         thumbnail: None,
     })
+}
+
+/// 挑选长边不小于 `max_size` 的最小可用 mip 层，避免缩略图解码整张 2K/4K 原始贴图
+fn pick_thumbnail_mip(tex: &Texture2D, max_size: u32) -> u32 {
+    let base = tex.mips_stripped.min(tex.mip_count.saturating_sub(1));
+    if max_size == 0 || tex.mip_count <= base + 1 {
+        return base;
+    }
+    let mut best = base;
+    for level in (base + 1)..tex.mip_count {
+        let Ok((w, h)) = tex.mip_dimensions(level) else {
+            break;
+        };
+        if w.max(h) >= max_size {
+            best = level;
+        } else {
+            break;
+        }
+    }
+    best
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use unity_rs_core::texture::TextureFormat;
+
+    fn dummy_tex(width: u32, height: u32, mip_count: u32, mips_stripped: u32) -> Texture2D {
+        Texture2D {
+            path_id: 0,
+            name: String::new(),
+            width,
+            height,
+            complete_image_size: 0,
+            mips_stripped,
+            mip_count,
+            format: TextureFormat::RGBA32,
+            image_count: 1,
+            dimension: 2,
+            platform_blob_size: 0,
+            platform_blob: None,
+            target_platform: 19,
+            uses_unity_crunch: false,
+            data: Region::from_bytes(Arc::<[u8]>::from(&[][..])),
+        }
+    }
+
+    #[test]
+    fn opened_bundle_is_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<OpenedBundle>();
+    }
+
+    #[test]
+    fn pick_thumbnail_mip_selects_smallest_level_above_target() {
+        // 1024x1024: mip 0=1024, 1=512, 2=256, 3=128, 4=64
+        let tex = dummy_tex(1024, 1024, 11, 0);
+        assert_eq!(pick_thumbnail_mip(&tex, 160), 2);
+        assert_eq!(pick_thumbnail_mip(&tex, 128), 3);
+        assert_eq!(pick_thumbnail_mip(&tex, 1024), 0);
+        assert_eq!(pick_thumbnail_mip(&tex, 0), 0);
+
+        // 单 mip 时始终选 base
+        let single = dummy_tex(1024, 1024, 1, 0);
+        assert_eq!(pick_thumbnail_mip(&single, 128), 0);
+
+        // 存在 mips_stripped 时不得低于 stripped 边界
+        let stripped = dummy_tex(1024, 1024, 11, 3);
+        assert_eq!(pick_thumbnail_mip(&stripped, 256), 3);
+        assert_eq!(pick_thumbnail_mip(&stripped, 64), 4);
+
+        // 非方形长条图按长边判断：2048x256 -> mip 3 为 256x32 >= 160，mip 4 为 128x16 < 160
+        let rect = dummy_tex(2048, 256, 12, 0);
+        assert_eq!(pick_thumbnail_mip(&rect, 160), 3);
+    }
 }

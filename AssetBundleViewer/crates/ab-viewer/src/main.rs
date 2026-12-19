@@ -13,17 +13,20 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use ab_core::{BundleMetadata, OpenedBundle, TextureDescriptor, encode_png, resize_fit_premul};
+use ab_core::{BundleMetadata, OpenedBundle, TextureDescriptor, encode_png};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use eframe::egui::{self, Color32, ColorImage, Key, Rect, TextureOptions, Vec2};
 
 use i18n::Lang;
-use loader::{BOTTOM_THUMB_MAX, BottomEvent, LoaderHandle, PrimaryEvent, scan_sibling_bundles};
+use loader::{
+    BottomEvent, InitialTexture, LoaderHandle, PrimaryEvent, SidebarEvent, scan_sibling_bundles,
+};
 use properties::show_properties_window;
 use settings::AppSettings;
 use strips::{
-    BottomAction, BottomThumbState, SidebarAction, SidebarThumb, evict_bottom_lru,
-    show_bottom_strip, show_sidebar_strip,
+    BottomAction, BottomThumbState, SIDEBAR_SEARCH_THRESHOLD, SidebarAction, SidebarThumbState,
+    evict_bottom_lru, evict_sidebar_lru, filter_texture_indices, show_bottom_strip,
+    show_sidebar_strip,
 };
 use viewer::{
     ActiveTexture, ImageTransform, compute_fit_zoom, paint_checkerboard_alpha,
@@ -93,10 +96,16 @@ struct ViewerApp {
     transform: ImageTransform,
     last_canvas_size: Vec2,
 
-    // 缩略图缓存
-    sidebar_thumbs: HashMap<usize, SidebarThumb>,
+    // 缩略图缓存与侧边栏搜索状态
+    sidebar_thumbs: HashMap<usize, SidebarThumbState>,
     bottom_cache: HashMap<usize, BottomThumbState>,
     lru_tick: u64,
+    sidebar_search: String,
+    sidebar_filtered_indices: Option<Vec<usize>>,
+    sidebar_search_revision: u64,
+    reset_sidebar_scroll_top: bool,
+    scroll_sidebar_to_current: bool,
+    last_scheduled_sidebar_key: (u64, u64, usize, usize),
     scroll_bottom_to_current: bool,
     last_scheduled_range: (u64, usize, usize),
 
@@ -152,6 +161,12 @@ impl ViewerApp {
             sidebar_thumbs: HashMap::new(),
             bottom_cache: HashMap::new(),
             lru_tick: 0,
+            sidebar_search: String::new(),
+            sidebar_filtered_indices: None,
+            sidebar_search_revision: 0,
+            reset_sidebar_scroll_top: false,
+            scroll_sidebar_to_current: false,
+            last_scheduled_sidebar_key: (u64::MAX, 0, 0, 0),
             scroll_bottom_to_current: false,
             last_scheduled_range: (u64::MAX, 0, 0),
             show_properties: false,
@@ -207,17 +222,68 @@ impl ViewerApp {
             self.scroll_bottom_to_current = true;
         }
 
-        self.start_loading_current(path, ctx);
+        self.start_loading_current(path, InitialTexture::First, ctx);
     }
 
-    fn select_sibling(&mut self, idx: usize, ctx: &egui::Context) {
+    fn select_sibling(&mut self, idx: usize, initial: InitialTexture, ctx: &egui::Context) {
         if idx >= self.siblings.len() || idx == self.current_ab_idx {
             return;
         }
         self.current_ab_idx = idx;
         self.scroll_bottom_to_current = true;
         let path = self.siblings[idx].clone();
-        self.start_loading_current(path, ctx);
+        self.start_loading_current(path, initial, ctx);
+    }
+
+    fn apply_nav_action(&mut self, action: NavAction, ctx: &egui::Context) {
+        match action {
+            NavAction::InnerTexture(idx) => self.select_inner_texture(idx, true),
+            NavAction::Sibling { index, initial } => self.select_sibling(index, initial, ctx),
+        }
+    }
+
+    fn navigate_prev(&mut self, ctx: &egui::Context) {
+        if let Some(action) = resolve_prev_action(
+            self.loading_meta,
+            self.selected_tex_idx,
+            self.sidebar_filtered_indices.as_deref(),
+            self.current_ab_idx,
+        ) {
+            self.apply_nav_action(action, ctx);
+        }
+    }
+
+    fn navigate_next(&mut self, ctx: &egui::Context) {
+        if let Some(action) = resolve_next_action(
+            self.loading_meta,
+            self.selected_tex_idx,
+            self.textures.len(),
+            self.sidebar_filtered_indices.as_deref(),
+            self.current_ab_idx,
+            self.siblings.len(),
+        ) {
+            self.apply_nav_action(action, ctx);
+        }
+    }
+
+    fn rebuild_sidebar_filter(&mut self) {
+        if self.textures.len() <= SIDEBAR_SEARCH_THRESHOLD {
+            self.sidebar_search.clear();
+            self.sidebar_filtered_indices = None;
+        } else {
+            self.sidebar_filtered_indices =
+                filter_texture_indices(&self.textures, &self.sidebar_search);
+        }
+        self.sidebar_search_revision = self.sidebar_search_revision.wrapping_add(1);
+        self.reset_sidebar_scroll_top = true;
+    }
+
+    fn clear_sidebar_search(&mut self) {
+        self.sidebar_search.clear();
+        self.sidebar_filtered_indices = None;
+        self.sidebar_search_revision = self.sidebar_search_revision.wrapping_add(1);
+        self.reset_sidebar_scroll_top = false;
+        self.last_scheduled_sidebar_key = (u64::MAX, 0, 0, 0);
     }
 
     fn begin_canvas_transition(&mut self) {
@@ -239,7 +305,12 @@ impl ViewerApp {
         // 如果 active_tex 已为空（快速连按切换），保留现有 fading_out 避免画面变空白
     }
 
-    fn start_loading_current(&mut self, path: PathBuf, ctx: &egui::Context) {
+    fn start_loading_current(
+        &mut self,
+        path: PathBuf,
+        initial: InitialTexture,
+        ctx: &egui::Context,
+    ) {
         self.begin_canvas_transition();
         self.primary_generation = self.primary_generation.wrapping_add(1);
         self.current_path = Some(path.clone());
@@ -255,15 +326,20 @@ impl ViewerApp {
             None => self.lang.app_title().to_owned(),
         };
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
-        self.loader.open_bundle(self.primary_generation, path);
+        let need_bottom_thumb = self.siblings.len() > 1;
+        self.loader
+            .open_bundle(self.primary_generation, path, initial, need_bottom_thumb);
     }
 
-    fn select_inner_texture(&mut self, idx: usize) {
+    fn select_inner_texture(&mut self, idx: usize, scroll_sidebar: bool) {
         if idx >= self.textures.len() || idx == self.selected_tex_idx {
             return;
         }
         self.begin_canvas_transition();
         self.selected_tex_idx = idx;
+        if scroll_sidebar {
+            self.scroll_sidebar_to_current = true;
+        }
         self.active_tex_error = None;
         self.transform = ImageTransform::default();
         self.fit_mode = true;
@@ -544,6 +620,7 @@ impl ViewerApp {
                     generation,
                     metadata,
                     textures,
+                    initial_index,
                 } => {
                     if generation != self.primary_generation {
                         continue;
@@ -553,9 +630,17 @@ impl ViewerApp {
                     let is_empty = textures.is_empty();
                     self.metadata = Some(metadata);
                     self.textures = textures;
-                    self.selected_tex_idx = 0;
+                    self.selected_tex_idx = initial_index;
                     self.sidebar_thumbs.clear();
-                    if is_empty && !self.bottom_cache.contains_key(&self.current_ab_idx) {
+                    self.clear_sidebar_search();
+                    self.scroll_sidebar_to_current = true;
+                    if is_empty
+                        && self.siblings.len() > 1
+                        && !matches!(
+                            self.bottom_cache.get(&self.current_ab_idx),
+                            Some(BottomThumbState::Loaded { .. })
+                        )
+                    {
                         self.lru_tick = self.lru_tick.wrapping_add(1);
                         self.bottom_cache.insert(
                             self.current_ab_idx,
@@ -581,47 +666,26 @@ impl ViewerApp {
                         .textures
                         .get(index)
                         .is_some_and(TextureDescriptor::is_alpha8);
-                    // 复用当前 AB 第 0 张已解码图像作为底部条缩略图，避免后台线程重复解析同一文件
-                    if index == 0 && !self.bottom_cache.contains_key(&self.current_ab_idx) {
-                        let thumb = resize_fit_premul(
-                            &decoded.straight_rgba,
-                            decoded.width,
-                            decoded.height,
-                            BOTTOM_THUMB_MAX,
-                        );
-                        let color_img = ColorImage::from_rgba_premultiplied(
-                            [thumb.width as usize, thumb.height as usize],
-                            &thumb.rgba,
-                        );
-                        let tex = ctx.load_texture(
-                            format!("ab-bot-{}-{}", self.dir_generation, self.current_ab_idx),
-                            color_img,
-                            TextureOptions::LINEAR,
-                        );
-                        self.lru_tick = self.lru_tick.wrapping_add(1);
-                        self.bottom_cache.insert(
-                            self.current_ab_idx,
-                            BottomThumbState::Loaded {
-                                texture_count: self.textures.len(),
-                                is_alpha8,
-                                texture: Some(tex),
-                                loaded_at: Instant::now(),
-                                last_used: self.lru_tick,
-                            },
-                        );
-                    }
                     self.active_tex = Some(ActiveTexture::new(decoded, is_alpha8));
                     self.active_tex_error = None;
                     if self.fit_mode {
                         self.update_fit_zoom();
                     }
                 }
-                PrimaryEvent::SidebarThumb {
+                PrimaryEvent::CurrentBottomThumb {
                     generation,
-                    index,
+                    texture_count,
+                    is_alpha8,
                     image,
                 } => {
-                    if generation != self.primary_generation {
+                    if generation != self.primary_generation || self.siblings.len() <= 1 {
+                        continue;
+                    }
+                    // 允许用成功的主图缩略图恢复此前失败的缓存条目，但不再重复覆盖已有成功项
+                    if matches!(
+                        self.bottom_cache.get(&self.current_ab_idx),
+                        Some(BottomThumbState::Loaded { .. })
+                    ) {
                         continue;
                     }
                     let color_img = ColorImage::from_rgba_premultiplied(
@@ -629,15 +693,19 @@ impl ViewerApp {
                         &image.rgba,
                     );
                     let tex = ctx.load_texture(
-                        format!("ab-side-{generation}-{index}"),
+                        format!("ab-bot-{}-{}", self.dir_generation, self.current_ab_idx),
                         color_img,
                         TextureOptions::LINEAR,
                     );
-                    self.sidebar_thumbs.insert(
-                        index,
-                        SidebarThumb {
-                            texture: tex,
+                    self.lru_tick = self.lru_tick.wrapping_add(1);
+                    self.bottom_cache.insert(
+                        self.current_ab_idx,
+                        BottomThumbState::Loaded {
+                            texture_count,
+                            is_alpha8,
+                            texture: Some(tex),
                             loaded_at: Instant::now(),
+                            last_used: self.lru_tick,
                         },
                     );
                 }
@@ -653,6 +721,7 @@ impl ViewerApp {
                     self.textures.clear();
                     self.selected_tex_idx = 0;
                     self.sidebar_thumbs.clear();
+                    self.clear_sidebar_search();
                     self.load_error = Some(self.lang.err_open(&error));
                 }
                 PrimaryEvent::TextureDecodeFailed {
@@ -664,6 +733,55 @@ impl ViewerApp {
                         continue;
                     }
                     self.active_tex_error = Some(error);
+                }
+            }
+        }
+
+        while let Ok(ev) = self.loader.sidebar_rx.try_recv() {
+            match ev {
+                SidebarEvent::Loaded {
+                    generation,
+                    index,
+                    image,
+                } => {
+                    if generation != self.primary_generation {
+                        continue;
+                    }
+                    self.lru_tick = self.lru_tick.wrapping_add(1);
+                    let color_img = ColorImage::from_rgba_premultiplied(
+                        [image.width as usize, image.height as usize],
+                        &image.rgba,
+                    );
+                    let tex = ctx.load_texture(
+                        format!("ab-side-{generation}-{index}"),
+                        color_img,
+                        TextureOptions::LINEAR,
+                    );
+                    self.sidebar_thumbs.insert(
+                        index,
+                        SidebarThumbState::Loaded {
+                            texture: tex,
+                            loaded_at: Instant::now(),
+                            last_used: self.lru_tick,
+                        },
+                    );
+                }
+                SidebarEvent::Failed { generation, index } => {
+                    if generation != self.primary_generation
+                        || matches!(
+                            self.sidebar_thumbs.get(&index),
+                            Some(SidebarThumbState::Loaded { .. })
+                        )
+                    {
+                        continue;
+                    }
+                    self.lru_tick = self.lru_tick.wrapping_add(1);
+                    self.sidebar_thumbs.insert(
+                        index,
+                        SidebarThumbState::Failed {
+                            last_used: self.lru_tick,
+                        },
+                    );
                 }
             }
         }
@@ -707,7 +825,12 @@ impl ViewerApp {
                     dir_generation,
                     index,
                 } => {
-                    if dir_generation != self.dir_generation {
+                    if dir_generation != self.dir_generation
+                        || matches!(
+                            self.bottom_cache.get(&index),
+                            Some(BottomThumbState::Loaded { .. })
+                        )
+                    {
                         continue;
                     }
                     self.lru_tick = self.lru_tick.wrapping_add(1);
@@ -821,17 +944,44 @@ impl ViewerApp {
         if save_pressed {
             self.export_current_png();
         }
-        if left && self.current_ab_idx > 0 {
-            self.select_sibling(self.current_ab_idx - 1, ctx);
+        if left {
+            self.navigate_prev(ctx);
         }
-        if right && self.current_ab_idx + 1 < self.siblings.len() {
-            self.select_sibling(self.current_ab_idx + 1, ctx);
+        if right {
+            self.navigate_next(ctx);
         }
-        if up && self.selected_tex_idx > 0 {
-            self.select_inner_texture(self.selected_tex_idx - 1);
+        if up && !self.loading_meta {
+            let target = match self.sidebar_filtered_indices.as_deref() {
+                Some(list) if !list.is_empty() => {
+                    match list.iter().position(|&i| i == self.selected_tex_idx) {
+                        Some(pos) if pos > 0 => Some(list[pos - 1]),
+                        None => list.last().copied(),
+                        Some(_) => None,
+                    }
+                }
+                Some(_) => None,
+                None => (self.selected_tex_idx > 0).then_some(self.selected_tex_idx - 1),
+            };
+            if let Some(idx) = target {
+                self.select_inner_texture(idx, true);
+            }
         }
-        if down && self.selected_tex_idx + 1 < self.textures.len() {
-            self.select_inner_texture(self.selected_tex_idx + 1);
+        if down && !self.loading_meta {
+            let target = match self.sidebar_filtered_indices.as_deref() {
+                Some(list) if !list.is_empty() => {
+                    match list.iter().position(|&i| i == self.selected_tex_idx) {
+                        Some(pos) if pos + 1 < list.len() => Some(list[pos + 1]),
+                        None => list.first().copied(),
+                        Some(_) => None,
+                    }
+                }
+                Some(_) => None,
+                None => (self.selected_tex_idx + 1 < self.textures.len())
+                    .then_some(self.selected_tex_idx + 1),
+            };
+            if let Some(idx) = target {
+                self.select_inner_texture(idx, true);
+            }
         }
         if rot_cw {
             self.transform.rotate_cw();
@@ -900,6 +1050,49 @@ impl ViewerApp {
             .clicked()
     }
 
+    /// 用矢量折线绘制左右尖括号，避免 Windows 回退到 Emoji 字体变成带框图标
+    fn floating_chevron_button(
+        ui: &mut egui::Ui,
+        right: bool,
+        tooltip: &str,
+        enabled: bool,
+    ) -> bool {
+        let btn = egui::Button::new("")
+            .min_size(Vec2::new(36.0, 34.0))
+            .corner_radius(egui::CornerRadius::same(8))
+            .fill(Color32::TRANSPARENT);
+        let resp = ui.add_enabled(enabled, btn).on_hover_text(tooltip);
+        let color = if enabled {
+            ui.style().interact(&resp).fg_stroke.color
+        } else {
+            ui.visuals()
+                .widgets
+                .noninteractive
+                .fg_stroke
+                .color
+                .linear_multiply(0.45)
+        };
+        let c = resp.rect.center();
+        let dx = 3.0;
+        let dy = 5.5;
+        let points = if right {
+            vec![
+                egui::pos2(c.x - dx, c.y - dy),
+                egui::pos2(c.x + dx, c.y),
+                egui::pos2(c.x - dx, c.y + dy),
+            ]
+        } else {
+            vec![
+                egui::pos2(c.x + dx, c.y - dy),
+                egui::pos2(c.x - dx, c.y),
+                egui::pos2(c.x + dx, c.y + dy),
+            ]
+        };
+        ui.painter()
+            .add(egui::Shape::line(points, egui::Stroke::new(2.0, color)));
+        resp.clicked()
+    }
+
     fn show_floating_controls(&mut self, ctx: &egui::Context, canvas_rect: Rect, dark_mode: bool) {
         if self.current_path.is_none() && self.siblings.len() <= 1 {
             return;
@@ -917,34 +1110,94 @@ impl ViewerApp {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
 
-                        if self.siblings.len() > 1 {
-                            if Self::floating_icon_button(
-                                ui,
-                                "◀",
-                                self.lang.prev_ab(),
-                                self.current_ab_idx > 0,
-                            ) {
-                                self.select_sibling(self.current_ab_idx - 1, ctx);
-                            }
-                            let max_digits = self.siblings.len().to_string().len();
-                            let counter_w = (max_digits * 2 + 3) as f32 * 7.8 + 8.0;
-                            let counter_text = format!(
-                                "{} / {}",
-                                self.current_ab_idx + 1,
-                                self.siblings.len()
+                        let show_nav = self.siblings.len() > 1 || self.textures.len() > 1;
+                        if show_nav {
+                            let prev_action = resolve_prev_action(
+                                self.loading_meta,
+                                self.selected_tex_idx,
+                                self.sidebar_filtered_indices.as_deref(),
+                                self.current_ab_idx,
                             );
+                            let next_action = resolve_next_action(
+                                self.loading_meta,
+                                self.selected_tex_idx,
+                                self.textures.len(),
+                                self.sidebar_filtered_indices.as_deref(),
+                                self.current_ab_idx,
+                                self.siblings.len(),
+                            );
+                            let prev_tip = if matches!(prev_action, Some(NavAction::InnerTexture(_)))
+                                || (prev_action.is_none() && self.textures.len() > 1)
+                            {
+                                self.lang.prev_image()
+                            } else {
+                                self.lang.prev_ab()
+                            };
+                            let next_tip = if matches!(next_action, Some(NavAction::InnerTexture(_)))
+                                || (next_action.is_none() && self.textures.len() > 1)
+                            {
+                                self.lang.next_image()
+                            } else {
+                                self.lang.next_ab()
+                            };
+
+                            if Self::floating_chevron_button(
+                                ui,
+                                false,
+                                prev_tip,
+                                prev_action.is_some(),
+                            ) {
+                                if let Some(act) = prev_action {
+                                    self.apply_nav_action(act, ctx);
+                                }
+                            }
+                            let (counter_text, width_basis) = if self.textures.len() > 1 {
+                                if let Some(list) = self.sidebar_filtered_indices.as_deref() {
+                                    if list.is_empty() {
+                                        ("0 / 0".to_owned(), 1)
+                                    } else if let Some(pos) =
+                                        list.iter().position(|&i| i == self.selected_tex_idx)
+                                    {
+                                        (format!("{} / {}", pos + 1, list.len()), list.len())
+                                    } else {
+                                        (format!("— / {}", list.len()), list.len())
+                                    }
+                                } else {
+                                    (
+                                        format!(
+                                            "{} / {}",
+                                            self.selected_tex_idx + 1,
+                                            self.textures.len()
+                                        ),
+                                        self.textures.len(),
+                                    )
+                                }
+                            } else {
+                                (
+                                    format!(
+                                        "{} / {}",
+                                        self.current_ab_idx + 1,
+                                        self.siblings.len()
+                                    ),
+                                    self.siblings.len(),
+                                )
+                            };
+                            let max_digits = width_basis.to_string().len();
+                            let counter_w = (max_digits * 2 + 3) as f32 * 7.8 + 8.0;
                             ui.add_sized(
                                 [counter_w, 34.0],
                                 egui::Label::new(egui::RichText::new(counter_text).size(13.0))
                                     .extend(),
                             );
-                            if Self::floating_icon_button(
+                            if Self::floating_chevron_button(
                                 ui,
-                                "▶",
-                                self.lang.next_ab(),
-                                self.current_ab_idx + 1 < self.siblings.len(),
+                                true,
+                                next_tip,
+                                next_action.is_some(),
                             ) {
-                                self.select_sibling(self.current_ab_idx + 1, ctx);
+                                if let Some(act) = next_action {
+                                    self.apply_nav_action(act, ctx);
+                                }
                             }
                             ui.separator();
                         }
@@ -1368,7 +1621,7 @@ impl ViewerApp {
                         } else {
                             Color32::from_rgba_unmultiplied(32, 32, 36, 215)
                         };
-                        let toast_y = if self.siblings.len() > 1 || self.active_tex.is_some() {
+                        let toast_y = if self.current_path.is_some() || self.siblings.len() > 1 {
                             rect.bottom() - 72.0
                         } else {
                             rect.bottom() - 28.0
@@ -1402,8 +1655,8 @@ impl eframe::App for ViewerApp {
         self.drain_events(&ctx);
         self.handle_shortcuts_and_drops(&ctx);
 
-        // 底部同目录其他 AB 切换栏
-        if !self.siblings.is_empty() {
+        // 底部同目录其他 AB 切换栏（仅在有多个可切换文件时显示）
+        if self.siblings.len() > 1 {
             let current_tex_count = if self.loading_meta {
                 None
             } else {
@@ -1443,7 +1696,9 @@ impl eframe::App for ViewerApp {
             }
             if let Some(action) = out.action {
                 match action {
-                    BottomAction::Select(idx) => self.select_sibling(idx, &ctx),
+                    BottomAction::Select(idx) => {
+                        self.select_sibling(idx, InitialTexture::First, &ctx)
+                    }
                     BottomAction::CopyFirstTexture(idx) => {
                         if let Some(path) = self.siblings.get(idx).cloned() {
                             self.copy_texture_from_bundle(path, 0, &ctx);
@@ -1469,20 +1724,54 @@ impl eframe::App for ViewerApp {
 
         // 左侧同 AB 多图切换栏（仅在包含多张 Texture2D 时显示）
         if self.textures.len() > 1 {
-            if let Some(action) = show_sidebar_strip(
+            let out = show_sidebar_strip(
                 ui,
                 &self.textures,
+                self.sidebar_filtered_indices.as_deref(),
                 self.selected_tex_idx,
-                &self.sidebar_thumbs,
+                &mut self.sidebar_search,
+                &mut self.sidebar_thumbs,
+                &mut self.lru_tick,
+                &mut self.scroll_sidebar_to_current,
+                &mut self.reset_sidebar_scroll_top,
                 self.lang,
                 dark_mode,
                 self.show_checkerboard,
-            ) {
-                // 切换新文件尚未加载完成时忽略旧侧边栏动作，防止索引错配同时保持防闪烁显示
-                if !self.loading_meta {
+            );
+            // 切换新文件尚未加载完成时跳过过滤、调度、淘汰与交互，防止旧索引落到新 generation 上
+            if !self.loading_meta {
+                if out.search_changed {
+                    self.rebuild_sidebar_filter();
+                    ctx.request_repaint();
+                } else {
+                    let schedule_key = (
+                        self.primary_generation,
+                        self.sidebar_search_revision,
+                        out.visible_row_start,
+                        out.visible_row_end,
+                    );
+                    if schedule_key != self.last_scheduled_sidebar_key {
+                        self.last_scheduled_sidebar_key = schedule_key;
+                        self.loader.schedule_sidebar_visible(
+                            self.primary_generation,
+                            out.visible_indices.clone(),
+                            out.load_candidates,
+                        );
+                    }
+                    let evicted = evict_sidebar_lru(
+                        &mut self.sidebar_thumbs,
+                        &out.visible_indices,
+                        self.selected_tex_idx,
+                    );
+                    if !evicted.is_empty() {
+                        self.loader
+                            .forget_sidebar_indices(self.primary_generation, &evicted);
+                    }
+                }
+                if let Some(action) = out.action {
                     match action {
                         SidebarAction::Select(idx) => {
-                            self.select_inner_texture(idx);
+                            self.select_inner_texture(idx, false);
                         }
                         SidebarAction::CopyTexture(idx) => {
                             if let Some(path) = self.current_path.clone() {
@@ -1521,6 +1810,78 @@ impl eframe::App for ViewerApp {
             self.metadata.as_ref(),
             self.textures.get(self.selected_tex_idx),
         );
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NavAction {
+    InnerTexture(usize),
+    Sibling { index: usize, initial: InitialTexture },
+}
+
+fn resolve_prev_action(
+    loading_meta: bool,
+    selected_tex_idx: usize,
+    filtered: Option<&[usize]>,
+    current_ab_idx: usize,
+) -> Option<NavAction> {
+    if !loading_meta {
+        match filtered {
+            Some(list) if !list.is_empty() => {
+                match list.iter().position(|&i| i == selected_tex_idx) {
+                    Some(pos) if pos > 0 => return Some(NavAction::InnerTexture(list[pos - 1])),
+                    None => return Some(NavAction::InnerTexture(*list.last().unwrap())),
+                    Some(_) => {}
+                }
+            }
+            Some(_) => {}
+            None if selected_tex_idx > 0 => return Some(NavAction::InnerTexture(selected_tex_idx - 1)),
+            None => {}
+        }
+    }
+    if current_ab_idx > 0 {
+        Some(NavAction::Sibling {
+            index: current_ab_idx - 1,
+            initial: InitialTexture::Last,
+        })
+    } else {
+        None
+    }
+}
+
+fn resolve_next_action(
+    loading_meta: bool,
+    selected_tex_idx: usize,
+    tex_count: usize,
+    filtered: Option<&[usize]>,
+    current_ab_idx: usize,
+    sibling_count: usize,
+) -> Option<NavAction> {
+    if !loading_meta {
+        match filtered {
+            Some(list) if !list.is_empty() => {
+                match list.iter().position(|&i| i == selected_tex_idx) {
+                    Some(pos) if pos + 1 < list.len() => {
+                        return Some(NavAction::InnerTexture(list[pos + 1]));
+                    }
+                    None => return Some(NavAction::InnerTexture(list[0])),
+                    Some(_) => {}
+                }
+            }
+            Some(_) => {}
+            None if selected_tex_idx + 1 < tex_count => {
+                return Some(NavAction::InnerTexture(selected_tex_idx + 1));
+            }
+            None => {}
+        }
+    }
+    if current_ab_idx + 1 < sibling_count {
+        Some(NavAction::Sibling {
+            index: current_ab_idx + 1,
+            initial: InitialTexture::First,
+        })
+    } else {
+        None
     }
 }
 
@@ -1599,4 +1960,134 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(ViewerApp::new(cc, initial_path, settings)))
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_file_multi_texture_navigation() {
+        assert_eq!(resolve_prev_action(false, 0, None, 0), None);
+        assert_eq!(
+            resolve_prev_action(false, 2, None, 0),
+            Some(NavAction::InnerTexture(1))
+        );
+        assert_eq!(
+            resolve_next_action(false, 0, 3, None, 0, 1),
+            Some(NavAction::InnerTexture(1))
+        );
+        assert_eq!(resolve_next_action(false, 2, 3, None, 0, 1), None);
+    }
+
+    #[test]
+    fn multi_file_multi_texture_boundary_jumps() {
+        // 第一张再往前 -> 上一个文件的最后一张
+        assert_eq!(
+            resolve_prev_action(false, 0, None, 2),
+            Some(NavAction::Sibling {
+                index: 1,
+                initial: InitialTexture::Last,
+            })
+        );
+        // 中间 -> 当前文件内切换
+        assert_eq!(
+            resolve_prev_action(false, 1, None, 2),
+            Some(NavAction::InnerTexture(0))
+        );
+        assert_eq!(
+            resolve_next_action(false, 1, 3, None, 2, 4),
+            Some(NavAction::InnerTexture(2))
+        );
+        // 最后一张再往后 -> 下一个文件的第一张
+        assert_eq!(
+            resolve_next_action(false, 2, 3, None, 2, 4),
+            Some(NavAction::Sibling {
+                index: 3,
+                initial: InitialTexture::First,
+            })
+        );
+    }
+
+    #[test]
+    fn multi_file_single_texture_navigation() {
+        assert_eq!(
+            resolve_prev_action(false, 0, None, 1),
+            Some(NavAction::Sibling {
+                index: 0,
+                initial: InitialTexture::Last,
+            })
+        );
+        assert_eq!(
+            resolve_next_action(false, 0, 1, None, 1, 3),
+            Some(NavAction::Sibling {
+                index: 2,
+                initial: InitialTexture::First,
+            })
+        );
+    }
+
+    #[test]
+    fn filtered_navigation_follows_matching_indices() {
+        let filtered = [2usize, 5, 9];
+        // 当前选中项在过滤结果中间
+        assert_eq!(
+            resolve_prev_action(false, 5, Some(&filtered), 1),
+            Some(NavAction::InnerTexture(2))
+        );
+        assert_eq!(
+            resolve_next_action(false, 5, 10, Some(&filtered), 1, 3),
+            Some(NavAction::InnerTexture(9))
+        );
+        // 到达过滤结果首/尾边界时跨文件跳转
+        assert_eq!(
+            resolve_prev_action(false, 2, Some(&filtered), 1),
+            Some(NavAction::Sibling {
+                index: 0,
+                initial: InitialTexture::Last,
+            })
+        );
+        assert_eq!(
+            resolve_next_action(false, 9, 10, Some(&filtered), 1, 3),
+            Some(NavAction::Sibling {
+                index: 2,
+                initial: InitialTexture::First,
+            })
+        );
+        // 当前选中项不在过滤结果内：左跳末条匹配，右跳首条匹配
+        assert_eq!(
+            resolve_prev_action(false, 4, Some(&filtered), 1),
+            Some(NavAction::InnerTexture(9))
+        );
+        assert_eq!(
+            resolve_next_action(false, 4, 10, Some(&filtered), 1, 3),
+            Some(NavAction::InnerTexture(2))
+        );
+        // 过滤结果为空时直接跨文件跳转
+        assert_eq!(
+            resolve_next_action(false, 4, 10, Some(&[]), 1, 3),
+            Some(NavAction::Sibling {
+                index: 2,
+                initial: InitialTexture::First,
+            })
+        );
+    }
+
+    #[test]
+    fn loading_meta_skips_inner_texture_indices() {
+        assert_eq!(
+            resolve_prev_action(true, 5, None, 2),
+            Some(NavAction::Sibling {
+                index: 1,
+                initial: InitialTexture::Last,
+            })
+        );
+        assert_eq!(
+            resolve_next_action(true, 0, 5, None, 2, 4),
+            Some(NavAction::Sibling {
+                index: 3,
+                initial: InitialTexture::First,
+            })
+        );
+    }
 }

@@ -407,4 +407,39 @@ impl Lang {
             Self::En => "Next File (→)",
         }
     }
+
+    pub fn prev_image(self) -> &'static str {
+        match self {
+            Self::Zh => "上一张 (←)",
+            Self::En => "Previous (←)",
+        }
+    }
+
+    pub fn next_image(self) -> &'static str {
+        match self {
+            Self::Zh => "下一张 (→)",
+            Self::En => "Next (→)",
+        }
+    }
+
+    pub fn search_textures_hint(self) -> &'static str {
+        match self {
+            Self::Zh => "搜索名称或路径...",
+            Self::En => "Search name or path...",
+        }
+    }
+
+    pub fn clear_search(self) -> &'static str {
+        match self {
+            Self::Zh => "清除搜索",
+            Self::En => "Clear search",
+        }
+    }
+
+    pub fn no_search_results(self) -> &'static str {
+        match self {
+            Self::Zh => "无匹配结果",
+            Self::En => "No matches",
+        }
+    }
 }

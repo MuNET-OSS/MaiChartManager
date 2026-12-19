@@ -109,3 +109,52 @@ fn no_texture_bundle_reports_zero_textures_and_asset_counts() {
     assert_eq!(probe.texture_count, 0);
     assert!(probe.thumbnail.is_none());
 }
+
+#[test]
+#[ignore = "需要设置 AB_RESOURCES_ASSETS 指向 resources.assets 文件"]
+fn large_resources_assets_concurrent_thumbnails() {
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::Instant;
+
+    let path = std::env::var_os("AB_RESOURCES_ASSETS")
+        .expect("请设置环境变量 AB_RESOURCES_ASSETS 指向 resources.assets 文件");
+
+    let t0 = Instant::now();
+    let opened = Arc::new(OpenedBundle::open_path(&path).expect("打开 resources.assets 失败"));
+    let open_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let total = opened.textures.len();
+    assert!(total > 100, "expected many textures, got {total}");
+    let with_container: Vec<&str> = opened
+        .textures
+        .iter()
+        .filter_map(|t| t.container_path.as_deref())
+        .collect();
+    let sample_containers: Vec<&str> = with_container.iter().copied().take(3).collect();
+
+    // 模拟侧边栏首屏并发解码前 24 张缩略图
+    let count = total.min(24);
+    let t1 = Instant::now();
+    let mut handles = Vec::new();
+    for worker in 0..3 {
+        let bundle = Arc::clone(&opened);
+        handles.push(thread::spawn(move || {
+            let mut ok = 0usize;
+            for idx in (worker..count).step_by(3) {
+                if let Ok(img) = bundle.decode_texture_thumbnail_premul(idx, 160) {
+                    assert!(img.width > 0 && img.height > 0);
+                    assert!(img.width.max(img.height) <= 160);
+                    ok += 1;
+                }
+            }
+            ok
+        }));
+    }
+    let decoded_ok: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
+    let thumb_ms = t1.elapsed().as_secs_f64() * 1000.0;
+    eprintln!(
+        "resources.assets: textures={total}, with_container={}, open={open_ms:.1}ms, 24_thumbs_3workers={thumb_ms:.1}ms, ok={decoded_ok}/{count}, sample_containers={sample_containers:?}",
+        with_container.len()
+    );
+    assert!(decoded_ok > 0);
+}
