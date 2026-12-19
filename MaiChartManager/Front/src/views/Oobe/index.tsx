@@ -81,8 +81,11 @@ export default defineComponent({
         // 就是要让它回到请选择模式（x
         // 或者说其实不应该这么做，服务器运行中那一页应该算是第四页吧
         setTimeout(() => {
-          lanAddresses.value = [];
-          lanAddressesLoaded.value = false;
+          if (step.value !== Step.ServerRunning) {
+            // 避免已经处于ServerRunning了，又被定时改回去
+            lanAddresses.value = [];
+            lanAddressesLoaded.value = false;
+          }
         }, 500);
       }
     };
