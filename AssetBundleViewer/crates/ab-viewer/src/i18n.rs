@@ -373,6 +373,13 @@ impl Lang {
         }
     }
 
+    pub fn err_save_settings(self, msg: &str) -> String {
+        match self {
+            Self::Zh => format!("保存设置失败: {msg}"),
+            Self::En => format!("Failed to save settings: {msg}"),
+        }
+    }
+
     pub fn copied(self) -> &'static str {
         match self {
             Self::Zh => "已复制到剪贴板",

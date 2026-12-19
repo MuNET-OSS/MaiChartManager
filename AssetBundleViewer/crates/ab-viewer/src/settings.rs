@@ -29,14 +29,17 @@ impl AppSettings {
         Self::parse(&content)
     }
 
-    pub fn save(&self) {
+    pub fn save(&self) -> std::io::Result<()> {
         let Some(path) = config_path() else {
-            return;
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "config directory unavailable",
+            ));
         };
         if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            std::fs::create_dir_all(parent)?;
         }
-        let _ = std::fs::write(path, self.serialize());
+        std::fs::write(path, self.serialize())
     }
 
     fn parse(content: &str) -> Self {

@@ -80,8 +80,14 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// 扫描同目录所有支持的 AssetBundle 文件并按自然顺序排列
 pub fn scan_sibling_bundles(target: &Path) -> (Vec<PathBuf>, usize) {
-    let Some(dir) = target.parent() else {
+    let Some(parent) = target.parent() else {
         return (vec![target.to_path_buf()], 0);
+    };
+    // 裸相对路径（如 `foo.ab`）的 parent() 为空字符串，需归一化为当前目录
+    let dir = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
     };
     let Ok(entries) = std::fs::read_dir(dir) else {
         return (vec![target.to_path_buf()], 0);
@@ -102,21 +108,28 @@ pub fn scan_sibling_bundles(target: &Path) -> (Vec<PathBuf>, usize) {
 
     files.sort_by(|a, b| natural_cmp(&a.0, &b.0).then_with(|| a.1.cmp(&b.1)));
 
-    let target_canon = std::fs::canonicalize(target).ok();
     let target_name = target.file_name();
     let mut current_idx = 0usize;
     let mut found = false;
 
+    // 先仅比较路径与文件名，避免大目录下为每个不匹配项执行 canonicalize
     for (i, (_, p)) in files.iter().enumerate() {
-        if p == target
-            || (target_name.is_some() && p.file_name() == target_name)
-            || target_canon
-                .as_ref()
-                .is_some_and(|c| std::fs::canonicalize(p).ok().as_ref() == Some(c))
-        {
+        if p == target || (target_name.is_some() && p.file_name() == target_name) {
             current_idx = i;
             found = true;
             break;
+        }
+    }
+
+    if !found {
+        if let Some(target_canon) = std::fs::canonicalize(target).ok() {
+            for (i, (_, p)) in files.iter().enumerate() {
+                if std::fs::canonicalize(p).ok().as_ref() == Some(&target_canon) {
+                    current_idx = i;
+                    found = true;
+                    break;
+                }
+            }
         }
     }
 
@@ -441,7 +454,9 @@ impl LoaderHandle {
                         let result = load_thumbnail_from_path(&path, BOTTOM_THUMB_MAX);
                         let (lock, _) = &*shared;
                         let still_current = {
-                            let st = lock.lock().unwrap();
+                            let mut st = lock.lock().unwrap();
+                            // 任务完成后立即移除去重标记，确保 LRU 淘汰后滚回可见区可重新加载
+                            st.in_flight_or_queued.remove(&(item_gen, idx));
                             st.dir_generation == item_gen && !st.shutdown
                         };
 
@@ -505,6 +520,21 @@ impl LoaderHandle {
         st.queue.clear();
         st.in_flight_or_queued.clear();
         cvar.notify_all();
+    }
+
+    /// 清理被 LRU 淘汰项可能残留的去重标记，确保重新滚入可见区时能够再次调度
+    pub fn forget_bottom_indices(&self, dir_generation: u64, indices: &[usize]) {
+        if indices.is_empty() {
+            return;
+        }
+        let (lock, _) = &*self.bottom_shared;
+        let mut st = lock.lock().unwrap();
+        if st.dir_generation != dir_generation {
+            return;
+        }
+        for &idx in indices {
+            st.in_flight_or_queued.remove(&(dir_generation, idx));
+        }
     }
 
     /// 按当前可见窗口 + 预取范围调度底部缩略图加载（优先排近邻项）

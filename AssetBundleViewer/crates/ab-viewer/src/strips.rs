@@ -51,15 +51,15 @@ impl BottomThumbState {
     }
 }
 
-/// 淘汰超出 LRU 上限的底部 GPU 缩略图纹理（优先保留当前选中项与可见项）
+/// 淘汰超出 LRU 上限的底部 GPU 缩略图纹理（优先保留当前选中项与可见项），返回被淘汰的索引
 pub fn evict_bottom_lru(
     cache: &mut HashMap<usize, BottomThumbState>,
     keep_start: usize,
     keep_end: usize,
     current_idx: usize,
-) {
+) -> Vec<usize> {
     if cache.len() <= BOTTOM_LRU_CAP {
-        return;
+        return Vec::new();
     }
     let mut candidates: Vec<(usize, u64)> = cache
         .iter()
@@ -68,9 +68,13 @@ pub fn evict_bottom_lru(
         .collect();
     candidates.sort_by_key(|&(_, ts)| ts);
     let to_remove = cache.len().saturating_sub(BOTTOM_LRU_CAP);
+    let mut evicted = Vec::with_capacity(to_remove.min(candidates.len()));
     for (idx, _) in candidates.into_iter().take(to_remove) {
-        cache.remove(&idx);
+        if cache.remove(&idx).is_some() {
+            evicted.push(idx);
+        }
     }
+    evicted
 }
 
 pub enum SidebarAction {
@@ -546,9 +550,32 @@ fn fit_rect_in(bounds: Rect, w: f32, h: f32) -> Rect {
 
 fn strip_bundle_ext(name: &str) -> &str {
     for ext in [".assetbundle", ".unity3d", ".bundle", ".ab"] {
-        if name.len() > ext.len() && name[name.len() - ext.len()..].eq_ignore_ascii_case(ext) {
-            return &name[..name.len() - ext.len()];
+        // 使用 UTF-8 边界安全的切片，避免中文/日文等多字节文件名触发 panic
+        if let Some(split) = name.len().checked_sub(ext.len()) {
+            if split > 0 {
+                if let (Some(stem), Some(suffix)) = (name.get(..split), name.get(split..)) {
+                    if suffix.eq_ignore_ascii_case(ext) {
+                        return stem;
+                    }
+                }
+            }
         }
     }
     name
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_bundle_ext_handles_multibyte_filenames() {
+        assert_eq!(strip_bundle_ext("测试.ab"), "测试");
+        assert_eq!(strip_bundle_ext("日本語テスト.bundle"), "日本語テスト");
+        assert_eq!(strip_bundle_ext("啊.AB"), "啊");
+        assert_eq!(strip_bundle_ext(".ab"), ".ab");
+        // 不会在多字节字符中间切片 panic
+        assert_eq!(strip_bundle_ext("一二三四五"), "一二三四五");
+        assert_eq!(strip_bundle_ext("テスト"), "テスト");
+    }
 }

@@ -169,12 +169,15 @@ impl ViewerApp {
         app
     }
 
-    fn save_settings(&self) {
-        AppSettings {
+    fn save_settings(&mut self) {
+        if let Err(err) = (AppSettings {
             theme: self.theme_pref,
             show_checkerboard: self.show_checkerboard,
         }
-        .save();
+        .save())
+        {
+            self.set_toast(self.lang.err_save_settings(&err.to_string()), true);
+        }
     }
 
     fn set_toast(&mut self, text: impl Into<String>, is_error: bool) {
@@ -322,10 +325,13 @@ impl ViewerApp {
     }
 
     fn copy_texture_from_bundle(&mut self, path: PathBuf, tex_idx: usize, ctx: &egui::Context) {
-        // 若恰好是当前已解码贴图，直接走内存快路径
+        // 若恰好是当前已解码贴图，直接复制未变换原图，与右键其他项保持语义一致
         if self.current_path.as_ref() == Some(&path) && self.selected_tex_idx == tex_idx {
-            if self.active_tex.is_some() {
-                self.copy_current_image();
+            if let Some(active) = self.active_tex.as_ref() {
+                let w = active.decoded.width;
+                let h = active.decoded.height;
+                let rgba = active.decoded.straight_rgba.clone();
+                self.set_clipboard_rgba(w, h, rgba);
                 return;
             }
         }
@@ -406,14 +412,6 @@ impl ViewerApp {
         default_stem: String,
         ctx: &egui::Context,
     ) {
-        if self.current_path.as_ref() == Some(&path)
-            && self.selected_tex_idx == tex_idx
-            && self.active_tex.is_some()
-        {
-            self.export_current_png();
-            return;
-        }
-
         let default_name = format!("{}.png", sanitize_filename(&default_stem));
         let mut dialog = rfd::FileDialog::new()
             .add_filter(self.lang.png_filter_name(), &["png"])
@@ -424,6 +422,24 @@ impl ViewerApp {
         let Some(save_path) = dialog.save_file() else {
             return;
         };
+
+        // 命中当前已解码贴图时直接编码未变换原图，与右键其他项的文件名与输出语义一致
+        if self.current_path.as_ref() == Some(&path) && self.selected_tex_idx == tex_idx {
+            if let Some(active) = self.active_tex.as_ref() {
+                match encode_png(
+                    active.decoded.width,
+                    active.decoded.height,
+                    &active.decoded.straight_rgba,
+                )
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| std::fs::write(&save_path, bytes).map_err(|e| e.to_string()))
+                {
+                    Ok(()) => self.set_toast(self.lang.exported(), false),
+                    Err(err) => self.set_toast(self.lang.err_export(&err), true),
+                }
+                return;
+            }
+        }
 
         let tx = self.task_tx.clone();
         let ctx = ctx.clone();
@@ -1388,7 +1404,11 @@ impl eframe::App for ViewerApp {
 
         // 底部同目录其他 AB 切换栏
         if !self.siblings.is_empty() {
-            let current_tex_count = self.metadata.as_ref().map(|_| self.textures.len());
+            let current_tex_count = if self.loading_meta {
+                None
+            } else {
+                self.metadata.as_ref().map(|_| self.textures.len())
+            };
             let out = show_bottom_strip(
                 ui,
                 &self.siblings,
@@ -1411,12 +1431,16 @@ impl eframe::App for ViewerApp {
                     out.load_candidates,
                 );
             }
-            evict_bottom_lru(
+            let evicted = evict_bottom_lru(
                 &mut self.bottom_cache,
                 out.visible_start,
                 out.visible_end,
                 self.current_ab_idx,
             );
+            if !evicted.is_empty() {
+                self.loader
+                    .forget_bottom_indices(self.dir_generation, &evicted);
+            }
             if let Some(action) = out.action {
                 match action {
                     BottomAction::Select(idx) => self.select_sibling(idx, &ctx),
@@ -1454,30 +1478,31 @@ impl eframe::App for ViewerApp {
                 dark_mode,
                 self.show_checkerboard,
             ) {
-                match action {
-                    SidebarAction::Select(idx) => {
-                        if !self.loading_meta {
+                // 切换新文件尚未加载完成时忽略旧侧边栏动作，防止索引错配同时保持防闪烁显示
+                if !self.loading_meta {
+                    match action {
+                        SidebarAction::Select(idx) => {
                             self.select_inner_texture(idx);
                         }
-                    }
-                    SidebarAction::CopyTexture(idx) => {
-                        if let Some(path) = self.current_path.clone() {
-                            self.copy_texture_from_bundle(path, idx, &ctx);
+                        SidebarAction::CopyTexture(idx) => {
+                            if let Some(path) = self.current_path.clone() {
+                                self.copy_texture_from_bundle(path, idx, &ctx);
+                            }
                         }
-                    }
-                    SidebarAction::ExportTexture(idx) => {
-                        if let Some(path) = self.current_path.clone() {
-                            let stem = self
-                                .textures
-                                .get(idx)
-                                .map(|t| t.name.clone())
-                                .unwrap_or_else(|| format!("texture_{idx}"));
-                            self.export_texture_from_bundle(path, idx, stem, &ctx);
+                        SidebarAction::ExportTexture(idx) => {
+                            if let Some(path) = self.current_path.clone() {
+                                let stem = self
+                                    .textures
+                                    .get(idx)
+                                    .map(|t| t.name.clone())
+                                    .unwrap_or_else(|| format!("texture_{idx}"));
+                                self.export_texture_from_bundle(path, idx, stem, &ctx);
+                            }
                         }
-                    }
-                    SidebarAction::ExportAllTextures => {
-                        if let Some(path) = self.current_path.clone() {
-                            self.export_all_textures_from_bundle(path, &ctx);
+                        SidebarAction::ExportAllTextures => {
+                            if let Some(path) = self.current_path.clone() {
+                                self.export_all_textures_from_bundle(path, &ctx);
+                            }
                         }
                     }
                 }
@@ -1541,46 +1566,10 @@ fn sanitize_filename(name: &str) -> String {
     }
 }
 
-pub(crate) fn parse_input_arg(arg: &str) -> PathBuf {
-    if let Some(rest) = arg.strip_prefix("file://") {
-        // file:///path/to/file.ab -> percent-decode
-        let path_part = rest.strip_prefix("localhost").unwrap_or(rest);
-        let decoded = percent_decode(path_part);
-        PathBuf::from(decoded)
-    } else {
-        PathBuf::from(arg)
-    }
-}
-
-fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                out.push((h << 4) | l);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn hex_val(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
-
 fn main() -> eframe::Result<()> {
-    let initial_path = std::env::args().nth(1).map(|a| parse_input_arg(&a));
+    let initial_path = std::env::args_os()
+        .nth(1)
+        .map(|a| ab_core::parse_input_path(&a));
     let lang = Lang::detect();
 
     let viewport = egui::ViewportBuilder::default()

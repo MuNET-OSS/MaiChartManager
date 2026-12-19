@@ -16,11 +16,15 @@ pub struct ImageTransform {
 }
 
 impl ImageTransform {
+    /// 内部约定为先旋转源图 `rotation_steps` 次顺时针，再在屏幕空间应用 `flip_h`/`flip_v`。
+    /// 再次 90° 旋转时需先交换翻转轴，保持与屏幕空间操作的组合语义一致。
     pub fn rotate_cw(&mut self) {
+        std::mem::swap(&mut self.flip_h, &mut self.flip_v);
         self.rotation_steps = (self.rotation_steps + 1) % 4;
     }
 
     pub fn rotate_ccw(&mut self) {
+        std::mem::swap(&mut self.flip_h, &mut self.flip_v);
         self.rotation_steps = (self.rotation_steps + 3) % 4;
     }
 
@@ -43,7 +47,7 @@ impl ImageTransform {
 
     /// 计算屏幕四个角（TL, TR, BR, BL）对应的源图 UV 坐标
     pub fn corner_uvs(self) -> [Pos2; 4] {
-        // 先绕中心逆映射旋转，再应用翻转（与先翻转再旋转或屏幕空间直观操作一致）
+        // 前向为 F * R^k（先旋转再在屏幕空间翻转），逆映射为 R^(-k) * F（先翻转再逆时针旋转）
         let base = [
             Vec2::new(-0.5, -0.5), // TL
             Vec2::new(0.5, -0.5),  // TR
@@ -51,15 +55,15 @@ impl ImageTransform {
             Vec2::new(-0.5, 0.5),  // BL
         ];
         base.map(|mut v| {
-            // 屏幕 -> 源图：逆时针旋转 rotation_steps 次
-            for _ in 0..self.rotation_steps {
-                v = Vec2::new(v.y, -v.x);
-            }
             if self.flip_h {
                 v.x = -v.x;
             }
             if self.flip_v {
                 v.y = -v.y;
+            }
+            // 屏幕 -> 源图：逆时针旋转 rotation_steps 次
+            for _ in 0..self.rotation_steps {
+                v = Vec2::new(v.y, -v.x);
             }
             pos2(v.x + 0.5, v.y + 0.5)
         })
@@ -74,25 +78,24 @@ impl ImageTransform {
         let mut dst = vec![0u8; dw as usize * dh as usize * 4];
         for dy in 0..dh {
             for dx in 0..dw {
-                // 归一化到 [-0.5, 0.5] 对应目标像素中心
                 let mut x = dx as i64;
                 let mut y = dy as i64;
                 let mut cur_w = dw as i64;
                 let mut cur_h = dh as i64;
 
-                // 逆旋转 rotation_steps 次（屏幕顺时针 = 逆映射逆时针）
+                // 与 corner_uvs 保持相同逆映射顺序：先在屏幕空间翻转，再逆旋转回源图
+                if self.flip_h {
+                    x = cur_w - 1 - x;
+                }
+                if self.flip_v {
+                    y = cur_h - 1 - y;
+                }
                 for _ in 0..self.rotation_steps {
                     let nx = y;
                     let ny = cur_w - 1 - x;
                     x = nx;
                     y = ny;
                     std::mem::swap(&mut cur_w, &mut cur_h);
-                }
-                if self.flip_h {
-                    x = cur_w - 1 - x;
-                }
-                if self.flip_v {
-                    y = cur_h - 1 - y;
                 }
 
                 let si = (y as usize * w as usize + x as usize) * 4;
@@ -261,4 +264,76 @@ pub fn compute_fit_zoom(viewport: Vec2, oriented_w: u32, oriented_h: u32) -> f32
     let zx = avail_w / oriented_w as f32;
     let zy = avail_h / oriented_h as f32;
     zx.min(zy).min(1.0).max(0.05)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_2x2() -> Vec<u8> {
+        // TL=1, TR=2, BL=3, BR=4
+        vec![
+            1, 0, 0, 255, 2, 0, 0, 255, // row 0
+            3, 0, 0, 255, 4, 0, 0, 255, // row 1
+        ]
+    }
+
+    fn px_r(img: &[u8], x: usize, y: usize) -> u8 {
+        img[(y * 2 + x) * 4]
+    }
+
+    #[test]
+    fn screen_space_rotate_and_flip_consistency() {
+        let src = sample_2x2();
+
+        // 顺时针旋转 90°: [[3,1],[4,2]]
+        let mut t = ImageTransform::default();
+        t.rotate_cw();
+        let (_, _, out) = t.apply_to_straight_rgba(2, 2, &src);
+        assert_eq!([px_r(&out, 0, 0), px_r(&out, 1, 0), px_r(&out, 1, 1), px_r(&out, 0, 1)], [3, 1, 2, 4]);
+
+        // 再在屏幕空间水平翻转: [[1,3],[2,4]]
+        t.toggle_flip_h();
+        let (_, _, out) = t.apply_to_straight_rgba(2, 2, &src);
+        assert_eq!([px_r(&out, 0, 0), px_r(&out, 1, 0), px_r(&out, 1, 1), px_r(&out, 0, 1)], [1, 3, 4, 2]);
+
+        // 再顺时针旋转 90°: [[2,1],[4,3]]
+        t.rotate_cw();
+        let (_, _, out) = t.apply_to_straight_rgba(2, 2, &src);
+        assert_eq!([px_r(&out, 0, 0), px_r(&out, 1, 0), px_r(&out, 1, 1), px_r(&out, 0, 1)], [2, 1, 3, 4]);
+
+        // corner_uvs 四个角采样结果必须与 apply_to_straight_rgba 四角完全一致
+        let expected_corners = [px_r(&out, 0, 0), px_r(&out, 1, 0), px_r(&out, 1, 1), px_r(&out, 0, 1)];
+        let uvs = t.corner_uvs();
+        let sampled_corners = uvs.map(|uv| {
+            let sx = if uv.x < 0.5 { 0 } else { 1 };
+            let sy = if uv.y < 0.5 { 0 } else { 1 };
+            px_r(&src, sx, sy)
+        });
+        assert_eq!(sampled_corners, expected_corners);
+    }
+
+    #[test]
+    fn all_d4_states_uv_matches_pixel_transform() {
+        let src = sample_2x2();
+        for rot in 0..4u8 {
+            for flip_h in [false, true] {
+                for flip_v in [false, true] {
+                    let t = ImageTransform {
+                        rotation_steps: rot,
+                        flip_h,
+                        flip_v,
+                    };
+                    let (_, _, out) = t.apply_to_straight_rgba(2, 2, &src);
+                    let expected = [px_r(&out, 0, 0), px_r(&out, 1, 0), px_r(&out, 1, 1), px_r(&out, 0, 1)];
+                    let sampled = t.corner_uvs().map(|uv| {
+                        let sx = if uv.x < 0.5 { 0 } else { 1 };
+                        let sy = if uv.y < 0.5 { 0 } else { 1 };
+                        px_r(&src, sx, sy)
+                    });
+                    assert_eq!(sampled, expected, "mismatch for {t:?}");
+                }
+            }
+        }
+    }
 }

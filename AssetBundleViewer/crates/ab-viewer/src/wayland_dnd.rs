@@ -328,7 +328,7 @@ pub(crate) fn parse_uri_list(text: &str) -> Option<PathBuf> {
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let path = crate::parse_input_arg(trimmed);
+        let path = ab_core::parse_input_path(std::ffi::OsStr::new(trimmed));
         if !path.as_os_str().is_empty() {
             return Some(path);
         }

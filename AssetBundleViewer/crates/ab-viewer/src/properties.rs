@@ -7,7 +7,7 @@ use crate::i18n::Lang;
 
 pub const FADE_DURATION_SECS: f32 = 0.20;
 
-/// 计算淡入不透明度，仍在动画中时返回 `true` 以便请求重绘
+/// 计算 0.0–1.0 的淡入不透明度，动画未结束时会自动请求重绘
 pub fn fade_alpha(loaded_at: Instant, ctx: &egui::Context) -> f32 {
     let elapsed = loaded_at.elapsed().as_secs_f32();
     if elapsed >= FADE_DURATION_SECS {
