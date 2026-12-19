@@ -3,6 +3,7 @@
 mod i18n;
 mod loader;
 mod properties;
+mod settings;
 mod strips;
 mod viewer;
 
@@ -16,6 +17,7 @@ use eframe::egui::{self, Color32, ColorImage, Key, Rect, TextureOptions, Vec2};
 use i18n::Lang;
 use loader::{BOTTOM_THUMB_MAX, BottomEvent, LoaderHandle, PrimaryEvent, scan_sibling_bundles};
 use properties::show_properties_window;
+use settings::AppSettings;
 use strips::{BottomThumbState, SidebarThumb, evict_bottom_lru, show_bottom_strip, show_sidebar_strip};
 use viewer::{
     ActiveTexture, ImageTransform, compute_fit_zoom, paint_checkerboard, paint_transformed_texture,
@@ -71,7 +73,11 @@ struct ViewerApp {
 }
 
 impl ViewerApp {
-    fn new(cc: &eframe::CreationContext<'_>, initial_path: Option<PathBuf>) -> Self {
+    fn new(
+        cc: &eframe::CreationContext<'_>,
+        initial_path: Option<PathBuf>,
+        settings: AppSettings,
+    ) -> Self {
         let loader = LoaderHandle::spawn(cc.egui_ctx.clone());
         // 保持 Clipboard 实例随应用存活，防止 Linux X11/Wayland 退出作用域后剪贴板内容丢失
         let clipboard = arboard::Clipboard::new().ok();
@@ -104,8 +110,8 @@ impl ViewerApp {
             scroll_bottom_to_current: false,
             last_scheduled_range: (u64::MAX, 0, 0),
             show_properties: false,
-            theme_pref: egui::ThemePreference::System,
-            show_checkerboard: true,
+            theme_pref: settings.theme,
+            show_checkerboard: settings.show_checkerboard,
             toast: None,
         };
 
@@ -113,6 +119,14 @@ impl ViewerApp {
             app.open_path(path, &cc.egui_ctx);
         }
         app
+    }
+
+    fn save_settings(&self) {
+        AppSettings {
+            theme: self.theme_pref,
+            show_checkerboard: self.show_checkerboard,
+        }
+        .save();
     }
 
     fn set_toast(&mut self, text: impl Into<String>, is_error: bool) {
@@ -976,9 +990,15 @@ impl ViewerApp {
                             .changed();
                         if changed {
                             ctx.set_theme(self.theme_pref);
+                            self.save_settings();
                         }
                         ui.separator();
-                        ui.checkbox(&mut self.show_checkerboard, self.lang.checkerboard_bg());
+                        if ui
+                            .checkbox(&mut self.show_checkerboard, self.lang.checkerboard_bg())
+                            .changed()
+                        {
+                            self.save_settings();
+                        }
                     });
 
                     if self.metadata.is_some() {
@@ -1169,14 +1189,15 @@ fn main() -> eframe::Result<()> {
         "AssetBundleViewer",
         options,
         Box::new(move |cc| {
-            // 跟随系统亮暗主题，并取消两套主题下的菜单外框圆角
-            cc.egui_ctx.set_theme(egui::ThemePreference::System);
+            // 加载持久化设置并立即应用主题，同时取消两套主题下的菜单外框圆角
+            let settings = AppSettings::load();
+            cc.egui_ctx.set_theme(settings.theme);
             for theme in [egui::Theme::Dark, egui::Theme::Light] {
                 cc.egui_ctx.style_mut_of(theme, |style| {
                     style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
                 });
             }
-            Ok(Box::new(ViewerApp::new(cc, initial_path)))
+            Ok(Box::new(ViewerApp::new(cc, initial_path, settings)))
         }),
     )
 }
