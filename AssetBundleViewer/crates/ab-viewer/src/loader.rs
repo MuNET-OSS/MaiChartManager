@@ -7,7 +7,7 @@ use std::thread;
 
 use ab_core::{
     BundleMetadata, DecodedTexture, OpenedBundle, PremulRgbaImage, TextureDescriptor,
-    load_thumbnail_from_path, resize_fit_premul, straight_to_premul,
+    load_thumbnail_from_path, resize_fit_premul_from_premul, straight_to_premul,
 };
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use eframe::egui;
@@ -170,7 +170,12 @@ pub enum PrimaryEvent {
         generation: u64,
         index: usize,
         decoded: DecodedTexture,
-        bottom_thumb: Option<PremulRgbaImage>,
+    },
+    CurrentBottomThumb {
+        generation: u64,
+        texture_count: usize,
+        is_alpha8: bool,
+        image: PremulRgbaImage,
     },
     LoadFailed {
         generation: u64,
@@ -214,6 +219,7 @@ enum PrimaryCmd {
         generation: u64,
         path: PathBuf,
         initial: InitialTexture,
+        need_bottom_thumb: bool,
     },
     DecodeTexture {
         generation: u64,
@@ -292,7 +298,6 @@ impl LoaderHandle {
             let latest = latest_primary_gen.clone();
             let latest_tex = latest_tex_req.clone();
             let sidebar_shared = sidebar_shared.clone();
-            let sidebar_ev_tx = sidebar_ev_tx.clone();
             thread::Builder::new()
                 .name("ab-primary".into())
                 .spawn(move || {
@@ -305,6 +310,7 @@ impl LoaderHandle {
                                 generation,
                                 path,
                                 initial,
+                                need_bottom_thumb,
                             } => {
                                 if *latest.lock().unwrap() > generation {
                                     continue;
@@ -345,46 +351,59 @@ impl LoaderHandle {
                                         });
                                         ctx.request_repaint();
 
-                                        // 优先解码初始主图，并在后台顺带生成对应侧边栏（及首张时的底部）缩略图
+                                        // 优先解码并立即发送初始主图，避免被缩略图缩放阻塞显示
                                         if tex_count > 0 {
                                             match opened.decode_texture(initial_index) {
                                                 Ok(decoded) => {
                                                     if *latest.lock().unwrap() == generation {
-                                                        // 底部栏缩略图始终代表第 0 张，切回上一个多图文件末张时不要误写
-                                                        let bottom_thumb = if initial_index == 0 {
-                                                            Some(resize_fit_premul(
-                                                                &decoded.straight_rgba,
-                                                                decoded.width,
-                                                                decoded.height,
+                                                        // 底部栏缩略图始终代表第 0 张，且仅在多文件显示底栏时生成
+                                                        let bottom_src = if need_bottom_thumb
+                                                            && initial_index == 0
+                                                        {
+                                                            let is_alpha8 =
+                                                                opened.textures[0].is_alpha8();
+                                                            pick_mip_for_thumbnail(
+                                                                &decoded,
                                                                 BOTTOM_THUMB_MAX,
-                                                            ))
+                                                            )
+                                                            .map(|(w, h, rgba)| {
+                                                                (w, h, rgba, is_alpha8)
+                                                            })
                                                         } else {
                                                             None
                                                         };
-                                                        if tex_count > 1 {
-                                                            let side_thumb = resize_fit_premul(
-                                                                &decoded.straight_rgba,
-                                                                decoded.width,
-                                                                decoded.height,
-                                                                SIDEBAR_THUMB_MAX,
-                                                            );
-                                                            let _ = sidebar_ev_tx.send(
-                                                                SidebarEvent::Loaded {
-                                                                    generation,
-                                                                    index: initial_index,
-                                                                    image: side_thumb,
-                                                                },
-                                                            );
-                                                        }
                                                         let _ = primary_ev_tx.send(
                                                             PrimaryEvent::TextureDecoded {
                                                                 generation,
                                                                 index: initial_index,
                                                                 decoded,
-                                                                bottom_thumb,
                                                             },
                                                         );
                                                         ctx.request_repaint();
+
+                                                        if let Some((w, h, rgba, is_alpha8)) =
+                                                            bottom_src
+                                                        {
+                                                            if *latest.lock().unwrap() == generation
+                                                            {
+                                                                let image =
+                                                                    resize_fit_premul_from_premul(
+                                                                        &rgba,
+                                                                        w,
+                                                                        h,
+                                                                        BOTTOM_THUMB_MAX,
+                                                                    );
+                                                                let _ = primary_ev_tx.send(
+                                                                    PrimaryEvent::CurrentBottomThumb {
+                                                                        generation,
+                                                                        texture_count: tex_count,
+                                                                        is_alpha8,
+                                                                        image,
+                                                                    },
+                                                                );
+                                                                ctx.request_repaint();
+                                                            }
+                                                        }
                                                     }
                                                 }
                                                 Err(err) => {
@@ -431,7 +450,6 @@ impl LoaderHandle {
                                                     generation,
                                                     index,
                                                     decoded,
-                                                    bottom_thumb: None,
                                                 },
                                             );
                                             ctx.request_repaint();
@@ -608,7 +626,13 @@ impl LoaderHandle {
         }
     }
 
-    pub fn open_bundle(&self, generation: u64, path: PathBuf, initial: InitialTexture) {
+    pub fn open_bundle(
+        &self,
+        generation: u64,
+        path: PathBuf,
+        initial: InitialTexture,
+        need_bottom_thumb: bool,
+    ) {
         *self.latest_primary_gen.lock().unwrap() = generation;
         *self.latest_tex_req.lock().unwrap() = (generation, 0);
         {
@@ -625,6 +649,7 @@ impl LoaderHandle {
             generation,
             path,
             initial,
+            need_bottom_thumb,
         });
     }
 
@@ -746,4 +771,19 @@ impl Drop for LoaderHandle {
         st.shutdown = true;
         cvar.notify_all();
     }
+}
+
+/// 从已构建的预乘 MipChain 中挑选长边不小于 `max_size` 的最小层，避免主图发送后再全量扫描大图
+fn pick_mip_for_thumbnail(decoded: &DecodedTexture, max_size: u32) -> Option<(u32, u32, Vec<u8>)> {
+    let levels = &decoded.mip_chain.levels;
+    let first = levels.first()?;
+    let mut chosen = first;
+    for lvl in levels.iter().skip(1) {
+        if lvl.width.max(lvl.height) >= max_size {
+            chosen = lvl;
+        } else {
+            break;
+        }
+    }
+    Some((chosen.width, chosen.height, chosen.premul_rgba.clone()))
 }

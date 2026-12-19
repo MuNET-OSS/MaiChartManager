@@ -177,7 +177,17 @@ pub fn downsample_premultiplied_rgba(
     if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
         return Vec::new();
     }
-    let mut cur = straight_to_premul(straight_src);
+    let cur = straight_to_premul(straight_src);
+    downsample_premul_in_place(cur, src_w, src_h, dst_w, dst_h)
+}
+
+fn downsample_premul_in_place(
+    mut cur: Vec<u8>,
+    src_w: u32,
+    src_h: u32,
+    dst_w: u32,
+    dst_h: u32,
+) -> Vec<u8> {
     let mut cw = src_w;
     let mut ch = src_h;
 
@@ -197,6 +207,43 @@ pub fn downsample_premultiplied_rgba(
         return cur;
     }
     bilinear_resample_rgba(&cur, cw, ch, dst_w, dst_h)
+}
+
+/// 从已有的预乘 Alpha RGBA 图像等比缩放到 `max_size` 以内（复用 MipChain 层避免重复转换与大图扫描）
+pub fn resize_fit_premul_from_premul(
+    premul_src: &[u8],
+    src_w: u32,
+    src_h: u32,
+    max_size: u32,
+) -> PremulRgbaImage {
+    let expected_len = src_w as usize * src_h as usize * 4;
+    assert_eq!(
+        premul_src.len(),
+        expected_len,
+        "premul_src length {} does not match {}x{}x4 ({})",
+        premul_src.len(),
+        src_w,
+        src_h,
+        expected_len
+    );
+    let (dst_w, dst_h) = fit_within(src_w, src_h, max_size);
+    if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
+        return PremulRgbaImage {
+            width: dst_w,
+            height: dst_h,
+            rgba: Vec::new(),
+        };
+    }
+    let rgba = if dst_w == src_w && dst_h == src_h {
+        premul_src.to_vec()
+    } else {
+        downsample_premul_in_place(premul_src.to_vec(), src_w, src_h, dst_w, dst_h)
+    };
+    PremulRgbaImage {
+        width: dst_w,
+        height: dst_h,
+        rgba,
+    }
 }
 
 /// 在预乘 Alpha 空间等比缩放到 `max_size` 以内，返回预乘 RGBA（供 egui 显示）

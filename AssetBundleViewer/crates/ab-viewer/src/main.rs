@@ -326,8 +326,9 @@ impl ViewerApp {
             None => self.lang.app_title().to_owned(),
         };
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+        let need_bottom_thumb = self.siblings.len() > 1;
         self.loader
-            .open_bundle(self.primary_generation, path, initial);
+            .open_bundle(self.primary_generation, path, initial, need_bottom_thumb);
     }
 
     fn select_inner_texture(&mut self, idx: usize, scroll_sidebar: bool) {
@@ -633,7 +634,13 @@ impl ViewerApp {
                     self.sidebar_thumbs.clear();
                     self.clear_sidebar_search();
                     self.scroll_sidebar_to_current = true;
-                    if is_empty && !self.bottom_cache.contains_key(&self.current_ab_idx) {
+                    if is_empty
+                        && self.siblings.len() > 1
+                        && !matches!(
+                            self.bottom_cache.get(&self.current_ab_idx),
+                            Some(BottomThumbState::Loaded { .. })
+                        )
+                    {
                         self.lru_tick = self.lru_tick.wrapping_add(1);
                         self.bottom_cache.insert(
                             self.current_ab_idx,
@@ -651,7 +658,6 @@ impl ViewerApp {
                     generation,
                     index,
                     decoded,
-                    bottom_thumb,
                 } => {
                     if generation != self.primary_generation || index != self.selected_tex_idx {
                         continue;
@@ -660,36 +666,48 @@ impl ViewerApp {
                         .textures
                         .get(index)
                         .is_some_and(TextureDescriptor::is_alpha8);
-                    // 复用后台线程顺带生成的第 0 张缩略图作为底部条缩略图，避免主线程缩放或重复解析
-                    if index == 0 && !self.bottom_cache.contains_key(&self.current_ab_idx) {
-                        if let Some(thumb) = bottom_thumb {
-                            let color_img = ColorImage::from_rgba_premultiplied(
-                                [thumb.width as usize, thumb.height as usize],
-                                &thumb.rgba,
-                            );
-                            let tex = ctx.load_texture(
-                                format!("ab-bot-{}-{}", self.dir_generation, self.current_ab_idx),
-                                color_img,
-                                TextureOptions::LINEAR,
-                            );
-                            self.lru_tick = self.lru_tick.wrapping_add(1);
-                            self.bottom_cache.insert(
-                                self.current_ab_idx,
-                                BottomThumbState::Loaded {
-                                    texture_count: self.textures.len(),
-                                    is_alpha8,
-                                    texture: Some(tex),
-                                    loaded_at: Instant::now(),
-                                    last_used: self.lru_tick,
-                                },
-                            );
-                        }
-                    }
                     self.active_tex = Some(ActiveTexture::new(decoded, is_alpha8));
                     self.active_tex_error = None;
                     if self.fit_mode {
                         self.update_fit_zoom();
                     }
+                }
+                PrimaryEvent::CurrentBottomThumb {
+                    generation,
+                    texture_count,
+                    is_alpha8,
+                    image,
+                } => {
+                    if generation != self.primary_generation || self.siblings.len() <= 1 {
+                        continue;
+                    }
+                    // 允许用成功的主图缩略图恢复此前失败的缓存条目，但不再重复覆盖已有成功项
+                    if matches!(
+                        self.bottom_cache.get(&self.current_ab_idx),
+                        Some(BottomThumbState::Loaded { .. })
+                    ) {
+                        continue;
+                    }
+                    let color_img = ColorImage::from_rgba_premultiplied(
+                        [image.width as usize, image.height as usize],
+                        &image.rgba,
+                    );
+                    let tex = ctx.load_texture(
+                        format!("ab-bot-{}-{}", self.dir_generation, self.current_ab_idx),
+                        color_img,
+                        TextureOptions::LINEAR,
+                    );
+                    self.lru_tick = self.lru_tick.wrapping_add(1);
+                    self.bottom_cache.insert(
+                        self.current_ab_idx,
+                        BottomThumbState::Loaded {
+                            texture_count,
+                            is_alpha8,
+                            texture: Some(tex),
+                            loaded_at: Instant::now(),
+                            last_used: self.lru_tick,
+                        },
+                    );
                 }
                 PrimaryEvent::LoadFailed {
                     generation,
@@ -749,7 +767,12 @@ impl ViewerApp {
                     );
                 }
                 SidebarEvent::Failed { generation, index } => {
-                    if generation != self.primary_generation {
+                    if generation != self.primary_generation
+                        || matches!(
+                            self.sidebar_thumbs.get(&index),
+                            Some(SidebarThumbState::Loaded { .. })
+                        )
+                    {
                         continue;
                     }
                     self.lru_tick = self.lru_tick.wrapping_add(1);
@@ -802,7 +825,12 @@ impl ViewerApp {
                     dir_generation,
                     index,
                 } => {
-                    if dir_generation != self.dir_generation {
+                    if dir_generation != self.dir_generation
+                        || matches!(
+                            self.bottom_cache.get(&index),
+                            Some(BottomThumbState::Loaded { .. })
+                        )
+                    {
                         continue;
                     }
                     self.lru_tick = self.lru_tick.wrapping_add(1);
@@ -1123,24 +1151,39 @@ impl ViewerApp {
                                     self.apply_nav_action(act, ctx);
                                 }
                             }
-                            let (cur_num, total_num) = if self.textures.len() > 1 {
+                            let (counter_text, width_basis) = if self.textures.len() > 1 {
                                 if let Some(list) = self.sidebar_filtered_indices.as_deref() {
-                                    if let Some(pos) =
+                                    if list.is_empty() {
+                                        ("0 / 0".to_owned(), 1)
+                                    } else if let Some(pos) =
                                         list.iter().position(|&i| i == self.selected_tex_idx)
                                     {
-                                        (pos + 1, list.len())
+                                        (format!("{} / {}", pos + 1, list.len()), list.len())
                                     } else {
-                                        (self.selected_tex_idx + 1, self.textures.len())
+                                        (format!("— / {}", list.len()), list.len())
                                     }
                                 } else {
-                                    (self.selected_tex_idx + 1, self.textures.len())
+                                    (
+                                        format!(
+                                            "{} / {}",
+                                            self.selected_tex_idx + 1,
+                                            self.textures.len()
+                                        ),
+                                        self.textures.len(),
+                                    )
                                 }
                             } else {
-                                (self.current_ab_idx + 1, self.siblings.len())
+                                (
+                                    format!(
+                                        "{} / {}",
+                                        self.current_ab_idx + 1,
+                                        self.siblings.len()
+                                    ),
+                                    self.siblings.len(),
+                                )
                             };
-                            let max_digits = total_num.to_string().len();
+                            let max_digits = width_basis.to_string().len();
                             let counter_w = (max_digits * 2 + 3) as f32 * 7.8 + 8.0;
-                            let counter_text = format!("{cur_num} / {total_num}");
                             ui.add_sized(
                                 [counter_w, 34.0],
                                 egui::Label::new(egui::RichText::new(counter_text).size(13.0))

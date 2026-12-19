@@ -202,6 +202,8 @@ pub fn show_sidebar_strip(
     let mut search_changed = false;
     let mut visible_row_start = 0usize;
     let mut visible_row_end = 0usize;
+    let mut vis_row_start = 0usize;
+    let mut vis_row_end = 0usize;
     let mut visible_indices = HashSet::new();
     let mut load_candidates = Vec::new();
     let accent = ctx.global_style().visuals.selection.bg_fill;
@@ -302,6 +304,8 @@ pub fn show_sidebar_strip(
                 let last_row =
                     ((viewport.bottom() / step_y).ceil().max(0.0) as usize + 1).min(row_count);
 
+                vis_row_start = first_row;
+                vis_row_end = last_row;
                 visible_row_start = first_row.saturating_sub(SIDEBAR_PREFETCH_MARGIN);
                 visible_row_end = (last_row + SIDEBAR_PREFETCH_MARGIN).min(row_count);
 
@@ -461,10 +465,13 @@ pub fn show_sidebar_strip(
             });
             let _ = output;
 
-            // 先按距离可视中心由近及远收集未缓存的候选贴图，确保优先加载眼前可见项
-            let center = (visible_row_start + visible_row_end) / 2;
-            let mut order: Vec<usize> = (visible_row_start..visible_row_end).collect();
-            order.sort_by_key(|&r| r.abs_diff(center));
+            // 严格优先加载屏幕内可见项，再加载预取项，组内按距离可视中心由近及远排序
+            let order = prioritize_prefetch_indices(
+                visible_row_start,
+                visible_row_end,
+                vis_row_start,
+                vis_row_end,
+            );
             for row in visible_row_start..visible_row_end {
                 visible_indices.insert(row_to_orig(row));
             }
@@ -510,6 +517,8 @@ pub fn show_bottom_strip(
     let mut action = None;
     let mut visible_start = 0usize;
     let mut visible_end = 0usize;
+    let mut vis_item_start = 0usize;
+    let mut vis_item_end = 0usize;
     let mut load_candidates = Vec::new();
     let accent = ctx.global_style().visuals.selection.bg_fill;
 
@@ -549,6 +558,8 @@ pub fn show_bottom_strip(
                 let last_vis =
                     ((viewport.right() / BOTTOM_STEP).ceil().max(0.0) as usize + 1).min(siblings.len());
 
+                vis_item_start = first_vis;
+                vis_item_end = last_vis;
                 visible_start = first_vis.saturating_sub(BOTTOM_PREFETCH_MARGIN);
                 visible_end = (last_vis + BOTTOM_PREFETCH_MARGIN).min(siblings.len());
 
@@ -770,10 +781,13 @@ pub fn show_bottom_strip(
             });
             let _ = output;
 
-            // 先按距离可视中心由近及远收集未缓存的候选文件，确保优先加载眼前相邻的 AB
-            let center = (visible_start + visible_end) / 2;
-            let mut order: Vec<usize> = (visible_start..visible_end).collect();
-            order.sort_by_key(|&i| i.abs_diff(center));
+            // 严格优先加载屏幕内可见文件，再加载预取文件，组内按距离可视中心由近及远排序
+            let order = prioritize_prefetch_indices(
+                visible_start,
+                visible_end,
+                vis_item_start,
+                vis_item_end,
+            );
             for idx in order {
                 if !cache.contains_key(&idx) {
                     load_candidates.push((idx, siblings[idx].clone()));
@@ -787,6 +801,19 @@ pub fn show_bottom_strip(
         visible_end,
         load_candidates,
     }
+}
+
+/// 生成加载优先级顺序：屏幕内可见项严格优先于预取项，同组内按距离可视中心由近及远排列
+fn prioritize_prefetch_indices(
+    prefetch_start: usize,
+    prefetch_end: usize,
+    vis_start: usize,
+    vis_end: usize,
+) -> Vec<usize> {
+    let vis_center = (vis_start + vis_end) / 2;
+    let mut order: Vec<usize> = (prefetch_start..prefetch_end).collect();
+    order.sort_by_key(|&i| (i < vis_start || i >= vis_end, i.abs_diff(vis_center)));
+    order
 }
 
 fn fit_rect_in(bounds: Rect, w: f32, h: f32) -> Rect {
@@ -879,5 +906,22 @@ mod tests {
         assert_eq!(filter_texture_indices(&list, "jackets 001"), Some(vec![1]));
         assert_eq!(filter_texture_indices(&list, "atlas"), Some(vec![2]));
         assert_eq!(filter_texture_indices(&list, "missing"), Some(vec![]));
+    }
+
+    #[test]
+    fn prioritize_prefetch_indices_puts_visible_before_prefetch() {
+        // 顶部边界：屏幕内 0..7，含预取 0..19
+        let top = prioritize_prefetch_indices(0, 19, 0, 7);
+        assert_eq!(top.len(), 19);
+        assert!(top[..7].iter().all(|&i| i < 7));
+        assert!(top[7..].iter().all(|&i| i >= 7));
+        assert_eq!(top[0], 3);
+
+        // 末尾边界：屏幕内 13..20，含预取 1..20
+        let end = prioritize_prefetch_indices(1, 20, 13, 20);
+        assert_eq!(end.len(), 19);
+        assert!(end[..7].iter().all(|&i| i >= 13 && i < 20));
+        assert!(end[7..].iter().all(|&i| i < 13));
+        assert_eq!(end[0], 16);
     }
 }

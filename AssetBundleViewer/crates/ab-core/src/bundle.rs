@@ -101,7 +101,7 @@ impl OpenedBundle {
         let external_containers = if header_info.signature.is_none() {
             load_external_resource_manager_containers(path)
         } else {
-            HashMap::new()
+            None
         };
         let studio = Studio::open_with_options(path, AssetLoadOptions::default())?;
         Self::from_studio(studio, file_size, header_info, external_containers)
@@ -112,14 +112,14 @@ impl OpenedBundle {
         let region = Region::from_bytes(bytes);
         let header_info = inspect_bundle_header(&region);
         let studio = Studio::open_region_with_options(name, region, AssetLoadOptions::default())?;
-        Self::from_studio(studio, file_size, header_info, HashMap::new())
+        Self::from_studio(studio, file_size, header_info, None)
     }
 
     fn from_studio(
         studio: Studio,
         file_size: u64,
         header_info: BundleHeaderInfo,
-        external_containers: HashMap<i64, String>,
+        external_containers: Option<(String, HashMap<i64, String>)>,
     ) -> Result<Self> {
         let mut class_counts: HashMap<String, usize> = HashMap::new();
         let mut total_objects = 0usize;
@@ -132,6 +132,11 @@ impl OpenedBundle {
         // 扫描所有 SerializedFile：统计资产类型并收集 Texture2D（复用 loader 已解析的跨文件 container 信息）
         for (file_index, loaded) in collection.serialized_files().iter().enumerate() {
             let sf = &loaded.file;
+            // 仅把外部 ResourceManager 映射到文件名匹配的目标 SerializedFile，避免多文件 path_id 冲突
+            let file_external_containers = external_containers.as_ref().and_then(|(target_name, map)| {
+                let loaded_base = loaded.path.rsplit(['/', '\\']).next().unwrap_or(&loaded.path);
+                loaded_base.eq_ignore_ascii_case(target_name).then_some(map)
+            });
             if unity_version.is_none() && !sf.unity_version.is_stripped() {
                 unity_version = Some(sf.unity_version.to_string());
             }
@@ -169,7 +174,9 @@ impl OpenedBundle {
                         .and_then(|m| m.container.as_deref())
                         .filter(|s| !s.is_empty())
                         .map(str::to_owned)
-                        .or_else(|| external_containers.get(&info.path_id).cloned());
+                        .or_else(|| {
+                            file_external_containers.and_then(|m| m.get(&info.path_id).cloned())
+                        });
                     tex_entries.push((file_index, object_index, info.path_id, meta_name, container_path));
                 }
             }
@@ -368,13 +375,11 @@ impl OpenedBundle {
 }
 
 /// 对裸 SerializedFile（如 `resources.assets`），尝试从同目录 `globalgamemanagers` / `mainData` 读取 ResourceManager 容器路径
-fn load_external_resource_manager_containers(target_path: &Path) -> HashMap<i64, String> {
-    let Some(parent) = target_path.parent() else {
-        return HashMap::new();
-    };
-    let Some(target_name) = target_path.file_name().and_then(|n| n.to_str()) else {
-        return HashMap::new();
-    };
+fn load_external_resource_manager_containers(
+    target_path: &Path,
+) -> Option<(String, HashMap<i64, String>)> {
+    let parent = target_path.parent()?;
+    let target_name = target_path.file_name().and_then(|n| n.to_str())?;
 
     for candidate_name in ["globalgamemanagers", "mainData"] {
         if candidate_name.eq_ignore_ascii_case(target_name) {
@@ -425,11 +430,11 @@ fn load_external_resource_manager_containers(target_path: &Path) -> HashMap<i64,
             }
         }
         if !map.is_empty() {
-            return map;
+            return Some((target_name.to_owned(), map));
         }
     }
 
-    HashMap::new()
+    None
 }
 
 struct BundleHeaderInfo {

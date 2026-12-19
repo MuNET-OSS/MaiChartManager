@@ -11,6 +11,6 @@ pub use class_ids::{class_id_name, target_platform_name, texture_format_name};
 pub use mipmap::{
     MipChain, MipLevel, PremulRgbaImage, StraightRgbaImage, downsample_premultiplied_rgba,
     encode_png, fit_within, flip_vertical_rgba, premul_to_straight, resize_fit_premul,
-    resize_fit_straight, straight_to_premul,
+    resize_fit_premul_from_premul, resize_fit_straight, straight_to_premul,
 };
 pub use uri::parse_input_path;
