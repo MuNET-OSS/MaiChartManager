@@ -61,6 +61,7 @@ mod com {
     const CLSID_CANARY: GUID = GUID::from_u128(0xFD47E99D_804D_4401_A2C4_29B19164CB9A);
 
     static LIVE_OBJECTS: AtomicI32 = AtomicI32::new(0);
+    static SERVER_LOCKS: AtomicI32 = AtomicI32::new(0);
 
     #[implement(IThumbnailProvider, IInitializeWithStream)]
     struct Provider {
@@ -141,6 +142,13 @@ mod com {
                 .flatten()
                 .ok_or_else(|| windows::core::Error::from(E_FAIL))?;
 
+            let expected_len = (w as usize)
+                .checked_mul(h as usize)
+                .and_then(|n| n.checked_mul(4));
+            if w == 0 || h == 0 || expected_len != Some(bgra.len()) {
+                return Err(E_FAIL.into());
+            }
+
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -176,6 +184,19 @@ mod com {
     #[implement(IClassFactory)]
     struct Factory;
 
+    impl Factory {
+        fn new() -> Self {
+            LIVE_OBJECTS.fetch_add(1, Ordering::SeqCst);
+            Self
+        }
+    }
+
+    impl Drop for Factory {
+        fn drop(&mut self) {
+            LIVE_OBJECTS.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
     impl IClassFactory_Impl for Factory_Impl {
         fn CreateInstance(
             &self,
@@ -194,7 +215,15 @@ mod com {
             unsafe { unknown.query(&*riid, ppvobject).ok() }
         }
 
-        fn LockServer(&self, _flock: BOOL) -> windows::core::Result<()> {
+        fn LockServer(&self, flock: BOOL) -> windows::core::Result<()> {
+            if flock.as_bool() {
+                SERVER_LOCKS.fetch_add(1, Ordering::SeqCst);
+            } else {
+                // 避免异常配对调用导致计数下溢
+                let _ = SERVER_LOCKS.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+                    Some((v - 1).max(0))
+                });
+            }
             Ok(())
         }
     }
@@ -213,13 +242,13 @@ mod com {
         if clsid != CLSID_RELEASE && clsid != CLSID_CANARY {
             return CLASS_E_CLASSNOTAVAILABLE;
         }
-        let factory: IClassFactory = Factory.into();
+        let factory: IClassFactory = Factory::new().into();
         unsafe { factory.query(&*riid, ppv) }
     }
 
     #[unsafe(no_mangle)]
     pub extern "system" fn DllCanUnloadNow() -> HRESULT {
-        if LIVE_OBJECTS.load(Ordering::SeqCst) == 0 {
+        if LIVE_OBJECTS.load(Ordering::SeqCst) == 0 && SERVER_LOCKS.load(Ordering::SeqCst) <= 0 {
             S_OK
         } else {
             S_FALSE
@@ -230,17 +259,15 @@ mod com {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
-
-    const SAMPLE_JACKET: &str =
-        "/home/clansty/Arcade/SDEZ170/Package/Sinmai_Data/StreamingAssets/A000/AssetBundleImages/jacket/ui_jacket_000008.ab";
+    use std::path::PathBuf;
 
     #[test]
+    #[ignore = "需要设置 AB_SAMPLE_DIR 指向 AssetBundleImages 目录"]
     fn generates_premul_bgra_thumbnail() {
-        if !Path::new(SAMPLE_JACKET).exists() {
-            return;
-        }
-        let bytes: Arc<[u8]> = std::fs::read(SAMPLE_JACKET).unwrap().into();
+        let root = std::env::var_os("AB_SAMPLE_DIR")
+            .expect("请设置环境变量 AB_SAMPLE_DIR 指向 AssetBundleImages 目录");
+        let sample = PathBuf::from(root).join("jacket/ui_jacket_000008.ab");
+        let bytes: Arc<[u8]> = std::fs::read(&sample).unwrap().into();
         let (w, h, bgra) = thumbnail_premul_bgra(bytes, 128).expect("应成功生成 BGRA 缩略图");
         assert_eq!((w, h), (128, 128));
         assert_eq!(bgra.len(), 128 * 128 * 4);

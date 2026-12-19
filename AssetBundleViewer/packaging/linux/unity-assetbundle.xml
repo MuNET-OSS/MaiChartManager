@@ -15,6 +15,6 @@
         <glob pattern="*.bundle"/>
         <glob pattern="*.unity3d"/>
         <glob pattern="*.assetbundle"/>
-        <glob pattern="*.ab"/>
+        <glob pattern="*.ab" weight="40"/>
     </mime-type>
 </mime-info>
