@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ab-core",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+ab-core = { path = "crates/ab-core" }
+unity-rs-core = "0.7.1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+thiserror = "2"

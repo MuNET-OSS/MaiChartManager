@@ -1,0 +1,10 @@
+[package]
+name = "ab-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+unity-rs-core.workspace = true
+image.workspace = true
+thiserror.workspace = true
