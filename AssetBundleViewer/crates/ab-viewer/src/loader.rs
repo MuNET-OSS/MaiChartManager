@@ -224,8 +224,8 @@ enum PrimaryCmd {
 struct SidebarQueueState {
     bundle_generation: u64,
     bundle: Option<Arc<OpenedBundle>>,
-    visible_start: usize,
-    visible_end: usize,
+    // 搜索过滤后的可见索引在原列表上不连续，改用稀疏集合校验
+    visible_indices: HashSet<usize>,
     queue: VecDeque<(u64, usize)>,
     in_flight_or_queued: HashSet<(u64, usize)>,
     shutdown: bool,
@@ -266,8 +266,7 @@ impl LoaderHandle {
             Mutex::new(SidebarQueueState {
                 bundle_generation: 0,
                 bundle: None,
-                visible_start: 0,
-                visible_end: 0,
+                visible_indices: HashSet::new(),
                 queue: VecDeque::new(),
                 in_flight_or_queued: HashSet::new(),
                 shutdown: false,
@@ -479,8 +478,7 @@ impl LoaderHandle {
                                 if st.bundle.is_some() {
                                     if let Some((item_gen, idx)) = st.queue.pop_front() {
                                         if item_gen != st.bundle_generation
-                                            || idx < st.visible_start
-                                            || idx >= st.visible_end
+                                            || !st.visible_indices.contains(&idx)
                                         {
                                             st.in_flight_or_queued.remove(&(item_gen, idx));
                                             continue;
@@ -618,8 +616,7 @@ impl LoaderHandle {
             let mut st = lock.lock().unwrap();
             st.bundle_generation = generation;
             st.bundle = None;
-            st.visible_start = 0;
-            st.visible_end = 0;
+            st.visible_indices.clear();
             st.queue.clear();
             st.in_flight_or_queued.clear();
             cvar.notify_all();
@@ -653,12 +650,11 @@ impl LoaderHandle {
         }
     }
 
-    /// 按当前可见窗口 + 预取范围调度侧边栏缩略图加载（优先排近邻项）
-    pub fn schedule_sidebar_range(
+    /// 按当前可见窗口 + 预取范围调度侧边栏缩略图加载（支持搜索过滤后的稀疏索引）
+    pub fn schedule_sidebar_visible(
         &self,
         generation: u64,
-        visible_start: usize,
-        visible_end: usize,
+        visible_indices: HashSet<usize>,
         candidates: impl IntoIterator<Item = usize>,
     ) {
         let (lock, cvar) = &*self.sidebar_shared;
@@ -666,9 +662,8 @@ impl LoaderHandle {
         if st.bundle_generation != generation {
             return;
         }
-        st.visible_start = visible_start;
-        st.visible_end = visible_end;
-        // 清空还未执行的旧队列并重排，保证快速滚动后立即加载眼前可见项
+        st.visible_indices = visible_indices;
+        // 清空还未执行的旧队列并重排，保证快速滚动或变更搜索词后立即加载眼前可见项
         let pending_old: Vec<(u64, usize)> = st.queue.drain(..).collect();
         for key in pending_old {
             st.in_flight_or_queued.remove(&key);

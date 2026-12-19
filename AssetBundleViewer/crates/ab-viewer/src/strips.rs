@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -19,7 +19,39 @@ const BOTTOM_PREFETCH_MARGIN: usize = 12;
 
 const SIDEBAR_ITEM_GAP: f32 = 4.0;
 pub const SIDEBAR_LRU_CAP: usize = 128;
+pub const SIDEBAR_SEARCH_THRESHOLD: usize = 20;
 const SIDEBAR_PREFETCH_MARGIN: usize = 12;
+
+/// 按空白分词对贴图名称与 container 路径执行大小写不敏感匹配
+pub fn matches_texture_query(desc: &TextureDescriptor, tokens: &[String]) -> bool {
+    if tokens.is_empty() {
+        return true;
+    }
+    let name_lower = desc.name.to_lowercase();
+    let path_lower = desc.container_path.as_deref().map(str::to_lowercase);
+    tokens.iter().all(|tok| {
+        name_lower.contains(tok.as_str())
+            || path_lower
+                .as_deref()
+                .is_some_and(|p| p.contains(tok.as_str()))
+    })
+}
+
+/// 过滤贴图列表并返回匹配的原始索引；空白查询返回 `None` 表示不启用过滤
+pub fn filter_texture_indices(textures: &[TextureDescriptor], query: &str) -> Option<Vec<usize>> {
+    let tokens: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if tokens.is_empty() {
+        return None;
+    }
+    Some(
+        textures
+            .iter()
+            .enumerate()
+            .filter(|(_, desc)| matches_texture_query(desc, &tokens))
+            .map(|(i, _)| i)
+            .collect(),
+    )
+}
 
 /// 左侧栏单张贴图的缩略图状态
 pub enum SidebarThumbState {
@@ -47,11 +79,10 @@ impl SidebarThumbState {
     }
 }
 
-/// 淘汰超出 LRU 上限的左侧 GPU 缩略图纹理（优先保留当前选中项与可见项），返回被淘汰的索引
+/// 淘汰超出 LRU 上限的左侧 GPU 缩略图纹理（优先保留当前选中项与可见集合），返回被淘汰的索引
 pub fn evict_sidebar_lru(
     cache: &mut HashMap<usize, SidebarThumbState>,
-    keep_start: usize,
-    keep_end: usize,
+    keep_indices: &HashSet<usize>,
     selected_idx: usize,
 ) -> Vec<usize> {
     if cache.len() <= SIDEBAR_LRU_CAP {
@@ -59,7 +90,7 @@ pub fn evict_sidebar_lru(
     }
     let mut candidates: Vec<(usize, u64)> = cache
         .iter()
-        .filter(|&(idx, _)| *idx != selected_idx && (*idx < keep_start || *idx >= keep_end))
+        .filter(|&(idx, _)| *idx != selected_idx && !keep_indices.contains(idx))
         .map(|(&idx, st)| (idx, st.last_used()))
         .collect();
     candidates.sort_by_key(|&(_, ts)| ts);
@@ -143,55 +174,119 @@ pub enum BottomAction {
 
 pub struct SidebarStripOutput {
     pub action: Option<SidebarAction>,
-    pub visible_start: usize,
-    pub visible_end: usize,
+    pub search_changed: bool,
+    pub visible_row_start: usize,
+    pub visible_row_end: usize,
+    pub visible_indices: HashSet<usize>,
     pub load_candidates: Vec<usize>,
 }
 
 /// 绘制左侧同文件多图虚拟化缩略图栏（仅在 textures.len() > 1 时调用，类似 macOS 预览.app）
+#[allow(clippy::too_many_arguments)]
 pub fn show_sidebar_strip(
     root_ui: &mut egui::Ui,
     textures: &[TextureDescriptor],
+    filtered_indices: Option<&[usize]>,
     selected_idx: usize,
+    search_query: &mut String,
     cache: &mut HashMap<usize, SidebarThumbState>,
     tick: &mut u64,
     scroll_to_current: &mut bool,
+    reset_scroll_top: &mut bool,
     lang: Lang,
     dark_mode: bool,
     show_checkerboard: bool,
 ) -> SidebarStripOutput {
     let ctx = root_ui.ctx().clone();
     let mut action = None;
-    let mut visible_start = 0usize;
-    let mut visible_end = 0usize;
+    let mut search_changed = false;
+    let mut visible_row_start = 0usize;
+    let mut visible_row_end = 0usize;
+    let mut visible_indices = HashSet::new();
     let mut load_candidates = Vec::new();
     let accent = ctx.global_style().visuals.selection.bg_fill;
     let subtle = ctx.global_style().visuals.weak_text_color();
 
+    let row_count = filtered_indices.map_or(textures.len(), |v| v.len());
+    let row_to_orig = |row: usize| filtered_indices.map_or(row, |v| v[row]);
+
     egui::Panel::left("ab_inner_textures_panel")
         .resizable(true)
         .default_size(126.0)
-        .size_range(96.0..=220.0)
+        .size_range(96.0..=280.0)
         .show(root_ui, |ui| {
             ui.add_space(4.0);
+
+            // 超过阈值时在顶部提供名称 / container 路径搜索框
+            if textures.len() > SIDEBAR_SEARCH_THRESHOLD {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    let clear_btn_w = if search_query.is_empty() { 0.0 } else { 22.0 };
+                    let input_w = (ui.available_width() - clear_btn_w - 4.0).max(40.0);
+                    let resp = ui.add_sized(
+                        [input_w, 22.0],
+                        egui::TextEdit::singleline(search_query)
+                            .hint_text(lang.search_textures_hint()),
+                    );
+                    if resp.changed() {
+                        search_changed = true;
+                    }
+                    if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        if !search_query.is_empty() {
+                            search_query.clear();
+                            search_changed = true;
+                        }
+                        resp.surrender_focus();
+                    }
+                    if !search_query.is_empty()
+                        && ui
+                            .add_sized([20.0, 22.0], egui::Button::new("×"))
+                            .on_hover_text(lang.clear_search())
+                            .clicked()
+                    {
+                        search_query.clear();
+                        search_changed = true;
+                    }
+                });
+                if filtered_indices.is_some() {
+                    let status = if row_count == 0 {
+                        lang.no_search_results().to_owned()
+                    } else {
+                        format!("{row_count} / {}", textures.len())
+                    };
+                    ui.label(egui::RichText::new(status).size(11.0).color(subtle));
+                }
+                ui.add_space(4.0);
+            }
+
             // 统一在 ScrollArea 外计算卡片尺寸与总高度，避免横向溢出并确保滚动偏移精确
-            let item_w = (ui.available_width() - 14.0).clamp(64.0, 196.0);
+            let item_w = (ui.available_width() - 14.0).clamp(64.0, 250.0);
             let thumb_h = (item_w * 0.72).clamp(48.0, 128.0);
             let card_h = thumb_h + 22.0;
             let step_y = card_h + SIDEBAR_ITEM_GAP;
-            let total_h = (textures.len() as f32 * step_y - SIDEBAR_ITEM_GAP).max(0.0);
+            let total_h = (row_count as f32 * step_y - SIDEBAR_ITEM_GAP).max(0.0);
 
             let mut scroll = egui::ScrollArea::vertical()
                 .id_salt("ab_sidebar_scroll")
                 .auto_shrink([false, false]);
 
-            if *scroll_to_current {
-                let view_h = ui.available_height();
-                let target_y = selected_idx as f32 * step_y;
-                // 钳制到合法滚动范围，防止接近顶部/底部时触发回弹抽动
-                let max_offset = (total_h - view_h).max(0.0);
-                let desired = (target_y - (view_h - card_h) * 0.5).clamp(0.0, max_offset);
-                scroll = scroll.vertical_scroll_offset(desired);
+            if *reset_scroll_top {
+                scroll = scroll.vertical_scroll_offset(0.0);
+                *reset_scroll_top = false;
+                *scroll_to_current = false;
+            } else if *scroll_to_current {
+                let selected_row = match filtered_indices {
+                    Some(list) => list.iter().position(|&i| i == selected_idx),
+                    None => (selected_idx < textures.len()).then_some(selected_idx),
+                };
+                if let Some(row) = selected_row {
+                    let view_h = ui.available_height();
+                    let target_y = row as f32 * step_y;
+                    // 钳制到合法滚动范围，防止接近顶部/底部时触发回弹抽动
+                    let max_offset = (total_h - view_h).max(0.0);
+                    let desired = (target_y - (view_h - card_h) * 0.5).clamp(0.0, max_offset);
+                    scroll = scroll.vertical_scroll_offset(desired);
+                }
                 *scroll_to_current = false;
             }
 
@@ -199,25 +294,26 @@ pub fn show_sidebar_strip(
                 let (strip_rect, _) =
                     ui.allocate_exact_size(Vec2::new(item_w, total_h), Sense::hover());
 
-                if textures.is_empty() {
+                if row_count == 0 {
                     return;
                 }
 
-                let first_vis = (viewport.top() / step_y).floor().max(0.0) as usize;
-                let last_vis =
-                    ((viewport.bottom() / step_y).ceil().max(0.0) as usize + 1).min(textures.len());
+                let first_row = (viewport.top() / step_y).floor().max(0.0) as usize;
+                let last_row =
+                    ((viewport.bottom() / step_y).ceil().max(0.0) as usize + 1).min(row_count);
 
-                visible_start = first_vis.saturating_sub(SIDEBAR_PREFETCH_MARGIN);
-                visible_end = (last_vis + SIDEBAR_PREFETCH_MARGIN).min(textures.len());
+                visible_row_start = first_row.saturating_sub(SIDEBAR_PREFETCH_MARGIN);
+                visible_row_end = (last_row + SIDEBAR_PREFETCH_MARGIN).min(row_count);
 
                 *tick = tick.wrapping_add(1);
                 let cur_tick = *tick;
 
                 // 仅绘制当前可视窗口内的卡片（上千张贴图依然 O(可见数量)）
-                for idx in first_vis..last_vis {
+                for row in first_row..last_row {
+                    let idx = row_to_orig(row);
                     let desc = &textures[idx];
                     let is_selected = idx == selected_idx;
-                    let y = strip_rect.top() + idx as f32 * step_y;
+                    let y = strip_rect.top() + row as f32 * step_y;
                     let rect =
                         Rect::from_min_size(pos2(strip_rect.left(), y), Vec2::new(item_w, card_h));
                     let resp = ui.interact(
@@ -230,10 +326,17 @@ pub fn show_sidebar_strip(
                         action = Some(SidebarAction::Select(idx));
                     }
                     let is_hovered = resp.hovered();
-                    let resp = resp.on_hover_text(format!(
-                        "{}\n{} × {} ({})",
-                        desc.name, desc.width, desc.height, desc.format_name
-                    ));
+                    let hover_text = match desc.container_path.as_deref() {
+                        Some(cpath) => format!(
+                            "{}\n{}\n{} × {} ({})",
+                            desc.name, cpath, desc.width, desc.height, desc.format_name
+                        ),
+                        None => format!(
+                            "{}\n{} × {} ({})",
+                            desc.name, desc.width, desc.height, desc.format_name
+                        ),
+                    };
+                    let resp = resp.on_hover_text(hover_text);
                     resp.context_menu(|ui| {
                         style_context_menu(ui);
                         if ui.button(lang.copy_image()).clicked() {
@@ -359,10 +462,14 @@ pub fn show_sidebar_strip(
             let _ = output;
 
             // 先按距离可视中心由近及远收集未缓存的候选贴图，确保优先加载眼前可见项
-            let center = (visible_start + visible_end) / 2;
-            let mut order: Vec<usize> = (visible_start..visible_end).collect();
-            order.sort_by_key(|&i| i.abs_diff(center));
-            for idx in order {
+            let center = (visible_row_start + visible_row_end) / 2;
+            let mut order: Vec<usize> = (visible_row_start..visible_row_end).collect();
+            order.sort_by_key(|&r| r.abs_diff(center));
+            for row in visible_row_start..visible_row_end {
+                visible_indices.insert(row_to_orig(row));
+            }
+            for row in order {
+                let idx = row_to_orig(row);
                 if !cache.contains_key(&idx) {
                     load_candidates.push(idx);
                 }
@@ -371,8 +478,10 @@ pub fn show_sidebar_strip(
 
     SidebarStripOutput {
         action,
-        visible_start,
-        visible_end,
+        search_changed,
+        visible_row_start,
+        visible_row_end,
+        visible_indices,
         load_candidates,
     }
 }
@@ -732,13 +841,43 @@ mod tests {
                 },
             );
         }
-        // selected_idx = 0, 可见区 = 1..3，应保留 0, 1, 2 并淘汰 3, 4, 5, 6, 7
-        let mut evicted = evict_sidebar_lru(&mut cache, 1, 3, 0);
+        // selected_idx = 0, 可见稀疏集合 = {1, 2, 4}，应淘汰 3, 5, 6, 7, 8
+        let keep: HashSet<usize> = [1, 2, 4].into_iter().collect();
+        let mut evicted = evict_sidebar_lru(&mut cache, &keep, 0);
         evicted.sort_unstable();
-        assert_eq!(evicted, vec![3, 4, 5, 6, 7]);
+        assert_eq!(evicted, vec![3, 5, 6, 7, 8]);
         assert_eq!(cache.len(), SIDEBAR_LRU_CAP);
         assert!(cache.contains_key(&0));
         assert!(cache.contains_key(&1));
         assert!(cache.contains_key(&2));
+        assert!(cache.contains_key(&4));
+    }
+
+    #[test]
+    fn filter_texture_indices_matches_name_and_container_tokens() {
+        let mk = |index, name: &str, cpath: Option<&str>| TextureDescriptor {
+            index,
+            file_index: 0,
+            object_index: index,
+            path_id: index as i64,
+            name: name.to_owned(),
+            container_path: cpath.map(str::to_owned),
+            width: 64,
+            height: 64,
+            format_name: "RGBA32".to_owned(),
+            mip_count: 1,
+        };
+        let list = vec![
+            mk(0, "ui_cmn_arrow", Some("common/sprites/button/ui_cmn_arrow")),
+            mk(1, "jacket_001", Some("assets/jackets/music_001")),
+            mk(2, "font_atlas", None),
+        ];
+
+        assert_eq!(filter_texture_indices(&list, "   "), None);
+        assert_eq!(filter_texture_indices(&list, "ARROW"), Some(vec![0]));
+        assert_eq!(filter_texture_indices(&list, "common arrow"), Some(vec![0]));
+        assert_eq!(filter_texture_indices(&list, "jackets 001"), Some(vec![1]));
+        assert_eq!(filter_texture_indices(&list, "atlas"), Some(vec![2]));
+        assert_eq!(filter_texture_indices(&list, "missing"), Some(vec![]));
     }
 }

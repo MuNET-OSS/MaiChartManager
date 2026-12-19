@@ -24,8 +24,9 @@ use loader::{
 use properties::show_properties_window;
 use settings::AppSettings;
 use strips::{
-    BottomAction, BottomThumbState, SidebarAction, SidebarThumbState, evict_bottom_lru,
-    evict_sidebar_lru, show_bottom_strip, show_sidebar_strip,
+    BottomAction, BottomThumbState, SIDEBAR_SEARCH_THRESHOLD, SidebarAction, SidebarThumbState,
+    evict_bottom_lru, evict_sidebar_lru, filter_texture_indices, show_bottom_strip,
+    show_sidebar_strip,
 };
 use viewer::{
     ActiveTexture, ImageTransform, compute_fit_zoom, paint_checkerboard_alpha,
@@ -95,12 +96,16 @@ struct ViewerApp {
     transform: ImageTransform,
     last_canvas_size: Vec2,
 
-    // 缩略图缓存
+    // 缩略图缓存与侧边栏搜索状态
     sidebar_thumbs: HashMap<usize, SidebarThumbState>,
     bottom_cache: HashMap<usize, BottomThumbState>,
     lru_tick: u64,
+    sidebar_search: String,
+    sidebar_filtered_indices: Option<Vec<usize>>,
+    sidebar_search_revision: u64,
+    reset_sidebar_scroll_top: bool,
     scroll_sidebar_to_current: bool,
-    last_scheduled_sidebar_range: (u64, usize, usize),
+    last_scheduled_sidebar_key: (u64, u64, usize, usize),
     scroll_bottom_to_current: bool,
     last_scheduled_range: (u64, usize, usize),
 
@@ -156,8 +161,12 @@ impl ViewerApp {
             sidebar_thumbs: HashMap::new(),
             bottom_cache: HashMap::new(),
             lru_tick: 0,
+            sidebar_search: String::new(),
+            sidebar_filtered_indices: None,
+            sidebar_search_revision: 0,
+            reset_sidebar_scroll_top: false,
             scroll_sidebar_to_current: false,
-            last_scheduled_sidebar_range: (u64::MAX, 0, 0),
+            last_scheduled_sidebar_key: (u64::MAX, 0, 0, 0),
             scroll_bottom_to_current: false,
             last_scheduled_range: (u64::MAX, 0, 0),
             show_properties: false,
@@ -234,9 +243,12 @@ impl ViewerApp {
     }
 
     fn navigate_prev(&mut self, ctx: &egui::Context) {
-        if let Some(action) =
-            resolve_prev_action(self.loading_meta, self.selected_tex_idx, self.current_ab_idx)
-        {
+        if let Some(action) = resolve_prev_action(
+            self.loading_meta,
+            self.selected_tex_idx,
+            self.sidebar_filtered_indices.as_deref(),
+            self.current_ab_idx,
+        ) {
             self.apply_nav_action(action, ctx);
         }
     }
@@ -246,11 +258,32 @@ impl ViewerApp {
             self.loading_meta,
             self.selected_tex_idx,
             self.textures.len(),
+            self.sidebar_filtered_indices.as_deref(),
             self.current_ab_idx,
             self.siblings.len(),
         ) {
             self.apply_nav_action(action, ctx);
         }
+    }
+
+    fn rebuild_sidebar_filter(&mut self) {
+        if self.textures.len() <= SIDEBAR_SEARCH_THRESHOLD {
+            self.sidebar_search.clear();
+            self.sidebar_filtered_indices = None;
+        } else {
+            self.sidebar_filtered_indices =
+                filter_texture_indices(&self.textures, &self.sidebar_search);
+        }
+        self.sidebar_search_revision = self.sidebar_search_revision.wrapping_add(1);
+        self.reset_sidebar_scroll_top = true;
+    }
+
+    fn clear_sidebar_search(&mut self) {
+        self.sidebar_search.clear();
+        self.sidebar_filtered_indices = None;
+        self.sidebar_search_revision = self.sidebar_search_revision.wrapping_add(1);
+        self.reset_sidebar_scroll_top = false;
+        self.last_scheduled_sidebar_key = (u64::MAX, 0, 0, 0);
     }
 
     fn begin_canvas_transition(&mut self) {
@@ -598,7 +631,7 @@ impl ViewerApp {
                     self.textures = textures;
                     self.selected_tex_idx = initial_index;
                     self.sidebar_thumbs.clear();
-                    self.last_scheduled_sidebar_range = (u64::MAX, 0, 0);
+                    self.clear_sidebar_search();
                     self.scroll_sidebar_to_current = true;
                     if is_empty && !self.bottom_cache.contains_key(&self.current_ab_idx) {
                         self.lru_tick = self.lru_tick.wrapping_add(1);
@@ -670,7 +703,7 @@ impl ViewerApp {
                     self.textures.clear();
                     self.selected_tex_idx = 0;
                     self.sidebar_thumbs.clear();
-                    self.last_scheduled_sidebar_range = (u64::MAX, 0, 0);
+                    self.clear_sidebar_search();
                     self.load_error = Some(self.lang.err_open(&error));
                 }
                 PrimaryEvent::TextureDecodeFailed {
@@ -889,11 +922,38 @@ impl ViewerApp {
         if right {
             self.navigate_next(ctx);
         }
-        if up && !self.loading_meta && self.selected_tex_idx > 0 {
-            self.select_inner_texture(self.selected_tex_idx - 1, true);
+        if up && !self.loading_meta {
+            let target = match self.sidebar_filtered_indices.as_deref() {
+                Some(list) if !list.is_empty() => {
+                    match list.iter().position(|&i| i == self.selected_tex_idx) {
+                        Some(pos) if pos > 0 => Some(list[pos - 1]),
+                        None => list.last().copied(),
+                        Some(_) => None,
+                    }
+                }
+                Some(_) => None,
+                None => (self.selected_tex_idx > 0).then_some(self.selected_tex_idx - 1),
+            };
+            if let Some(idx) = target {
+                self.select_inner_texture(idx, true);
+            }
         }
-        if down && !self.loading_meta && self.selected_tex_idx + 1 < self.textures.len() {
-            self.select_inner_texture(self.selected_tex_idx + 1, true);
+        if down && !self.loading_meta {
+            let target = match self.sidebar_filtered_indices.as_deref() {
+                Some(list) if !list.is_empty() => {
+                    match list.iter().position(|&i| i == self.selected_tex_idx) {
+                        Some(pos) if pos + 1 < list.len() => Some(list[pos + 1]),
+                        None => list.first().copied(),
+                        Some(_) => None,
+                    }
+                }
+                Some(_) => None,
+                None => (self.selected_tex_idx + 1 < self.textures.len())
+                    .then_some(self.selected_tex_idx + 1),
+            };
+            if let Some(idx) = target {
+                self.select_inner_texture(idx, true);
+            }
         }
         if rot_cw {
             self.transform.rotate_cw();
@@ -1027,12 +1087,14 @@ impl ViewerApp {
                             let prev_action = resolve_prev_action(
                                 self.loading_meta,
                                 self.selected_tex_idx,
+                                self.sidebar_filtered_indices.as_deref(),
                                 self.current_ab_idx,
                             );
                             let next_action = resolve_next_action(
                                 self.loading_meta,
                                 self.selected_tex_idx,
                                 self.textures.len(),
+                                self.sidebar_filtered_indices.as_deref(),
                                 self.current_ab_idx,
                                 self.siblings.len(),
                             );
@@ -1062,7 +1124,17 @@ impl ViewerApp {
                                 }
                             }
                             let (cur_num, total_num) = if self.textures.len() > 1 {
-                                (self.selected_tex_idx + 1, self.textures.len())
+                                if let Some(list) = self.sidebar_filtered_indices.as_deref() {
+                                    if let Some(pos) =
+                                        list.iter().position(|&i| i == self.selected_tex_idx)
+                                    {
+                                        (pos + 1, list.len())
+                                    } else {
+                                        (self.selected_tex_idx + 1, self.textures.len())
+                                    }
+                                } else {
+                                    (self.selected_tex_idx + 1, self.textures.len())
+                                }
                             } else {
                                 (self.current_ab_idx + 1, self.siblings.len())
                             };
@@ -1612,35 +1684,46 @@ impl eframe::App for ViewerApp {
             let out = show_sidebar_strip(
                 ui,
                 &self.textures,
+                self.sidebar_filtered_indices.as_deref(),
                 self.selected_tex_idx,
+                &mut self.sidebar_search,
                 &mut self.sidebar_thumbs,
                 &mut self.lru_tick,
                 &mut self.scroll_sidebar_to_current,
+                &mut self.reset_sidebar_scroll_top,
                 self.lang,
                 dark_mode,
                 self.show_checkerboard,
             );
-            // 切换新文件尚未加载完成时跳过调度、淘汰与交互，防止旧索引落到新 generation 上
+            // 切换新文件尚未加载完成时跳过过滤、调度、淘汰与交互，防止旧索引落到新 generation 上
             if !self.loading_meta {
-                let range_key = (self.primary_generation, out.visible_start, out.visible_end);
-                if range_key != self.last_scheduled_sidebar_range {
-                    self.last_scheduled_sidebar_range = range_key;
-                    self.loader.schedule_sidebar_range(
+                if out.search_changed {
+                    self.rebuild_sidebar_filter();
+                    ctx.request_repaint();
+                } else {
+                    let schedule_key = (
                         self.primary_generation,
-                        out.visible_start,
-                        out.visible_end,
-                        out.load_candidates,
+                        self.sidebar_search_revision,
+                        out.visible_row_start,
+                        out.visible_row_end,
                     );
-                }
-                let evicted = evict_sidebar_lru(
-                    &mut self.sidebar_thumbs,
-                    out.visible_start,
-                    out.visible_end,
-                    self.selected_tex_idx,
-                );
-                if !evicted.is_empty() {
-                    self.loader
-                        .forget_sidebar_indices(self.primary_generation, &evicted);
+                    if schedule_key != self.last_scheduled_sidebar_key {
+                        self.last_scheduled_sidebar_key = schedule_key;
+                        self.loader.schedule_sidebar_visible(
+                            self.primary_generation,
+                            out.visible_indices.clone(),
+                            out.load_candidates,
+                        );
+                    }
+                    let evicted = evict_sidebar_lru(
+                        &mut self.sidebar_thumbs,
+                        &out.visible_indices,
+                        self.selected_tex_idx,
+                    );
+                    if !evicted.is_empty() {
+                        self.loader
+                            .forget_sidebar_indices(self.primary_generation, &evicted);
+                    }
                 }
                 if let Some(action) = out.action {
                     match action {
@@ -1696,11 +1779,24 @@ enum NavAction {
 fn resolve_prev_action(
     loading_meta: bool,
     selected_tex_idx: usize,
+    filtered: Option<&[usize]>,
     current_ab_idx: usize,
 ) -> Option<NavAction> {
-    if !loading_meta && selected_tex_idx > 0 {
-        Some(NavAction::InnerTexture(selected_tex_idx - 1))
-    } else if current_ab_idx > 0 {
+    if !loading_meta {
+        match filtered {
+            Some(list) if !list.is_empty() => {
+                match list.iter().position(|&i| i == selected_tex_idx) {
+                    Some(pos) if pos > 0 => return Some(NavAction::InnerTexture(list[pos - 1])),
+                    None => return Some(NavAction::InnerTexture(*list.last().unwrap())),
+                    Some(_) => {}
+                }
+            }
+            Some(_) => {}
+            None if selected_tex_idx > 0 => return Some(NavAction::InnerTexture(selected_tex_idx - 1)),
+            None => {}
+        }
+    }
+    if current_ab_idx > 0 {
         Some(NavAction::Sibling {
             index: current_ab_idx - 1,
             initial: InitialTexture::Last,
@@ -1714,12 +1810,29 @@ fn resolve_next_action(
     loading_meta: bool,
     selected_tex_idx: usize,
     tex_count: usize,
+    filtered: Option<&[usize]>,
     current_ab_idx: usize,
     sibling_count: usize,
 ) -> Option<NavAction> {
-    if !loading_meta && selected_tex_idx + 1 < tex_count {
-        Some(NavAction::InnerTexture(selected_tex_idx + 1))
-    } else if current_ab_idx + 1 < sibling_count {
+    if !loading_meta {
+        match filtered {
+            Some(list) if !list.is_empty() => {
+                match list.iter().position(|&i| i == selected_tex_idx) {
+                    Some(pos) if pos + 1 < list.len() => {
+                        return Some(NavAction::InnerTexture(list[pos + 1]));
+                    }
+                    None => return Some(NavAction::InnerTexture(list[0])),
+                    Some(_) => {}
+                }
+            }
+            Some(_) => {}
+            None if selected_tex_idx + 1 < tex_count => {
+                return Some(NavAction::InnerTexture(selected_tex_idx + 1));
+            }
+            None => {}
+        }
+    }
+    if current_ab_idx + 1 < sibling_count {
         Some(NavAction::Sibling {
             index: current_ab_idx + 1,
             initial: InitialTexture::First,
@@ -1812,23 +1925,23 @@ mod tests {
 
     #[test]
     fn single_file_multi_texture_navigation() {
-        assert_eq!(resolve_prev_action(false, 0, 0), None);
+        assert_eq!(resolve_prev_action(false, 0, None, 0), None);
         assert_eq!(
-            resolve_prev_action(false, 2, 0),
+            resolve_prev_action(false, 2, None, 0),
             Some(NavAction::InnerTexture(1))
         );
         assert_eq!(
-            resolve_next_action(false, 0, 3, 0, 1),
+            resolve_next_action(false, 0, 3, None, 0, 1),
             Some(NavAction::InnerTexture(1))
         );
-        assert_eq!(resolve_next_action(false, 2, 3, 0, 1), None);
+        assert_eq!(resolve_next_action(false, 2, 3, None, 0, 1), None);
     }
 
     #[test]
     fn multi_file_multi_texture_boundary_jumps() {
         // 第一张再往前 -> 上一个文件的最后一张
         assert_eq!(
-            resolve_prev_action(false, 0, 2),
+            resolve_prev_action(false, 0, None, 2),
             Some(NavAction::Sibling {
                 index: 1,
                 initial: InitialTexture::Last,
@@ -1836,16 +1949,16 @@ mod tests {
         );
         // 中间 -> 当前文件内切换
         assert_eq!(
-            resolve_prev_action(false, 1, 2),
+            resolve_prev_action(false, 1, None, 2),
             Some(NavAction::InnerTexture(0))
         );
         assert_eq!(
-            resolve_next_action(false, 1, 3, 2, 4),
+            resolve_next_action(false, 1, 3, None, 2, 4),
             Some(NavAction::InnerTexture(2))
         );
         // 最后一张再往后 -> 下一个文件的第一张
         assert_eq!(
-            resolve_next_action(false, 2, 3, 2, 4),
+            resolve_next_action(false, 2, 3, None, 2, 4),
             Some(NavAction::Sibling {
                 index: 3,
                 initial: InitialTexture::First,
@@ -1856,14 +1969,60 @@ mod tests {
     #[test]
     fn multi_file_single_texture_navigation() {
         assert_eq!(
-            resolve_prev_action(false, 0, 1),
+            resolve_prev_action(false, 0, None, 1),
             Some(NavAction::Sibling {
                 index: 0,
                 initial: InitialTexture::Last,
             })
         );
         assert_eq!(
-            resolve_next_action(false, 0, 1, 1, 3),
+            resolve_next_action(false, 0, 1, None, 1, 3),
+            Some(NavAction::Sibling {
+                index: 2,
+                initial: InitialTexture::First,
+            })
+        );
+    }
+
+    #[test]
+    fn filtered_navigation_follows_matching_indices() {
+        let filtered = [2usize, 5, 9];
+        // 当前选中项在过滤结果中间
+        assert_eq!(
+            resolve_prev_action(false, 5, Some(&filtered), 1),
+            Some(NavAction::InnerTexture(2))
+        );
+        assert_eq!(
+            resolve_next_action(false, 5, 10, Some(&filtered), 1, 3),
+            Some(NavAction::InnerTexture(9))
+        );
+        // 到达过滤结果首/尾边界时跨文件跳转
+        assert_eq!(
+            resolve_prev_action(false, 2, Some(&filtered), 1),
+            Some(NavAction::Sibling {
+                index: 0,
+                initial: InitialTexture::Last,
+            })
+        );
+        assert_eq!(
+            resolve_next_action(false, 9, 10, Some(&filtered), 1, 3),
+            Some(NavAction::Sibling {
+                index: 2,
+                initial: InitialTexture::First,
+            })
+        );
+        // 当前选中项不在过滤结果内：左跳末条匹配，右跳首条匹配
+        assert_eq!(
+            resolve_prev_action(false, 4, Some(&filtered), 1),
+            Some(NavAction::InnerTexture(9))
+        );
+        assert_eq!(
+            resolve_next_action(false, 4, 10, Some(&filtered), 1, 3),
+            Some(NavAction::InnerTexture(2))
+        );
+        // 过滤结果为空时直接跨文件跳转
+        assert_eq!(
+            resolve_next_action(false, 4, 10, Some(&[]), 1, 3),
             Some(NavAction::Sibling {
                 index: 2,
                 initial: InitialTexture::First,
@@ -1874,14 +2033,14 @@ mod tests {
     #[test]
     fn loading_meta_skips_inner_texture_indices() {
         assert_eq!(
-            resolve_prev_action(true, 5, 2),
+            resolve_prev_action(true, 5, None, 2),
             Some(NavAction::Sibling {
                 index: 1,
                 initial: InitialTexture::Last,
             })
         );
         assert_eq!(
-            resolve_next_action(true, 0, 5, 2, 4),
+            resolve_next_action(true, 0, 5, None, 2, 4),
             Some(NavAction::Sibling {
                 index: 3,
                 initial: InitialTexture::First,

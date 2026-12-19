@@ -135,11 +135,12 @@ pub fn show_properties_window(
                             ui.add(egui::Label::new(&tex.name).wrap());
                             ui.end_row();
 
-                            if let Some(cpath) = tex.container_path.as_deref() {
-                                ui.strong(lang.prop_container_path());
-                                ui.add(egui::Label::new(cpath).wrap());
-                                ui.end_row();
-                            }
+                            ui.strong(lang.prop_container_path());
+                            ui.add(
+                                egui::Label::new(tex.container_path.as_deref().unwrap_or("—"))
+                                    .wrap(),
+                            );
+                            ui.end_row();
 
                             ui.strong(lang.prop_dimensions());
                             ui.label(format!("{} × {}", tex.width, tex.height));

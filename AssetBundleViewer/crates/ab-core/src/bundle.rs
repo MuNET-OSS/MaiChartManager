@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -6,6 +6,9 @@ use std::sync::Arc;
 use unity_rs_core::bundle::{BundleHeader, UnityFsBundle};
 use unity_rs_core::endian::EndianReader;
 use unity_rs_core::loader::{AssetCollection, AssetLoadOptions};
+use unity_rs_core::serialized::{
+    ASSET_BUNDLE_CLASS_ID, ContainerMetadataReadLimits, RESOURCE_MANAGER_CLASS_ID, SerializedFile,
+};
 use unity_rs_core::source::Region;
 use unity_rs_core::studio::Studio;
 use unity_rs_core::texture::{TEXTURE_2D_CLASS_ID, Texture2D, TextureReadLimits, read_texture2d};
@@ -95,8 +98,13 @@ impl OpenedBundle {
         let file_size = std::fs::metadata(path)?.len();
         let region = Region::from_file(path)?;
         let header_info = inspect_bundle_header(&region);
+        let external_containers = if header_info.signature.is_none() {
+            load_external_resource_manager_containers(path)
+        } else {
+            HashMap::new()
+        };
         let studio = Studio::open_with_options(path, AssetLoadOptions::default())?;
-        Self::from_studio(studio, file_size, header_info)
+        Self::from_studio(studio, file_size, header_info, external_containers)
     }
 
     pub fn open_bytes(name: impl Into<String>, bytes: Arc<[u8]>) -> Result<Self> {
@@ -104,13 +112,14 @@ impl OpenedBundle {
         let region = Region::from_bytes(bytes);
         let header_info = inspect_bundle_header(&region);
         let studio = Studio::open_region_with_options(name, region, AssetLoadOptions::default())?;
-        Self::from_studio(studio, file_size, header_info)
+        Self::from_studio(studio, file_size, header_info, HashMap::new())
     }
 
     fn from_studio(
         studio: Studio,
         file_size: u64,
         header_info: BundleHeaderInfo,
+        external_containers: HashMap<i64, String>,
     ) -> Result<Self> {
         let mut class_counts: HashMap<String, usize> = HashMap::new();
         let mut total_objects = 0usize;
@@ -158,8 +167,44 @@ impl OpenedBundle {
                         .to_owned();
                     let container_path = meta
                         .and_then(|m| m.container.as_deref())
-                        .map(str::to_owned);
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                        .or_else(|| external_containers.get(&info.path_id).cloned());
                     tex_entries.push((file_index, object_index, info.path_id, meta_name, container_path));
+                }
+            }
+
+            // AssetBundle 兜底：若仍有缺失 container 的贴图，补读当前文件内 AssetBundle entry.asset 的直接引用
+            let has_missing_in_file = tex_entries
+                .iter()
+                .any(|e| e.0 == file_index && e.4.is_none());
+            if has_missing_in_file {
+                let mut direct_containers: HashMap<i64, String> = HashMap::new();
+                for (ab_obj_idx, ab_info) in sf.objects.iter().enumerate() {
+                    if ab_info.class_id != ASSET_BUNDLE_CLASS_ID {
+                        continue;
+                    }
+                    let Ok(ab_meta) =
+                        sf.read_asset_bundle_metadata(ab_obj_idx, ContainerMetadataReadLimits::default())
+                    else {
+                        continue;
+                    };
+                    for entry in ab_meta.container {
+                        if entry.asset.file_id == 0 && !entry.key.is_empty() {
+                            direct_containers
+                                .entry(entry.asset.path_id)
+                                .or_insert(entry.key);
+                        }
+                    }
+                }
+                if !direct_containers.is_empty() {
+                    for entry in &mut tex_entries {
+                        if entry.0 == file_index && entry.4.is_none() {
+                            if let Some(key) = direct_containers.get(&entry.2) {
+                                entry.4 = Some(key.clone());
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -320,6 +365,71 @@ impl OpenedBundle {
             rgba: rgba.pixels,
         })
     }
+}
+
+/// 对裸 SerializedFile（如 `resources.assets`），尝试从同目录 `globalgamemanagers` / `mainData` 读取 ResourceManager 容器路径
+fn load_external_resource_manager_containers(target_path: &Path) -> HashMap<i64, String> {
+    let Some(parent) = target_path.parent() else {
+        return HashMap::new();
+    };
+    let Some(target_name) = target_path.file_name().and_then(|n| n.to_str()) else {
+        return HashMap::new();
+    };
+
+    for candidate_name in ["globalgamemanagers", "mainData"] {
+        if candidate_name.eq_ignore_ascii_case(target_name) {
+            continue;
+        }
+        let candidate = parent.join(candidate_name);
+        if !candidate.is_file() {
+            continue;
+        }
+        let Ok(region) = Region::from_file(&candidate) else {
+            continue;
+        };
+        let Ok(sf) = SerializedFile::open(region) else {
+            continue;
+        };
+
+        let matching_file_ids: HashSet<i32> = sf
+            .externals
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, ext)| {
+                let ext_base = ext.path.rsplit(['/', '\\']).next().unwrap_or(&ext.path);
+                if ext_base.eq_ignore_ascii_case(target_name) {
+                    i32::try_from(idx + 1).ok()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if matching_file_ids.is_empty() {
+            continue;
+        }
+
+        let mut map = HashMap::new();
+        for (obj_idx, info) in sf.objects.iter().enumerate() {
+            if info.class_id != RESOURCE_MANAGER_CLASS_ID {
+                continue;
+            }
+            let Ok(rm) = sf
+                .read_resource_manager_metadata(obj_idx, ContainerMetadataReadLimits::default())
+            else {
+                continue;
+            };
+            for entry in rm.container {
+                if matching_file_ids.contains(&entry.asset.file_id) && !entry.key.is_empty() {
+                    map.entry(entry.asset.path_id).or_insert(entry.key);
+                }
+            }
+        }
+        if !map.is_empty() {
+            return map;
+        }
+    }
+
+    HashMap::new()
 }
 
 struct BundleHeaderInfo {

@@ -125,6 +125,12 @@ fn large_resources_assets_concurrent_thumbnails() {
     let open_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let total = opened.textures.len();
     assert!(total > 100, "expected many textures, got {total}");
+    let with_container: Vec<&str> = opened
+        .textures
+        .iter()
+        .filter_map(|t| t.container_path.as_deref())
+        .collect();
+    let sample_containers: Vec<&str> = with_container.iter().copied().take(3).collect();
 
     // 模拟侧边栏首屏并发解码前 24 张缩略图
     let count = total.min(24);
@@ -147,7 +153,8 @@ fn large_resources_assets_concurrent_thumbnails() {
     let decoded_ok: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
     let thumb_ms = t1.elapsed().as_secs_f64() * 1000.0;
     eprintln!(
-        "resources.assets: textures={total}, open={open_ms:.1}ms, 24_thumbs_3workers={thumb_ms:.1}ms, ok={decoded_ok}/{count}"
+        "resources.assets: textures={total}, with_container={}, open={open_ms:.1}ms, 24_thumbs_3workers={thumb_ms:.1}ms, ok={decoded_ok}/{count}, sample_containers={sample_containers:?}",
+        with_container.len()
     );
     assert!(decoded_ok > 0);
 }
