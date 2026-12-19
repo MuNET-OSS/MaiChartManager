@@ -77,6 +77,7 @@ pub fn show_sidebar_strip(
     selected_idx: usize,
     thumbs: &HashMap<usize, SidebarThumb>,
     dark_mode: bool,
+    show_checkerboard: bool,
 ) -> Option<usize> {
     let ctx = root_ui.ctx().clone();
     let mut clicked = None;
@@ -123,10 +124,15 @@ pub fn show_sidebar_strip(
                             Vec2::new((rect.width() - 12.0).max(8.0), (thumb_h - 6.0).max(8.0)),
                         );
 
-                        // 未加载或淡入阶段都保留透明棋盘格底
-                        paint_checkerboard(ui.painter(), thumb_box, dark_mode, 8.0);
+                        let loaded_entry = thumbs.get(&idx);
+                        if loaded_entry.is_none() || show_checkerboard {
+                            paint_checkerboard(ui.painter(), thumb_box, dark_mode, 8.0);
+                        } else {
+                            ui.painter()
+                                .rect_filled(thumb_box, CornerRadius::same(2), ui.visuals().faint_bg_color);
+                        }
 
-                        if let Some(entry) = thumbs.get(&idx) {
+                        if let Some(entry) = loaded_entry {
                             let alpha = fade_alpha(entry.loaded_at, &ctx);
                             let tsize = entry.texture.resolution_vec2();
                             let fit = fit_rect_in(thumb_box, tsize.x, tsize.y);
@@ -204,6 +210,7 @@ pub fn show_bottom_strip(
     tick: &mut u64,
     scroll_to_current: &mut bool,
     dark_mode: bool,
+    show_checkerboard: bool,
 ) -> BottomStripOutput {
     let ctx = root_ui.ctx().clone();
     let mut clicked = None;
@@ -216,6 +223,9 @@ pub fn show_bottom_strip(
         .exact_size(BOTTOM_ITEM_H + 18.0)
         .resizable(false)
         .show(root_ui, |ui| {
+            // 让纯横向滚动条直接响应鼠标垂直滚轮
+            ui.style_mut().always_scroll_the_only_direction = true;
+
             let mut scroll = egui::ScrollArea::horizontal()
                 .auto_shrink([false, false])
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded);
@@ -348,8 +358,13 @@ pub fn show_bottom_strip(
                         );
                     }
 
-                    // 未加载完成时保持透明棋盘格占位；加载完成后在其上淡入
-                    paint_checkerboard(ui.painter(), thumb_area, dark_mode, 7.0);
+                    // 未加载完成时保持透明棋盘格占位；已加载后按设置决定是否保留棋盘格
+                    if tex_opt.is_none() || show_checkerboard {
+                        paint_checkerboard(ui.painter(), thumb_area, dark_mode, 7.0);
+                    } else {
+                        ui.painter()
+                            .rect_filled(thumb_area, CornerRadius::same(2), ui.visuals().faint_bg_color);
+                    }
 
                     if let Some(tex) = tex_opt {
                         let tsize = tex.resolution_vec2();

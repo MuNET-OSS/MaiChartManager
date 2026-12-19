@@ -63,8 +63,10 @@ struct ViewerApp {
     scroll_bottom_to_current: bool,
     last_scheduled_range: (u64, usize, usize),
 
-    // UI 浮层
+    // UI 浮层与设置
     show_properties: bool,
+    theme_pref: egui::ThemePreference,
+    show_checkerboard: bool,
     toast: Option<Toast>,
 }
 
@@ -102,6 +104,8 @@ impl ViewerApp {
             scroll_bottom_to_current: false,
             last_scheduled_range: (u64::MAX, 0, 0),
             show_properties: false,
+            theme_pref: egui::ThemePreference::System,
+            show_checkerboard: true,
             toast: None,
         };
 
@@ -487,9 +491,11 @@ impl ViewerApp {
             info_pressed,
         ) = ctx.input(|i| {
             let cmd = i.modifiers.command || i.modifiers.ctrl;
+            // egui-winit 会将 Ctrl+C 转成 Event::Copy 而非 Key::C，需同时检测两者
+            let copy_event = i.events.iter().any(|e| matches!(e, egui::Event::Copy));
             (
                 cmd && i.key_pressed(Key::O),
-                cmd && i.key_pressed(Key::C),
+                copy_event || (cmd && i.key_pressed(Key::C)),
                 cmd && i.key_pressed(Key::S),
                 i.key_pressed(Key::ArrowLeft),
                 i.key_pressed(Key::ArrowRight),
@@ -566,119 +572,206 @@ impl ViewerApp {
         }
     }
 
-    fn show_toolbar(&mut self, root_ui: &mut egui::Ui) {
-        let ctx = root_ui.ctx().clone();
-        egui::Panel::top("ab_toolbar").show(root_ui, |ui| {
-            ui.horizontal(|ui| {
-                if ui.button(self.lang.open_file()).clicked() {
-                    self.open_file_dialog(&ctx);
-                }
-
-                if self.siblings.len() > 1 {
-                    ui.separator();
-                    let prev_btn = ui
-                        .add_enabled(self.current_ab_idx > 0, egui::Button::new("◀"))
-                        .on_hover_text(self.lang.prev_ab());
-                    if prev_btn.clicked() {
-                        self.select_sibling(self.current_ab_idx - 1, &ctx);
-                    }
-                    ui.label(format!(
-                        "{} / {}",
-                        self.current_ab_idx + 1,
-                        self.siblings.len()
-                    ));
-                    let next_btn = ui
-                        .add_enabled(
-                            self.current_ab_idx + 1 < self.siblings.len(),
-                            egui::Button::new("▶"),
-                        )
-                        .on_hover_text(self.lang.next_ab());
-                    if next_btn.clicked() {
-                        self.select_sibling(self.current_ab_idx + 1, &ctx);
-                    }
-                }
-
-                if self.active_tex.is_some() {
-                    ui.separator();
-                    if ui.button("↺").on_hover_text(self.lang.rotate_ccw()).clicked() {
-                        self.transform.rotate_ccw();
-                        if self.fit_mode {
-                            self.update_fit_zoom();
-                        }
-                    }
-                    if ui.button("↻").on_hover_text(self.lang.rotate_cw()).clicked() {
-                        self.transform.rotate_cw();
-                        if self.fit_mode {
-                            self.update_fit_zoom();
-                        }
-                    }
-                    if ui.button("⇄").on_hover_text(self.lang.flip_h()).clicked() {
-                        self.transform.toggle_flip_h();
-                    }
-                    if ui.button("⇅").on_hover_text(self.lang.flip_v()).clicked() {
-                        self.transform.toggle_flip_v();
-                    }
-
-                    ui.separator();
-                    if ui.button("−").on_hover_text(self.lang.zoom_out()).clicked() {
-                        self.zoom_by_factor(0.8, Vec2::ZERO);
-                    }
-                    ui.label(format!("{:.0}%", self.zoom * 100.0));
-                    if ui.button("+").on_hover_text(self.lang.zoom_in()).clicked() {
-                        self.zoom_by_factor(1.25, Vec2::ZERO);
-                    }
-                    if ui.button(self.lang.fit_window()).clicked() {
-                        self.fit_mode = true;
-                        self.update_fit_zoom();
-                    }
-                    if ui.button(self.lang.actual_size()).clicked() {
-                        self.fit_mode = false;
-                        self.zoom = 1.0;
-                        self.pan = Vec2::ZERO;
-                    }
-                }
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let lang_label = match self.lang {
-                        Lang::Zh => "EN",
-                        Lang::En => "中文",
-                    };
-                    if ui
-                        .button(lang_label)
-                        .on_hover_text(self.lang.lang_toggle_tooltip())
-                        .clicked()
-                    {
-                        self.lang = match self.lang {
-                            Lang::Zh => Lang::En,
-                            Lang::En => Lang::Zh,
-                        };
-                    }
-                    if self.metadata.is_some() {
-                        if ui
-                            .selectable_label(self.show_properties, self.lang.properties())
-                            .clicked()
-                        {
-                            self.show_properties = !self.show_properties;
-                        }
-                    }
-                    if let Some(desc) = self.textures.get(self.selected_tex_idx) {
-                        ui.separator();
-                        ui.weak(format!(
-                            "{} × {} · {}",
-                            desc.width, desc.height, desc.format_name
-                        ));
-                    }
-                });
-            });
-        });
+    fn floating_panel_frame(dark_mode: bool, padding: egui::Margin) -> egui::Frame {
+        let (fill, stroke_col) = if dark_mode {
+            (
+                Color32::from_rgba_unmultiplied(28, 28, 32, 185),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 36),
+            )
+        } else {
+            (
+                Color32::from_rgba_unmultiplied(248, 248, 250, 195),
+                Color32::from_rgba_unmultiplied(0, 0, 0, 28),
+            )
+        };
+        egui::Frame::NONE
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, stroke_col))
+            .corner_radius(egui::CornerRadius::same(12))
+            .inner_margin(padding)
     }
 
-    fn show_canvas(&mut self, root_ui: &mut egui::Ui, dark_mode: bool) {
+    fn floating_icon_button(ui: &mut egui::Ui, label: &str, tooltip: &str, enabled: bool) -> bool {
+        let btn = egui::Button::new(egui::RichText::new(label).size(16.0))
+            .min_size(Vec2::new(36.0, 34.0))
+            .corner_radius(egui::CornerRadius::same(8))
+            .fill(Color32::TRANSPARENT);
+        ui.add_enabled(enabled, btn)
+            .on_hover_text(tooltip)
+            .clicked()
+    }
+
+    fn show_floating_controls(&mut self, ctx: &egui::Context, canvas_rect: Rect, dark_mode: bool) {
+        if self.siblings.len() <= 1 && self.active_tex.is_none() {
+            return;
+        }
+
+        let frame = Self::floating_panel_frame(dark_mode, egui::Margin::symmetric(10, 6));
+        egui::Area::new(egui::Id::unique("ab_floating_controls"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(egui::pos2(canvas_rect.center().x, canvas_rect.bottom() - 14.0))
+            .pivot(egui::Align2::CENTER_BOTTOM)
+            .show(ctx, |ui| {
+                frame.show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+
+                        if self.siblings.len() > 1 {
+                            if Self::floating_icon_button(
+                                ui,
+                                "◀",
+                                self.lang.prev_ab(),
+                                self.current_ab_idx > 0,
+                            ) {
+                                self.select_sibling(self.current_ab_idx - 1, ctx);
+                            }
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} / {}",
+                                    self.current_ab_idx + 1,
+                                    self.siblings.len()
+                                ))
+                                .size(13.0),
+                            );
+                            if Self::floating_icon_button(
+                                ui,
+                                "▶",
+                                self.lang.next_ab(),
+                                self.current_ab_idx + 1 < self.siblings.len(),
+                            ) {
+                                self.select_sibling(self.current_ab_idx + 1, ctx);
+                            }
+                        }
+
+                        if self.siblings.len() > 1 && self.active_tex.is_some() {
+                            ui.separator();
+                        }
+
+                        if self.active_tex.is_some() {
+                            if Self::floating_icon_button(
+                                ui,
+                                "↺",
+                                self.lang.rotate_ccw(),
+                                true,
+                            ) {
+                                self.transform.rotate_ccw();
+                                if self.fit_mode {
+                                    self.update_fit_zoom();
+                                }
+                            }
+                            if Self::floating_icon_button(
+                                ui,
+                                "↻",
+                                self.lang.rotate_cw(),
+                                true,
+                            ) {
+                                self.transform.rotate_cw();
+                                if self.fit_mode {
+                                    self.update_fit_zoom();
+                                }
+                            }
+                            if Self::floating_icon_button(
+                                ui,
+                                "⇄",
+                                self.lang.flip_h(),
+                                true,
+                            ) {
+                                self.transform.toggle_flip_h();
+                            }
+                            if Self::floating_icon_button(
+                                ui,
+                                "⇅",
+                                self.lang.flip_v(),
+                                true,
+                            ) {
+                                self.transform.toggle_flip_v();
+                            }
+
+                            ui.separator();
+                            if Self::floating_icon_button(
+                                ui,
+                                "−",
+                                self.lang.zoom_out(),
+                                true,
+                            ) {
+                                self.zoom_by_factor(0.8, Vec2::ZERO);
+                            }
+                            let pct_btn = egui::Button::new(
+                                egui::RichText::new(format!("{:.0}%", self.zoom * 100.0)).size(13.0),
+                            )
+                            .min_size(Vec2::new(54.0, 34.0))
+                            .corner_radius(egui::CornerRadius::same(8))
+                            .fill(Color32::TRANSPARENT);
+                            let pct_tip = if self.fit_mode {
+                                self.lang.actual_size()
+                            } else {
+                                self.lang.fit_window()
+                            };
+                            if ui.add(pct_btn).on_hover_text(pct_tip).clicked() {
+                                if self.fit_mode {
+                                    self.fit_mode = false;
+                                    self.zoom = 1.0;
+                                    self.pan = Vec2::ZERO;
+                                } else {
+                                    self.fit_mode = true;
+                                    self.update_fit_zoom();
+                                }
+                            }
+                            if Self::floating_icon_button(
+                                ui,
+                                "+",
+                                self.lang.zoom_in(),
+                                true,
+                            ) {
+                                self.zoom_by_factor(1.25, Vec2::ZERO);
+                            }
+                            let fit_btn = egui::Button::new(
+                                egui::RichText::new(self.lang.fit_window()).size(13.0),
+                            )
+                            .min_size(Vec2::new(0.0, 34.0))
+                            .corner_radius(egui::CornerRadius::same(8))
+                            .fill(Color32::TRANSPARENT);
+                            if ui.add(fit_btn).clicked() {
+                                self.fit_mode = true;
+                                self.update_fit_zoom();
+                            }
+                        }
+                    });
+                });
+            });
+    }
+
+    fn show_tex_info_badge(&self, ctx: &egui::Context, canvas_rect: Rect, dark_mode: bool) {
+        let Some(desc) = self.textures.get(self.selected_tex_idx) else {
+            return;
+        };
+        let frame = Self::floating_panel_frame(dark_mode, egui::Margin::symmetric(10, 6));
+        egui::Area::new(egui::Id::unique("ab_tex_info_badge"))
+            .order(egui::Order::Foreground)
+            .interactable(false)
+            .fixed_pos(egui::pos2(canvas_rect.right() - 14.0, canvas_rect.bottom() - 14.0))
+            .pivot(egui::Align2::RIGHT_BOTTOM)
+            .show(ctx, |ui| {
+                frame.show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{}×{} {}",
+                            desc.width, desc.height, desc.format_name
+                        ))
+                        .size(12.5),
+                    );
+                });
+            });
+    }
+
+    fn show_canvas(&mut self, root_ui: &mut egui::Ui, dark_mode: bool) -> Rect {
         let ctx = root_ui.ctx().clone();
+        let mut canvas_rect = Rect::NOTHING;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(ctx.global_style().visuals.panel_fill))
             .show(root_ui, |ui| {
                 let rect = ui.available_rect_before_wrap();
+                canvas_rect = rect;
                 let size_changed = (rect.size() - self.last_canvas_size).length_sq() > 1.0;
                 self.last_canvas_size = rect.size();
                 if size_changed && self.fit_mode {
@@ -723,12 +816,22 @@ impl ViewerApp {
                 let painter = ui.painter().with_clip_rect(rect);
                 if self.current_path.is_none() {
                     painter.text(
-                        rect.center(),
+                        rect.center() - Vec2::new(0.0, 18.0),
                         egui::Align2::CENTER_CENTER,
                         self.lang.no_file_hint(),
                         egui::FontId::proportional(14.0),
                         ui.visuals().weak_text_color(),
                     );
+                    let open_rect = Rect::from_center_size(
+                        rect.center() + Vec2::new(0.0, 20.0),
+                        Vec2::new(140.0, 32.0),
+                    );
+                    if ui
+                        .put(open_rect, egui::Button::new(self.lang.open_file_ellipsis()))
+                        .clicked()
+                    {
+                        self.open_file_dialog(&ctx);
+                    }
                 } else if let Some(err) = self.load_error.as_deref() {
                     painter.text(
                         rect.center(),
@@ -768,8 +871,9 @@ impl ViewerApp {
                     let display_size = Vec2::new(ow as f32 * self.zoom, oh as f32 * self.zoom);
                     let img_rect = Rect::from_center_size(rect.center() + self.pan, display_size);
 
-                    // 仅在图像区域内铺透明棋盘格，清晰区分透明贴图与背景
-                    paint_checkerboard(&painter, img_rect, dark_mode, 12.0);
+                    if self.show_checkerboard {
+                        paint_checkerboard(&painter, img_rect, dark_mode, 12.0);
+                    }
 
                     let ppp = ctx.pixels_per_point();
                     let phys_w = display_size.x * ppp;
@@ -794,8 +898,8 @@ impl ViewerApp {
                 }
 
                 // 右键菜单
-                if self.current_path.is_some() {
-                    response.context_menu(|ui| {
+                response.context_menu(|ui| {
+                    if self.current_path.is_some() {
                         let has_image = self.active_tex.is_some();
                         if ui
                             .add_enabled(has_image, egui::Button::new(self.lang.copy_image()))
@@ -812,20 +916,54 @@ impl ViewerApp {
                             ui.close();
                         }
                         ui.separator();
-                        if ui
-                            .add_enabled(
-                                self.metadata.is_some(),
-                                egui::Button::new(self.lang.properties_ellipsis()),
+                    }
+
+                    if ui.button(self.lang.open_file_ellipsis()).clicked() {
+                        self.open_file_dialog(&ctx);
+                        ui.close();
+                    }
+
+                    ui.separator();
+                    ui.menu_button(self.lang.settings(), |ui| {
+                        let mut changed = false;
+                        changed |= ui
+                            .radio_value(
+                                &mut self.theme_pref,
+                                egui::ThemePreference::System,
+                                self.lang.theme_system(),
                             )
-                            .clicked()
-                        {
+                            .changed();
+                        changed |= ui
+                            .radio_value(
+                                &mut self.theme_pref,
+                                egui::ThemePreference::Light,
+                                self.lang.theme_light(),
+                            )
+                            .changed();
+                        changed |= ui
+                            .radio_value(
+                                &mut self.theme_pref,
+                                egui::ThemePreference::Dark,
+                                self.lang.theme_dark(),
+                            )
+                            .changed();
+                        if changed {
+                            ctx.set_theme(self.theme_pref);
+                        }
+                        ui.separator();
+                        ui.checkbox(&mut self.show_checkerboard, self.lang.checkerboard_bg());
+                    });
+
+                    if self.metadata.is_some() {
+                        ui.separator();
+                        if ui.button(self.lang.properties_ellipsis()).clicked() {
                             self.show_properties = true;
                             ui.close();
                         }
-                    });
-                }
+                    }
+                });
 
-                // 轻提示 Toast
+                // 轻提示 Toast（避开底部悬浮控制栏）
                 if let Some(toast) = self.toast.as_ref() {
                     if Instant::now() < toast.expires_at {
                         ctx.request_repaint();
@@ -836,7 +974,12 @@ impl ViewerApp {
                         } else {
                             Color32::from_rgba_unmultiplied(32, 32, 36, 215)
                         };
-                        let pos = egui::pos2(rect.center().x, rect.bottom() - 28.0);
+                        let toast_y = if self.siblings.len() > 1 || self.active_tex.is_some() {
+                            rect.bottom() - 72.0
+                        } else {
+                            rect.bottom() - 28.0
+                        };
+                        let pos = egui::pos2(rect.center().x, toast_y);
                         let galley = painter.layout_no_wrap(
                             toast.text.clone(),
                             egui::FontId::proportional(12.5),
@@ -853,6 +996,7 @@ impl ViewerApp {
                     }
                 }
             });
+        canvas_rect
     }
 }
 
@@ -863,7 +1007,6 @@ impl eframe::App for ViewerApp {
 
         self.drain_events(&ctx);
         self.handle_shortcuts_and_drops(&ctx);
-        self.show_toolbar(ui);
 
         // 底部同目录其他 AB 切换栏
         if !self.siblings.is_empty() {
@@ -875,6 +1018,7 @@ impl eframe::App for ViewerApp {
                 &mut self.lru_tick,
                 &mut self.scroll_bottom_to_current,
                 dark_mode,
+                self.show_checkerboard,
             );
             let range_key = (self.dir_generation, out.visible_start, out.visible_end);
             if range_key != self.last_scheduled_range {
@@ -905,12 +1049,15 @@ impl eframe::App for ViewerApp {
                 self.selected_tex_idx,
                 &self.sidebar_thumbs,
                 dark_mode,
+                self.show_checkerboard,
             ) {
                 self.select_inner_texture(idx);
             }
         }
 
-        self.show_canvas(ui, dark_mode);
+        let canvas_rect = self.show_canvas(ui, dark_mode);
+        self.show_floating_controls(&ctx, canvas_rect, dark_mode);
+        self.show_tex_info_badge(&ctx, canvas_rect, dark_mode);
 
         show_properties_window(
             &ctx,

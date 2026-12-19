@@ -23,10 +23,45 @@ impl Lang {
         }
     }
 
-    pub fn open_file(self) -> &'static str {
+    pub fn open_file_ellipsis(self) -> &'static str {
         match self {
-            Self::Zh => "打开",
-            Self::En => "Open",
+            Self::Zh => "打开文件...",
+            Self::En => "Open File...",
+        }
+    }
+
+    pub fn settings(self) -> &'static str {
+        match self {
+            Self::Zh => "设置",
+            Self::En => "Settings",
+        }
+    }
+
+    pub fn theme_system(self) -> &'static str {
+        match self {
+            Self::Zh => "跟随系统",
+            Self::En => "System",
+        }
+    }
+
+    pub fn theme_light(self) -> &'static str {
+        match self {
+            Self::Zh => "亮色",
+            Self::En => "Light",
+        }
+    }
+
+    pub fn theme_dark(self) -> &'static str {
+        match self {
+            Self::Zh => "暗色",
+            Self::En => "Dark",
+        }
+    }
+
+    pub fn checkerboard_bg(self) -> &'static str {
+        match self {
+            Self::Zh => "透明棋盘格",
+            Self::En => "Checkerboard",
         }
     }
 
@@ -81,8 +116,8 @@ impl Lang {
 
     pub fn actual_size(self) -> &'static str {
         match self {
-            Self::Zh => "100% (1)",
-            Self::En => "100% (1)",
+            Self::Zh => "100%",
+            Self::En => "100%",
         }
     }
 
@@ -342,13 +377,6 @@ impl Lang {
         match self {
             Self::Zh => "下一个文件 (→)",
             Self::En => "Next File (→)",
-        }
-    }
-
-    pub fn lang_toggle_tooltip(self) -> &'static str {
-        match self {
-            Self::Zh => "Switch to English",
-            Self::En => "切换到中文",
         }
     }
 }
