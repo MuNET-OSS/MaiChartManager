@@ -1,25 +1,19 @@
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use ab_core::{OpenedBundle, encode_png, load_thumbnail_from_bytes, load_thumbnail_from_path};
 
-const SAMPLE_JACKET: &str =
-    "/home/clansty/Arcade/SDEZ170/Package/Sinmai_Data/StreamingAssets/A000/AssetBundleImages/jacket/ui_jacket_000008.ab";
-const SAMPLE_MULTI: &str =
-    "/home/clansty/Arcade/SDEZ170/Package/Sinmai_Data/StreamingAssets/A000/AssetBundleImages/navichara/prefab/ui_navichara_00.ab";
-const SAMPLE_NO_TEX: &str =
-    "/home/clansty/Arcade/SDEZ170/Package/Sinmai_Data/StreamingAssets/A000/AssetBundleImages/map/animation/island/islandbase_sea/idle.ab";
-const REF_JACKET_PNG: &str =
-    "/home/clansty/.gemini/antigravity-cli/brain/d834c4ab-d1c6-453c-bdf2-3284adab9e18/scratch/ref_ui_jacket_000008.png";
+fn sample_path(rel: &str) -> PathBuf {
+    let root = std::env::var_os("AB_SAMPLE_DIR")
+        .expect("请设置环境变量 AB_SAMPLE_DIR 指向 AssetBundleImages 目录");
+    PathBuf::from(root).join(rel)
+}
 
 #[test]
+#[ignore = "需要设置 AB_SAMPLE_DIR 指向 AssetBundleImages 目录"]
 fn single_texture_jacket_matches_unitypy_orientation() {
-    if !Path::new(SAMPLE_JACKET).exists() {
-        eprintln!("跳过：样本不存在 {SAMPLE_JACKET}");
-        return;
-    }
-
-    let opened = OpenedBundle::open_path(SAMPLE_JACKET).expect("打开单图 ab 失败");
+    let sample = sample_path("jacket/ui_jacket_000008.ab");
+    let opened = OpenedBundle::open_path(&sample).expect("打开单图 ab 失败");
     assert_eq!(opened.metadata.signature.as_deref(), Some("UnityFS"));
     assert_eq!(opened.metadata.bundle_version, Some(6));
     assert_eq!(opened.metadata.unity_version.as_deref(), Some("2018.4.7f1"));
@@ -40,8 +34,8 @@ fn single_texture_jacket_matches_unitypy_orientation() {
     assert_eq!(decoded.straight_rgba.len(), 400 * 400 * 4);
     assert!(decoded.mip_chain.levels.len() >= 4);
 
-    if Path::new(REF_JACKET_PNG).exists() {
-        let ref_img = image::open(REF_JACKET_PNG)
+    if let Some(ref_png) = std::env::var_os("AB_REF_JACKET_PNG") {
+        let ref_img = image::open(ref_png)
             .expect("读取参考 PNG 失败")
             .to_rgba8();
         assert_eq!(ref_img.dimensions(), (400, 400));
@@ -68,13 +62,10 @@ fn single_texture_jacket_matches_unitypy_orientation() {
 }
 
 #[test]
+#[ignore = "需要设置 AB_SAMPLE_DIR 指向 AssetBundleImages 目录"]
 fn multi_texture_bundle_and_fast_thumbnail() {
-    if !Path::new(SAMPLE_MULTI).exists() {
-        eprintln!("跳过：样本不存在 {SAMPLE_MULTI}");
-        return;
-    }
-
-    let opened = OpenedBundle::open_path(SAMPLE_MULTI).expect("打开多图 ab 失败");
+    let sample = sample_path("navichara/prefab/ui_navichara_00.ab");
+    let opened = OpenedBundle::open_path(&sample).expect("打开多图 ab 失败");
     assert_eq!(opened.textures.len(), 31);
     assert!(opened.metadata.total_objects >= 31);
     assert!(
@@ -85,7 +76,7 @@ fn multi_texture_bundle_and_fast_thumbnail() {
             .any(|(name, count)| name == "Texture2D" && *count == 31)
     );
 
-    let probe = load_thumbnail_from_path(SAMPLE_MULTI, 128).expect("提取缩略图失败");
+    let probe = load_thumbnail_from_path(&sample, 128).expect("提取缩略图失败");
     assert_eq!(probe.texture_count, 31);
     let thumb = probe.thumbnail.expect("应返回第一张缩略图");
     assert!(thumb.width.max(thumb.height) <= 128);
@@ -93,13 +84,10 @@ fn multi_texture_bundle_and_fast_thumbnail() {
 }
 
 #[test]
+#[ignore = "需要设置 AB_SAMPLE_DIR 指向 AssetBundleImages 目录"]
 fn no_texture_bundle_reports_zero_textures_and_asset_counts() {
-    if !Path::new(SAMPLE_NO_TEX).exists() {
-        eprintln!("跳过：样本不存在 {SAMPLE_NO_TEX}");
-        return;
-    }
-
-    let bytes: Arc<[u8]> = std::fs::read(SAMPLE_NO_TEX).unwrap().into();
+    let sample = sample_path("map/animation/island/islandbase_sea/idle.ab");
+    let bytes: Arc<[u8]> = std::fs::read(&sample).unwrap().into();
     let opened = OpenedBundle::open_bytes("idle.ab", bytes.clone()).expect("打开无图 ab 失败");
     assert!(opened.textures.is_empty());
     assert!(

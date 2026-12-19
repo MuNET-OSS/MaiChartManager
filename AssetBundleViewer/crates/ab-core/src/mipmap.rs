@@ -31,6 +31,19 @@ pub struct MipChain {
 impl MipChain {
     /// 从自顶向下的直通 RGBA8 原图构建从 level 0 到 <= 32px 的预乘 mipmap 链
     pub fn from_straight_rgba(width: u32, height: u32, straight_rgba: &[u8]) -> Self {
+        let expected_len = width as usize * height as usize * 4;
+        assert_eq!(
+            straight_rgba.len(),
+            expected_len,
+            "straight_rgba length {} does not match {}x{}x4 ({})",
+            straight_rgba.len(),
+            width,
+            height,
+            expected_len
+        );
+        if width == 0 || height == 0 {
+            return Self { levels: Vec::new() };
+        }
         let mut levels = Vec::new();
         let level0 = straight_to_premul(straight_rgba);
         levels.push(MipLevel {
@@ -143,7 +156,7 @@ pub fn fit_within(width: u32, height: u32, max_size: u32) -> (u32, u32) {
     (dst_w, dst_h)
 }
 
-/// 在预乘 Alpha 空间执行高质量缩放：先做 2x 级联 box 降采样消除锯齿，再用双线性采样到精确尺寸
+/// 在预乘 Alpha 空间执行高质量缩放：先按宽高独立做 2x 级联 box 降采样消除锯齿，再用双线性采样到精确尺寸
 pub fn downsample_premultiplied_rgba(
     straight_src: &[u8],
     src_w: u32,
@@ -151,6 +164,16 @@ pub fn downsample_premultiplied_rgba(
     dst_w: u32,
     dst_h: u32,
 ) -> Vec<u8> {
+    let expected_len = src_w as usize * src_h as usize * 4;
+    assert_eq!(
+        straight_src.len(),
+        expected_len,
+        "straight_src length {} does not match {}x{}x4 ({})",
+        straight_src.len(),
+        src_w,
+        src_h,
+        expected_len
+    );
     if src_w == 0 || src_h == 0 || dst_w == 0 || dst_h == 0 {
         return Vec::new();
     }
@@ -158,10 +181,13 @@ pub fn downsample_premultiplied_rgba(
     let mut cw = src_w;
     let mut ch = src_h;
 
-    // 级联 2x box 过滤保证缩小倍数 >2 时每个源像素都参与平均，避免混叠摩尔纹
-    while cw / 2 >= dst_w && ch / 2 >= dst_h && (cw > 1 || ch > 1) {
-        let nw = (cw / 2).max(1);
-        let nh = (ch / 2).max(1);
+    // 宽高独立判断是否需要 2x 降采样，避免极窄宽图过早退回双线性采样产生混叠
+    while cw / 2 >= dst_w || ch / 2 >= dst_h {
+        let nw = if cw / 2 >= dst_w { (cw / 2).max(1) } else { cw };
+        let nh = if ch / 2 >= dst_h { (ch / 2).max(1) } else { ch };
+        if nw == cw && nh == ch {
+            break;
+        }
         cur = box_downsample_2x(&cur, cw, ch, nw, nh);
         cw = nw;
         ch = nh;
@@ -212,41 +238,51 @@ pub fn resize_fit_straight(
     }
 }
 
-/// 2x 覆盖面积平均降采样（处理奇数边长）
+/// 精确整数面积加权降采样（奇数尺寸不重复计入边界像素，保证能量守恒）
 fn box_downsample_2x(src: &[u8], src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) -> Vec<u8> {
     let mut out = vec![0u8; dst_w as usize * dst_h as usize * 4];
-    let sw = src_w as usize;
-    let sh = src_h as usize;
+    let sw = src_w as u64;
+    let sh = src_h as u64;
+    let dw = dst_w as u64;
+    let dh = dst_h as u64;
+    let total_weight = sw * sh;
+    let half_weight = total_weight / 2;
 
-    for dy in 0..dst_h as usize {
-        let y0 = (dy * sh) / dst_h as usize;
-        let y1 = (((dy + 1) * sh) + dst_h as usize - 1) / dst_h as usize;
-        let y1 = y1.min(sh).max(y0 + 1);
+    for dy in 0..dh {
+        let dy0 = dy * sh;
+        let dy1 = (dy + 1) * sh;
+        let sy_start = dy0 / dh;
+        let sy_end = dy1.div_ceil(dh).min(sh);
 
-        for dx in 0..dst_w as usize {
-            let x0 = (dx * sw) / dst_w as usize;
-            let x1 = (((dx + 1) * sw) + dst_w as usize - 1) / dst_w as usize;
-            let x1 = x1.min(sw).max(x0 + 1);
+        for dx in 0..dw {
+            let dx0 = dx * sw;
+            let dx1 = (dx + 1) * sw;
+            let sx_start = dx0 / dw;
+            let sx_end = dx1.div_ceil(dw).min(sw);
 
-            let mut acc = [0u32; 4];
-            let mut count = 0u32;
-            for sy in y0..y1 {
-                let row = sy * sw * 4;
-                for sx in x0..x1 {
-                    let i = row + sx * 4;
-                    acc[0] += src[i] as u32;
-                    acc[1] += src[i + 1] as u32;
-                    acc[2] += src[i + 2] as u32;
-                    acc[3] += src[i + 3] as u32;
-                    count += 1;
+            let mut acc = [0u64; 4];
+            for sy in sy_start..sy_end {
+                let sy0 = sy * dh;
+                let sy1 = (sy + 1) * dh;
+                let wy = sy1.min(dy1) - sy0.max(dy0);
+                let row = sy as usize * src_w as usize * 4;
+                for sx in sx_start..sx_end {
+                    let sx0 = sx * dw;
+                    let sx1 = (sx + 1) * dw;
+                    let wx = sx1.min(dx1) - sx0.max(dx0);
+                    let w = wx * wy;
+                    let i = row + sx as usize * 4;
+                    acc[0] += src[i] as u64 * w;
+                    acc[1] += src[i + 1] as u64 * w;
+                    acc[2] += src[i + 2] as u64 * w;
+                    acc[3] += src[i + 3] as u64 * w;
                 }
             }
-            let half = count / 2;
-            let oi = (dy * dst_w as usize + dx) * 4;
-            out[oi] = ((acc[0] + half) / count) as u8;
-            out[oi + 1] = ((acc[1] + half) / count) as u8;
-            out[oi + 2] = ((acc[2] + half) / count) as u8;
-            out[oi + 3] = ((acc[3] + half) / count) as u8;
+            let oi = (dy as usize * dst_w as usize + dx as usize) * 4;
+            out[oi] = ((acc[0] + half_weight) / total_weight) as u8;
+            out[oi + 1] = ((acc[1] + half_weight) / total_weight) as u8;
+            out[oi + 2] = ((acc[2] + half_weight) / total_weight) as u8;
+            out[oi + 3] = ((acc[3] + half_weight) / total_weight) as u8;
         }
     }
 
@@ -313,4 +349,49 @@ pub fn encode_png(width: u32, height: u32, straight_rgba: &[u8]) -> Result<Vec<u
         image::ExtendedColorType::Rgba8,
     )?;
     Ok(buf)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn odd_size_box_downsample_preserves_solid_and_energy() {
+        // 5x5 均匀纯色降采样到 2x2 应保持完全一致
+        let solid = [120u8, 60, 200, 255].repeat(25);
+        let out = box_downsample_2x(&solid, 5, 5, 2, 2);
+        assert_eq!(out, [120u8, 60, 200, 255].repeat(4));
+
+        // 5x1 中只有中心像素为 255，降采样到 2x1 时中心权重应各占 0.5/2.5 = 20%
+        let mut stripe = vec![0u8; 5 * 4];
+        stripe[2 * 4] = 255;
+        stripe[2 * 4 + 3] = 255;
+        let out_stripe = box_downsample_2x(&stripe, 5, 1, 2, 1);
+        assert_eq!(out_stripe[0], 51);
+        assert_eq!(out_stripe[4], 51);
+        assert_eq!(out_stripe[3], 51);
+        assert_eq!(out_stripe[7], 51);
+    }
+
+    #[test]
+    fn ultra_wide_downsample_cascades_width_independently() {
+        // 2048x2 黑白竖条纹降采样到 128x1，每个像素平均后应接近 128 灰度
+        let mut img = vec![0u8; 2048 * 2 * 4];
+        for y in 0..2 {
+            for x in 0..2048 {
+                let v = if x % 2 == 0 { 255 } else { 0 };
+                let i = (y * 2048 + x) * 4;
+                img[i] = v;
+                img[i + 1] = v;
+                img[i + 2] = v;
+                img[i + 3] = 255;
+            }
+        }
+        let out = downsample_premultiplied_rgba(&img, 2048, 2, 128, 1);
+        assert_eq!(out.len(), 128 * 4);
+        for px in out.chunks_exact(4) {
+            assert!(px[0].abs_diff(128) <= 2, "unexpected value: {}", px[0]);
+            assert_eq!(px[3], 255);
+        }
+    }
 }

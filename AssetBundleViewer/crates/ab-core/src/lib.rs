@@ -1,6 +1,7 @@
 mod bundle;
 mod class_ids;
 mod mipmap;
+mod uri;
 
 pub use bundle::{
     AbError, BundleMetadata, DecodedTexture, OpenedBundle, Result, TextureDescriptor,
@@ -12,3 +13,4 @@ pub use mipmap::{
     encode_png, fit_within, flip_vertical_rgba, premul_to_straight, resize_fit_premul,
     resize_fit_straight, straight_to_premul,
 };
+pub use uri::parse_input_path;

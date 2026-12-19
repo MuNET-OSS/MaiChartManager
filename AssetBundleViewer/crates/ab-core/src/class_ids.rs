@@ -1,6 +1,7 @@
+use std::borrow::Cow;
+
 /// 根据 Unity ClassID 返回可读的资产类型名称
-pub fn class_id_name(class_id: i32) -> std::borrow::Cow<'static, str> {
-    use std::borrow::Cow;
+pub fn class_id_name(class_id: i32) -> Cow<'static, str> {
     let known = match class_id {
         1 => "GameObject",
         2 => "Component",
@@ -30,6 +31,7 @@ pub fn class_id_name(class_id: i32) -> std::borrow::Cow<'static, str> {
         70 => "CapsuleCollider2D",
         72 => "ComputeShader",
         74 => "AnimationClip",
+        78 => "TagManager",
         81 => "AudioListener",
         82 => "AudioSource",
         83 => "AudioClip",
@@ -57,7 +59,7 @@ pub fn class_id_name(class_id: i32) -> std::borrow::Cow<'static, str> {
         137 => "SkinnedMeshRenderer",
         142 => "AssetBundle",
         143 => "CharacterController",
-        147 => "TagManager",
+        147 => "ResourceManager",
         150 => "PreloadData",
         156 => "TerrainData",
         157 => "LightmapSettings",
@@ -93,7 +95,6 @@ pub fn class_id_name(class_id: i32) -> std::borrow::Cow<'static, str> {
         258 => "LightProbes",
         271 => "SampleClip",
         290 => "AssetBundleManifest",
-        300 => "PrefabInstance",
         310 => "UnityConnectSettings",
         319 => "AvatarMask",
         320 => "PlayableDirector",
@@ -102,15 +103,14 @@ pub fn class_id_name(class_id: i32) -> std::borrow::Cow<'static, str> {
         330 => "SpriteMask",
         363 => "OcclusionCullingData",
         687078895 => "SpriteAtlas",
-        1001 => "Prefab",
+        1001 => "PrefabInstance",
         _ => return Cow::Owned(format!("Class #{class_id}")),
     };
     Cow::Borrowed(known)
 }
 
 /// 根据 Unity BuildTarget ID 返回平台名
-pub fn target_platform_name(target_platform: i32) -> std::borrow::Cow<'static, str> {
-    use std::borrow::Cow;
+pub fn target_platform_name(target_platform: i32) -> Cow<'static, str> {
     let known = match target_platform {
         -2 => "NoTarget",
         2 => "StandaloneOSX",
@@ -128,8 +128,7 @@ pub fn target_platform_name(target_platform: i32) -> std::borrow::Cow<'static, s
 }
 
 /// 根据 Unity TextureFormat ID 返回可读格式名
-pub fn texture_format_name(format_id: i32) -> std::borrow::Cow<'static, str> {
-    use std::borrow::Cow;
+pub fn texture_format_name(format_id: i32) -> Cow<'static, str> {
     let known = match format_id {
         1 => "Alpha8",
         2 => "ARGB4444",

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -6,15 +6,12 @@ use std::sync::Arc;
 use unity_rs_core::bundle::{BundleHeader, UnityFsBundle};
 use unity_rs_core::endian::EndianReader;
 use unity_rs_core::loader::{AssetCollection, AssetLoadOptions};
-use unity_rs_core::serialized::ContainerMetadataReadLimits;
 use unity_rs_core::source::Region;
 use unity_rs_core::studio::Studio;
 use unity_rs_core::texture::{TEXTURE_2D_CLASS_ID, TextureReadLimits, read_texture2d};
 
 use crate::class_ids::{class_id_name, target_platform_name, texture_format_name};
 use crate::mipmap::{MipChain, StraightRgbaImage, flip_vertical_rgba, resize_fit_straight};
-
-const ASSET_BUNDLE_CLASS_ID: i32 = 142;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AbError {
@@ -116,12 +113,11 @@ impl OpenedBundle {
         let mut total_objects = 0usize;
         let mut unity_version = header_info.unity_version.clone();
         let mut target_platform: Option<String> = None;
-        let mut container_paths: BTreeMap<String, Vec<(usize, i64)>> = BTreeMap::new();
-        let mut tex_objects: HashMap<(usize, i64), (usize, String)> = HashMap::new();
+        let mut tex_entries: Vec<(usize, usize, i64, String, Option<String>)> = Vec::new();
 
         let collection = studio.into_collection();
 
-        // 扫描所有 SerializedFile：统计资产类型、收集 AssetBundle container 与 Texture2D 对象
+        // 扫描所有 SerializedFile：统计资产类型并收集 Texture2D（复用 loader 已解析的跨文件 container 信息）
         for (file_index, loaded) in collection.serialized_files().iter().enumerate() {
             let sf = &loaded.file;
             if unity_version.is_none() && !sf.unity_version.is_stripped() {
@@ -133,66 +129,51 @@ impl OpenedBundle {
 
             for (object_index, info) in sf.objects.iter().enumerate() {
                 total_objects += 1;
-                let cname = class_id_name(info.class_id).into_owned();
-                *class_counts.entry(cname).or_insert(0) += 1;
+                // 优先取嵌入的 TypeTree 根节点类型名，缺失时再回退静态 ClassID 表
+                let type_tree_name = info
+                    .serialized_type_index
+                    .and_then(|idx| sf.types.get(idx))
+                    .and_then(|st| st.type_tree.as_ref())
+                    .and_then(|tt| tt.nodes.first())
+                    .map(|n| n.type_name.as_str())
+                    .filter(|s| !s.is_empty());
+                let cname = match type_tree_name {
+                    Some(name) => std::borrow::Cow::Borrowed(name),
+                    None => class_id_name(info.class_id),
+                };
+                if let Some(count) = class_counts.get_mut(cname.as_ref()) {
+                    *count += 1;
+                } else {
+                    class_counts.insert(cname.into_owned(), 1);
+                }
 
-                if info.class_id == ASSET_BUNDLE_CLASS_ID {
-                    if let Ok(ab) = sf.read_asset_bundle_metadata(
-                        object_index,
-                        ContainerMetadataReadLimits::default(),
-                    ) {
-                        for entry in ab.container {
-                            let target_file = if entry.asset.file_id == 0 {
-                                file_index
-                            } else {
-                                // 外部引用仅在同 bundle 内可匹配时保留
-                                file_index
-                            };
-                            container_paths
-                                .entry(entry.key)
-                                .or_default()
-                                .push((target_file, entry.asset.path_id));
-                        }
-                    }
-                } else if info.class_id == TEXTURE_2D_CLASS_ID {
-                    let meta_name = collection
-                        .object_metadata(file_index, info.path_id)
-                        .and_then(|m| m.name.clone())
-                        .unwrap_or_default();
-                    tex_objects.insert((file_index, info.path_id), (object_index, meta_name));
+                if info.class_id == TEXTURE_2D_CLASS_ID {
+                    let meta = collection.object_metadata(file_index, info.path_id);
+                    let meta_name = meta
+                        .and_then(|m| m.name.as_deref())
+                        .unwrap_or_default()
+                        .to_owned();
+                    let container_path = meta
+                        .and_then(|m| m.container.as_deref())
+                        .map(str::to_owned);
+                    tex_entries.push((file_index, object_index, info.path_id, meta_name, container_path));
                 }
             }
         }
 
-        // 先按 container path 字典序收集 Texture2D（与 unity-thumbnailer 顺序保持一致）
-        let mut ordered_keys: Vec<((usize, i64), Option<String>)> = Vec::new();
-        let mut seen: HashSet<(usize, i64)> = HashSet::new();
-        for (cpath, refs) in container_paths {
-            for key in refs {
-                if tex_objects.contains_key(&key) && seen.insert(key) {
-                    ordered_keys.push((key, Some(cpath.clone())));
-                }
-            }
-        }
-
-        // 再补充未出现在 container 中的 Texture2D，按 (file_index, path_id) 稳定排序
-        let mut remaining: Vec<(usize, i64)> = tex_objects
-            .keys()
-            .copied()
-            .filter(|k| !seen.contains(k))
-            .collect();
-        remaining.sort_unstable();
-        for key in remaining {
-            ordered_keys.push((key, None));
-        }
+        // 有 container 路径的按字典序在前，其余按 (file_index, path_id) 稳定排序
+        tex_entries.sort_by(|a, b| {
+            (a.4.is_none(), a.4.as_deref(), a.0, a.2).cmp(&(
+                b.4.is_none(),
+                b.4.as_deref(),
+                b.0,
+                b.2,
+            ))
+        });
 
         let mut textures = Vec::new();
         let limits = TextureReadLimits::default();
-        for ((file_index, path_id), container_path) in ordered_keys {
-            let Some(&(object_index, ref fallback_name)) = tex_objects.get(&(file_index, path_id))
-            else {
-                continue;
-            };
+        for (file_index, object_index, path_id, fallback_name, container_path) in tex_entries {
             let sf = &collection.serialized_files()[file_index].file;
             let Ok(tex) = read_texture2d(&collection, sf, object_index, limits) else {
                 continue;
@@ -203,7 +184,7 @@ impl OpenedBundle {
             let name = if !tex.name.is_empty() {
                 tex.name
             } else if !fallback_name.is_empty() {
-                fallback_name.clone()
+                fallback_name
             } else {
                 format!("Texture2D_{path_id}")
             };
