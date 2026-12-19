@@ -7,21 +7,37 @@ mod settings;
 mod strips;
 mod viewer;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use ab_core::{BundleMetadata, TextureDescriptor, encode_png, resize_fit_premul};
+use ab_core::{BundleMetadata, OpenedBundle, TextureDescriptor, encode_png, resize_fit_premul};
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use eframe::egui::{self, Color32, ColorImage, Key, Rect, TextureOptions, Vec2};
 
 use i18n::Lang;
 use loader::{BOTTOM_THUMB_MAX, BottomEvent, LoaderHandle, PrimaryEvent, scan_sibling_bundles};
 use properties::show_properties_window;
 use settings::AppSettings;
-use strips::{BottomThumbState, SidebarThumb, evict_bottom_lru, show_bottom_strip, show_sidebar_strip};
+use strips::{
+    BottomAction, BottomThumbState, SidebarAction, SidebarThumb, evict_bottom_lru,
+    show_bottom_strip, show_sidebar_strip,
+};
 use viewer::{
     ActiveTexture, ImageTransform, compute_fit_zoom, paint_checkerboard, paint_transformed_texture,
 };
+
+enum BgTaskEvent {
+    CopyReady {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
+    Toast {
+        text: String,
+        is_error: bool,
+    },
+}
 
 struct Toast {
     text: String,
@@ -32,6 +48,8 @@ struct Toast {
 struct ViewerApp {
     lang: Lang,
     loader: LoaderHandle,
+    task_tx: Sender<BgTaskEvent>,
+    task_rx: Receiver<BgTaskEvent>,
     clipboard: Option<arboard::Clipboard>,
 
     // 目录与当前文件状态
@@ -79,12 +97,15 @@ impl ViewerApp {
         settings: AppSettings,
     ) -> Self {
         let loader = LoaderHandle::spawn(cc.egui_ctx.clone());
+        let (task_tx, task_rx) = unbounded();
         // 保持 Clipboard 实例随应用存活，防止 Linux X11/Wayland 退出作用域后剪贴板内容丢失
         let clipboard = arboard::Clipboard::new().ok();
 
         let mut app = Self {
             lang: Lang::detect(),
             loader,
+            task_tx,
+            task_rx,
             clipboard,
             siblings: Vec::new(),
             current_ab_idx: 0,
@@ -227,15 +248,7 @@ impl ViewerApp {
         self.fit_mode = false;
     }
 
-    fn copy_current_image(&mut self) {
-        let Some(active) = self.active_tex.as_ref() else {
-            return;
-        };
-        let (w, h, rgba) = self.transform.apply_to_straight_rgba(
-            active.decoded.width,
-            active.decoded.height,
-            &active.decoded.straight_rgba,
-        );
+    fn set_clipboard_rgba(&mut self, w: u32, h: u32, rgba: Vec<u8>) {
         if self.clipboard.is_none() {
             self.clipboard = arboard::Clipboard::new().ok();
         }
@@ -252,6 +265,62 @@ impl ViewerApp {
             Ok(()) => self.set_toast(self.lang.copied(), false),
             Err(err) => self.set_toast(self.lang.err_copy(&err.to_string()), true),
         }
+    }
+
+    fn copy_current_image(&mut self) {
+        let Some(active) = self.active_tex.as_ref() else {
+            return;
+        };
+        let (w, h, rgba) = self.transform.apply_to_straight_rgba(
+            active.decoded.width,
+            active.decoded.height,
+            &active.decoded.straight_rgba,
+        );
+        self.set_clipboard_rgba(w, h, rgba);
+    }
+
+    fn copy_texture_from_bundle(&mut self, path: PathBuf, tex_idx: usize, ctx: &egui::Context) {
+        // 若恰好是当前已解码贴图，直接走内存快路径
+        if self.current_path.as_ref() == Some(&path) && self.selected_tex_idx == tex_idx {
+            if self.active_tex.is_some() {
+                self.copy_current_image();
+                return;
+            }
+        }
+
+        let tx = self.task_tx.clone();
+        let ctx = ctx.clone();
+        let lang = self.lang;
+        std::thread::spawn(move || {
+            let res = OpenedBundle::open_path(&path).and_then(|opened| {
+                if opened.textures.is_empty() {
+                    return Err(ab_core::AbError::InvalidTextureIndex(tex_idx));
+                }
+                opened.decode_texture(tex_idx)
+            });
+            match res {
+                Ok(decoded) => {
+                    let _ = tx.send(BgTaskEvent::CopyReady {
+                        width: decoded.width,
+                        height: decoded.height,
+                        rgba: decoded.straight_rgba,
+                    });
+                }
+                Err(ab_core::AbError::InvalidTextureIndex(_)) => {
+                    let _ = tx.send(BgTaskEvent::Toast {
+                        text: lang.err_no_texture().to_owned(),
+                        is_error: true,
+                    });
+                }
+                Err(err) => {
+                    let _ = tx.send(BgTaskEvent::Toast {
+                        text: lang.err_copy(&err.to_string()),
+                        is_error: true,
+                    });
+                }
+            }
+            ctx.request_repaint();
+        });
     }
 
     fn export_current_png(&mut self) {
@@ -286,6 +355,115 @@ impl ViewerApp {
             Ok(()) => self.set_toast(self.lang.exported(), false),
             Err(err) => self.set_toast(self.lang.err_export(&err), true),
         }
+    }
+
+    fn export_texture_from_bundle(
+        &mut self,
+        path: PathBuf,
+        tex_idx: usize,
+        default_stem: String,
+        ctx: &egui::Context,
+    ) {
+        if self.current_path.as_ref() == Some(&path)
+            && self.selected_tex_idx == tex_idx
+            && self.active_tex.is_some()
+        {
+            self.export_current_png();
+            return;
+        }
+
+        let default_name = format!("{}.png", sanitize_filename(&default_stem));
+        let mut dialog = rfd::FileDialog::new()
+            .add_filter(self.lang.png_filter_name(), &["png"])
+            .set_file_name(&default_name);
+        if let Some(dir) = self.current_dir.as_ref() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(save_path) = dialog.save_file() else {
+            return;
+        };
+
+        let tx = self.task_tx.clone();
+        let ctx = ctx.clone();
+        let lang = self.lang;
+        std::thread::spawn(move || {
+            let res = OpenedBundle::open_path(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|opened| {
+                    if opened.textures.is_empty() {
+                        return Err(lang.err_no_texture().to_owned());
+                    }
+                    let decoded = opened.decode_texture(tex_idx).map_err(|e| e.to_string())?;
+                    let png = encode_png(decoded.width, decoded.height, &decoded.straight_rgba)
+                        .map_err(|e| e.to_string())?;
+                    std::fs::write(&save_path, png).map_err(|e| e.to_string())
+                });
+            match res {
+                Ok(()) => {
+                    let _ = tx.send(BgTaskEvent::Toast {
+                        text: lang.exported().to_owned(),
+                        is_error: false,
+                    });
+                }
+                Err(err) => {
+                    let _ = tx.send(BgTaskEvent::Toast {
+                        text: lang.err_export(&err),
+                        is_error: true,
+                    });
+                }
+            }
+            ctx.request_repaint();
+        });
+    }
+
+    fn export_all_textures_from_bundle(&mut self, path: PathBuf, ctx: &egui::Context) {
+        let mut dialog = rfd::FileDialog::new();
+        if let Some(dir) = self.current_dir.as_ref() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(out_dir) = dialog.pick_folder() else {
+            return;
+        };
+
+        let tx = self.task_tx.clone();
+        let ctx = ctx.clone();
+        let lang = self.lang;
+        std::thread::spawn(move || {
+            let res = OpenedBundle::open_path(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|opened| {
+                    if opened.textures.is_empty() {
+                        return Err(lang.err_no_texture().to_owned());
+                    }
+                    let mut used_names = HashSet::new();
+                    let mut count = 0usize;
+                    for (idx, desc) in opened.textures.iter().enumerate() {
+                        let base = sanitize_filename(&desc.name);
+                        let file_name = unique_png_name(&base, &mut used_names);
+                        let decoded = opened.decode_texture(idx).map_err(|e| e.to_string())?;
+                        let png = encode_png(decoded.width, decoded.height, &decoded.straight_rgba)
+                            .map_err(|e| e.to_string())?;
+                        std::fs::write(out_dir.join(file_name), png).map_err(|e| e.to_string())?;
+                        count += 1;
+                    }
+                    Ok(count)
+                });
+            match res {
+                Ok(count) => {
+                    let _ = tx.send(BgTaskEvent::Toast {
+                        text: lang.exported_all(count),
+                        is_error: false,
+                    });
+                }
+                Err(err) => {
+                    let _ = tx.send(BgTaskEvent::Toast {
+                        text: lang.err_export(&err),
+                        is_error: true,
+                    });
+                }
+            }
+            ctx.request_repaint();
+        });
     }
 
     fn open_file_dialog(&mut self, ctx: &egui::Context) {
@@ -470,6 +648,21 @@ impl ViewerApp {
                 }
             }
         }
+
+        while let Ok(ev) = self.task_rx.try_recv() {
+            match ev {
+                BgTaskEvent::CopyReady {
+                    width,
+                    height,
+                    rgba,
+                } => {
+                    self.set_clipboard_rgba(width, height, rgba);
+                }
+                BgTaskEvent::Toast { text, is_error } => {
+                    self.set_toast(text, is_error);
+                }
+            }
+        }
     }
 
     fn handle_shortcuts_and_drops(&mut self, ctx: &egui::Context) {
@@ -613,18 +806,6 @@ impl ViewerApp {
         ui.add_enabled(enabled, btn)
             .on_hover_text(tooltip)
             .clicked()
-    }
-
-    fn style_context_menu(ui: &mut egui::Ui) {
-        ui.set_min_width(156.0);
-        let style = ui.style_mut();
-        style.spacing.item_spacing = Vec2::new(8.0, 4.0);
-        style.spacing.button_padding = Vec2::new(10.0, 5.0);
-        style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
-        style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
-        style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
-        style.visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
-        style.visuals.widgets.open.corner_radius = egui::CornerRadius::ZERO;
     }
 
     fn show_floating_controls(&mut self, ctx: &egui::Context, canvas_rect: Rect, dark_mode: bool) {
@@ -938,7 +1119,7 @@ impl ViewerApp {
 
                 // 右键菜单
                 response.context_menu(|ui| {
-                    Self::style_context_menu(ui);
+                    style_context_menu(ui);
                     if self.current_path.is_some() {
                         let has_image = self.active_tex.is_some();
                         if ui
@@ -955,6 +1136,14 @@ impl ViewerApp {
                             self.export_current_png();
                             ui.close();
                         }
+                        if self.textures.len() > 1 {
+                            if ui.button(self.lang.export_all_png()).clicked() {
+                                if let Some(path) = self.current_path.clone() {
+                                    self.export_all_textures_from_bundle(path, &ctx);
+                                }
+                                ui.close();
+                            }
+                        }
                         ui.separator();
                     }
 
@@ -965,7 +1154,7 @@ impl ViewerApp {
 
                     ui.separator();
                     ui.menu_button(self.lang.settings(), |ui| {
-                        Self::style_context_menu(ui);
+                        style_context_menu(ui);
                         let mut changed = false;
                         changed |= ui
                             .radio_value(
@@ -1057,13 +1246,16 @@ impl eframe::App for ViewerApp {
 
         // 底部同目录其他 AB 切换栏
         if !self.siblings.is_empty() {
+            let current_tex_count = self.metadata.as_ref().map(|_| self.textures.len());
             let out = show_bottom_strip(
                 ui,
                 &self.siblings,
                 self.current_ab_idx,
+                current_tex_count,
                 &mut self.bottom_cache,
                 &mut self.lru_tick,
                 &mut self.scroll_bottom_to_current,
+                self.lang,
                 dark_mode,
                 self.show_checkerboard,
             );
@@ -1083,22 +1275,66 @@ impl eframe::App for ViewerApp {
                 out.visible_end,
                 self.current_ab_idx,
             );
-            if let Some(idx) = out.clicked {
-                self.select_sibling(idx, &ctx);
+            if let Some(action) = out.action {
+                match action {
+                    BottomAction::Select(idx) => self.select_sibling(idx, &ctx),
+                    BottomAction::CopyFirstTexture(idx) => {
+                        if let Some(path) = self.siblings.get(idx).cloned() {
+                            self.copy_texture_from_bundle(path, 0, &ctx);
+                        }
+                    }
+                    BottomAction::ExportFirstTexture(idx) => {
+                        if let Some(path) = self.siblings.get(idx).cloned() {
+                            let stem = path
+                                .file_stem()
+                                .map(|s| s.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| "texture".to_owned());
+                            self.export_texture_from_bundle(path, 0, stem, &ctx);
+                        }
+                    }
+                    BottomAction::ExportAllTextures(idx) => {
+                        if let Some(path) = self.siblings.get(idx).cloned() {
+                            self.export_all_textures_from_bundle(path, &ctx);
+                        }
+                    }
+                }
             }
         }
 
         // 左侧同 AB 多图切换栏（仅在包含多张 Texture2D 时显示）
         if self.textures.len() > 1 {
-            if let Some(idx) = show_sidebar_strip(
+            if let Some(action) = show_sidebar_strip(
                 ui,
                 &self.textures,
                 self.selected_tex_idx,
                 &self.sidebar_thumbs,
+                self.lang,
                 dark_mode,
                 self.show_checkerboard,
             ) {
-                self.select_inner_texture(idx);
+                match action {
+                    SidebarAction::Select(idx) => self.select_inner_texture(idx),
+                    SidebarAction::CopyTexture(idx) => {
+                        if let Some(path) = self.current_path.clone() {
+                            self.copy_texture_from_bundle(path, idx, &ctx);
+                        }
+                    }
+                    SidebarAction::ExportTexture(idx) => {
+                        if let Some(path) = self.current_path.clone() {
+                            let stem = self
+                                .textures
+                                .get(idx)
+                                .map(|t| t.name.clone())
+                                .unwrap_or_else(|| format!("texture_{idx}"));
+                            self.export_texture_from_bundle(path, idx, stem, &ctx);
+                        }
+                    }
+                    SidebarAction::ExportAllTextures => {
+                        if let Some(path) = self.current_path.clone() {
+                            self.export_all_textures_from_bundle(path, &ctx);
+                        }
+                    }
+                }
             }
         }
 
@@ -1114,6 +1350,33 @@ impl eframe::App for ViewerApp {
             self.metadata.as_ref(),
             self.textures.get(self.selected_tex_idx),
         );
+    }
+}
+
+pub(crate) fn style_context_menu(ui: &mut egui::Ui) {
+    ui.set_min_width(156.0);
+    let style = ui.style_mut();
+    style.spacing.item_spacing = Vec2::new(8.0, 4.0);
+    style.spacing.button_padding = Vec2::new(10.0, 5.0);
+    style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+    style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
+    style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
+    style.visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
+    style.visuals.widgets.open.corner_radius = egui::CornerRadius::ZERO;
+}
+
+fn unique_png_name(base: &str, used_lower: &mut HashSet<String>) -> String {
+    let candidate = format!("{base}.png");
+    if used_lower.insert(candidate.to_ascii_lowercase()) {
+        return candidate;
+    }
+    let mut n = 2usize;
+    loop {
+        let candidate = format!("{base}_{n}.png");
+        if used_lower.insert(candidate.to_ascii_lowercase()) {
+            return candidate;
+        }
+        n += 1;
     }
 }
 

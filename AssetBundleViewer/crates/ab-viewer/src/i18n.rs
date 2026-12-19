@@ -149,6 +149,27 @@ impl Lang {
         }
     }
 
+    pub fn export_all_png(self) -> &'static str {
+        match self {
+            Self::Zh => "导出全部为 PNG...",
+            Self::En => "Export All as PNG...",
+        }
+    }
+
+    pub fn exported_all(self, count: usize) -> String {
+        match self {
+            Self::Zh => format!("已导出 {count} 张 PNG"),
+            Self::En => format!("Exported {count} PNGs"),
+        }
+    }
+
+    pub fn err_no_texture(self) -> &'static str {
+        match self {
+            Self::Zh => "此文件不包含 Texture2D",
+            Self::En => "This file contains no Texture2D",
+        }
+    }
+
     pub fn no_file_hint(self) -> &'static str {
         match self {
             Self::Zh => "拖入或打开 Unity AssetBundle 文件 (.ab / .bundle / .unity3d / .assetbundle)",

@@ -5,7 +5,9 @@ use std::time::Instant;
 use ab_core::TextureDescriptor;
 use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, TextureHandle, Vec2, pos2};
 
+use crate::i18n::Lang;
 use crate::properties::fade_alpha;
+use crate::style_context_menu;
 use crate::viewer::paint_checkerboard;
 
 pub const BOTTOM_ITEM_W: f32 = 82.0;
@@ -70,17 +72,32 @@ pub fn evict_bottom_lru(
     }
 }
 
+pub enum SidebarAction {
+    Select(usize),
+    CopyTexture(usize),
+    ExportTexture(usize),
+    ExportAllTextures,
+}
+
+pub enum BottomAction {
+    Select(usize),
+    CopyFirstTexture(usize),
+    ExportFirstTexture(usize),
+    ExportAllTextures(usize),
+}
+
 /// 绘制左侧同文件多图缩略图栏（仅在 textures.len() > 1 时调用，类似 macOS 预览.app）
 pub fn show_sidebar_strip(
     root_ui: &mut egui::Ui,
     textures: &[TextureDescriptor],
     selected_idx: usize,
     thumbs: &HashMap<usize, SidebarThumb>,
+    lang: Lang,
     dark_mode: bool,
     show_checkerboard: bool,
-) -> Option<usize> {
+) -> Option<SidebarAction> {
     let ctx = root_ui.ctx().clone();
-    let mut clicked = None;
+    let mut action = None;
     let accent = ctx.global_style().visuals.selection.bg_fill;
     let subtle = ctx.global_style().visuals.weak_text_color();
 
@@ -103,16 +120,33 @@ pub fn show_sidebar_strip(
                             ui.allocate_exact_size(Vec2::new(item_w, card_h), Sense::click());
 
                         if resp.clicked() {
-                            clicked = Some(idx);
+                            action = Some(SidebarAction::Select(idx));
                         }
+                        let is_hovered = resp.hovered();
                         let resp = resp.on_hover_text(format!(
                             "{}\n{} × {} ({})",
                             desc.name, desc.width, desc.height, desc.format_name
                         ));
+                        resp.context_menu(|ui| {
+                            style_context_menu(ui);
+                            if ui.button(lang.copy_image()).clicked() {
+                                action = Some(SidebarAction::CopyTexture(idx));
+                                ui.close();
+                            }
+                            if ui.button(lang.export_png()).clicked() {
+                                action = Some(SidebarAction::ExportTexture(idx));
+                                ui.close();
+                            }
+                            ui.separator();
+                            if ui.button(lang.export_all_png()).clicked() {
+                                action = Some(SidebarAction::ExportAllTextures);
+                                ui.close();
+                            }
+                        });
 
                         let bg = if is_selected {
                             accent.linear_multiply(0.18)
-                        } else if resp.hovered() {
+                        } else if is_hovered {
                             ui.visuals().widgets.hovered.bg_fill.linear_multiply(0.45)
                         } else {
                             Color32::TRANSPARENT
@@ -191,11 +225,11 @@ pub fn show_sidebar_strip(
                 });
         });
 
-    clicked
+    action
 }
 
 pub struct BottomStripOutput {
-    pub clicked: Option<usize>,
+    pub action: Option<BottomAction>,
     pub visible_start: usize,
     pub visible_end: usize,
     pub load_candidates: Vec<(usize, PathBuf)>,
@@ -206,14 +240,16 @@ pub fn show_bottom_strip(
     root_ui: &mut egui::Ui,
     siblings: &[PathBuf],
     current_idx: usize,
+    current_tex_count: Option<usize>,
     cache: &mut HashMap<usize, BottomThumbState>,
     tick: &mut u64,
     scroll_to_current: &mut bool,
+    lang: Lang,
     dark_mode: bool,
     show_checkerboard: bool,
 ) -> BottomStripOutput {
     let ctx = root_ui.ctx().clone();
-    let mut clicked = None;
+    let mut action = None;
     let mut visible_start = 0usize;
     let mut visible_end = 0usize;
     let mut load_candidates = Vec::new();
@@ -275,7 +311,7 @@ pub fn show_bottom_strip(
                         Sense::click(),
                     );
                     if resp.clicked() {
-                        clicked = Some(idx);
+                        action = Some(BottomAction::Select(idx));
                     }
 
                     let file_name = path
@@ -283,7 +319,51 @@ pub fn show_bottom_strip(
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
                     let is_hovered = resp.hovered();
-                    resp.on_hover_text(&file_name);
+                    let resp = resp.on_hover_text(&file_name);
+
+                    let known_tex_count = if idx == current_idx {
+                        current_tex_count.or_else(|| match cache.get(&idx) {
+                            Some(BottomThumbState::Loaded { texture_count, .. }) => {
+                                Some(*texture_count)
+                            }
+                            _ => None,
+                        })
+                    } else {
+                        match cache.get(&idx) {
+                            Some(BottomThumbState::Loaded { texture_count, .. }) => {
+                                Some(*texture_count)
+                            }
+                            _ => None,
+                        }
+                    };
+                    let is_failed = matches!(cache.get(&idx), Some(BottomThumbState::Failed { .. }));
+                    let can_export_single = !is_failed && !matches!(known_tex_count, Some(0));
+                    let can_export_all = known_tex_count.is_some_and(|c| c > 1);
+
+                    resp.context_menu(|ui| {
+                        style_context_menu(ui);
+                        if ui
+                            .add_enabled(can_export_single, egui::Button::new(lang.copy_image()))
+                            .clicked()
+                        {
+                            action = Some(BottomAction::CopyFirstTexture(idx));
+                            ui.close();
+                        }
+                        if ui
+                            .add_enabled(can_export_single, egui::Button::new(lang.export_png()))
+                            .clicked()
+                        {
+                            action = Some(BottomAction::ExportFirstTexture(idx));
+                            ui.close();
+                        }
+                        if can_export_all {
+                            ui.separator();
+                            if ui.button(lang.export_all_png()).clicked() {
+                                action = Some(BottomAction::ExportAllTextures(idx));
+                                ui.close();
+                            }
+                        }
+                    });
 
                     let is_selected = idx == current_idx;
 
@@ -441,7 +521,7 @@ pub fn show_bottom_strip(
         });
 
     BottomStripOutput {
-        clicked,
+        action,
         visible_start,
         visible_end,
         load_candidates,
