@@ -1,4 +1,4 @@
-import { defineComponent, nextTick, ref, watch } from "vue";
+import { defineComponent, nextTick, ref, Transition, watch } from "vue";
 
 import api from "@/client/api";
 import { globalCapture, modInfo, updateModInfo, updateMusicList } from "@/store/refs";
@@ -9,9 +9,11 @@ import { getMcmSectionPanelOverride } from './sectionPanelOverride';
 import { latestVersion, shouldShowUpdate, isMuModMode } from "./shouldShowUpdateController";
 import ModInstallDropdown from "@/views/ModManager/ModInstallDropdown";
 import { useI18n } from 'vue-i18n';
-import { Button, addToast, Radio } from '@munet/ui';
+import { Button, addToast, Radio, theme } from '@munet/ui';
 import { debounce } from 'perfect-debounce';
 import AquaMaiSignatureStatusDisplay from "./AquaMaiSignatureStatusDisplay";
+import BackupRestoreView from "./BackupRestoreView";
+import styles from "./ConfigEditor.module.sass";
 import { useAsyncState } from '@vueuse/core';
 import { aquaMaiConfig as config, configReadErr, configReadErrTitle, updateAquaMaiConfig, configJustLoaded, muModChannel, isBothModsPresent, updateMuModChannel } from "./refs";
 
@@ -20,6 +22,7 @@ export default defineComponent({
 
     const { t } = useI18n();
     const editorConfig = ref<EditorConfigDto>();
+    const showBackupRestore = ref(false);
     const { isLoading: installingMelonLoader, execute: installMelonLoader } = useAsyncState(async () => {
       await api.InstallMelonLoader()
       await updateModInfo()
@@ -29,15 +32,36 @@ export default defineComponent({
     })
 
 
+    // 串行化保存请求，避免慢保存（含曲库扫描）期间再次修改导致并发乱序覆盖
+    let isSaving = false;
+    let hasPendingSave = false;
+    let activeSavePromise: Promise<void> | null = null;
     const saveImpl = async () => {
-      if (!editorConfig.value) return;
-      try {
-        await api.SetAquaMaiConfig(toSaveDto(editorConfig.value))
-        await updateMusicList()
-        addToast({ message: t('music.save.saveSuccess'), type: 'success' })
-      } catch (e) {
-        globalCapture(e, t('mod.saveConfigFailed'))
+      if (isSaving) {
+        hasPendingSave = true;
+        await activeSavePromise;
+        return;
       }
+      isSaving = true;
+      activeSavePromise = (async () => {
+        try {
+          do {
+            hasPendingSave = false;
+            if (!editorConfig.value) return;
+            try {
+              await api.SetAquaMaiConfig(toSaveDto(editorConfig.value))
+              await updateMusicList()
+              addToast({ message: t('music.save.saveSuccess'), type: 'success' })
+            } catch (e) {
+              globalCapture(e, t('mod.saveConfigFailed'))
+            }
+          } while (hasPendingSave);
+        } finally {
+          isSaving = false;
+          activeSavePromise = null;
+        }
+      })();
+      await activeSavePromise;
     }
     const save = debounce(saveImpl, 2000);
 
@@ -91,6 +115,12 @@ export default defineComponent({
     watch(localMuModChannel, (v) => {
       if (v !== muModChannel.value) {
         updateMuModChannel(v);
+      }
+    });
+
+    watch([editorConfig, isBothModsPresent], ([cfg, conflict]) => {
+      if (!cfg || conflict) {
+        showBackupRestore.value = false;
       }
     });
 
@@ -169,6 +199,19 @@ export default defineComponent({
                 <Radio k={'fast'} v-model:value={localMuModChannel.value}>{t('mod.mumodChannelFast')}</Radio>
               </div>
             )}
+            {editorConfig.value && !isBothModsPresent.value && (
+              <span
+                class={[theme.value.lc, 'fl cursor-pointer ml-auto mr-1 shrink-0 select-none inline-flex items-center gap-1 z-0']}
+                onClick={() => { showBackupRestore.value = !showBackupRestore.value; }}
+              >
+                {showBackupRestore.value ? (
+                  <>
+                    <span class="i-mdi-arrow-left" />
+                    <span>{t('common.back')}</span>
+                  </>
+                ) : t('mod.backup.title')}
+              </span>
+            )}
           </div>
           {isBothModsPresent.value && (
             <div class="flex flex-col gap-2 p-4 bg-orange-50 border border-orange-200 border-solid rounded-xl">
@@ -180,7 +223,21 @@ export default defineComponent({
               </div>
             </div>
           )}
-          {!isBothModsPresent.value && editorPart}
+          {!isBothModsPresent.value && (
+            <div class="flex-1 min-h-0 relative of-hidden">
+              <Transition name={showBackupRestore.value ? 'mod-slide-forward' : 'mod-slide-backward'}>
+                {showBackupRestore.value && editorConfig.value ? (
+                  <div key="backup" class={styles.pane}>
+                    <BackupRestoreView config={editorConfig.value} />
+                  </div>
+                ) : (
+                  <div key="editor" class={styles.pane}>
+                    {editorPart}
+                  </div>
+                )}
+              </Transition>
+            </div>
+          )}
         </div>}
       </div>
     };

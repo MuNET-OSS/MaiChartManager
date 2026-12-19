@@ -107,6 +107,22 @@ export interface AppVersionResult {
   export?: boolean;
 }
 
+export interface AquaMaiConfigBackupDto {
+  fileName?: string | null;
+  /** @format date-time */
+  timestamp?: string;
+  sectionOverrides?: Record<string, boolean>;
+  entryOverrides?: Record<string, any>;
+  parseError?: string | null;
+}
+
+export interface AquaMaiConfigBackupPageDto {
+  items?: AquaMaiConfigBackupDto[] | null;
+  /** @format int32 */
+  totalCount?: number;
+  hasMore?: boolean;
+}
+
 export interface AquaMaiHints {
   touchPort1p?: string | null;
   touchPort2p?: string | null;
@@ -918,7 +934,7 @@ export class HttpClient<SecurityDataType = unknown> {
 }
 
 /**
- * @title MaiChartManager
+ * @title MaiChartManager.GenClient
  * @version 1.0
  */
 export class Api<
@@ -1460,6 +1476,38 @@ export class Api<
     ) =>
       this.request<ConfigDto, any>({
         path: `/MaiChartManagerServlet/GetAquaMaiConfigApi`,
+        method: "GET",
+        query: query,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Configuration
+     * @name GetAquaMaiConfigBackups
+     * @request GET:/MaiChartManagerServlet/GetAquaMaiConfigBackupsApi
+     */
+    GetAquaMaiConfigBackups: (
+      query?: {
+        /** @default false */
+        skipSignatureCheck?: boolean;
+        /**
+         * @format int32
+         * @default 0
+         */
+        offset?: number;
+        /**
+         * @format int32
+         * @default 30
+         */
+        limit?: number;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<AquaMaiConfigBackupPageDto, any>({
+        path: `/MaiChartManagerServlet/GetAquaMaiConfigBackupsApi`,
         method: "GET",
         query: query,
         format: "json",

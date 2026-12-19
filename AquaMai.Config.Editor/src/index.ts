@@ -1,8 +1,10 @@
 export { AquaMaiConfigurator } from './components/AquaMaiConfigurator';
 export {
   ConfigEntry,
+  formatConfigEntryValue,
   optionsIoKeyMap,
   optionsKeyCodeOrName,
+  optionsSoundChannel,
   optionsVKCode,
 } from './components/ConfigEntry';
 export { ConfigSection } from './components/ConfigSection';
