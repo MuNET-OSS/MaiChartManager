@@ -11,13 +11,44 @@ namespace MaiChartManager.Controllers.Mod;
 [Route("MaiChartManagerServlet/[action]Api")]
 public class InstallationController(StaticSettings settings, ILogger<InstallationController> logger, MuModService muModService) : ControllerBase
 {
+    private const string RecommendedMelonLoaderVersion = "0.6.4";
     private static string judgeDisplay4BPath = Path.Combine(StaticSettings.exeDir, "Resources", "JudgeDisplay4B");
 
     [HttpGet]
     public bool IsMelonInstalled()
     {
-        return System.IO.File.Exists(Path.Combine(StaticSettings.GamePath, "version.dll"))
-            && Directory.Exists(Path.Combine(StaticSettings.GamePath, "MelonLoader"));
+        return System.IO.File.Exists(ModPaths.MelonLoaderVersionDllPath)
+            && Directory.Exists(ModPaths.MelonLoaderDirPath);
+    }
+
+    [NonAction]
+    private (string? Version, bool IsRecommended) GetMelonLoaderVersionInfo()
+    {
+        if (!IsMelonInstalled()) return (null, false);
+
+        var dllPath = System.IO.File.Exists(ModPaths.MelonLoaderDllPath)
+            ? ModPaths.MelonLoaderDllPath
+            : System.IO.File.Exists(ModPaths.MelonLoaderLegacyDllPath)
+                ? ModPaths.MelonLoaderLegacyDllPath
+                : null;
+        if (dllPath is null) return (null, false);
+
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(dllPath);
+            // Linux 上 .NET 的 FileVersionInfo 会把 MelonLoader 的 ProductVersion 读成四段 "0.6.4.0"，
+            // 而 FileVersion 在双平台均为 "0.6.4"，因此优先取 FileVersion 保持比对一致。
+            var version = (!string.IsNullOrWhiteSpace(info.FileVersion) ? info.FileVersion : info.ProductVersion)?.Trim();
+            var isRecommended = dllPath == ModPaths.MelonLoaderDllPath
+                && string.Equals(version, RecommendedMelonLoaderVersion, StringComparison.Ordinal)
+                && info.ProductVersion?.Contains('-') != true;
+            return (version, isRecommended);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "读取 MelonLoader 版本失败：{Path}", dllPath);
+            return (null, false);
+        }
     }
 
     [HttpGet]
@@ -28,6 +59,8 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
 
     public record GameModInfo(
         bool MelonLoaderInstalled,
+        string? MelonLoaderVersion,
+        bool IsMelonLoaderRecommendedVersion,
         bool AquaMaiInstalled,
         string AquaMaiVersion,
         bool IsJudgeDisplay4BInstalled,
@@ -72,8 +105,12 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
             muModCacheVersion = muModService.GetCacheInfo();
         }
 
+        var (melonLoaderVersion, isMelonLoaderRecommendedVersion) = GetMelonLoaderVersionInfo();
+
         return new GameModInfo(
             IsMelonInstalled(),
+            melonLoaderVersion,
+            isMelonLoaderRecommendedVersion,
             aquaMaiInstalled,
             aquaMaiVersion,
             GetIsJudgeDisplay4BInstalled(),
@@ -191,6 +228,28 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
         }
     }
 
+    [NonAction]
+    private static void ExtractMelonLoader()
+    {
+        var zipPath = Path.Combine(StaticSettings.exeDir, "MelonLoader.x64.zip");
+        if (!System.IO.File.Exists(zipPath))
+        {
+            throw new FileNotFoundException("未找到 MelonLoader 安装包", zipPath);
+        }
+
+        using var s = System.IO.File.OpenRead(zipPath);
+        using var zip = new ZipArchive(s, ZipArchiveMode.Read);
+        foreach (var entry in zip.Entries)
+        {
+            if (entry.Name == "NOTICE.txt" || string.IsNullOrEmpty(entry.Name))
+                continue;
+
+            var destPath = Path.Combine(StaticSettings.GamePath, entry.FullName);
+            Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+            entry.ExtractToFile(destPath, true);
+        }
+    }
+
     [HttpPost]
     public void InstallMelonLoader()
     {
@@ -200,16 +259,34 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
             return;
         }
 
-        using var s = System.IO.File.OpenRead(Path.Combine(StaticSettings.exeDir, "MelonLoader.x64.zip"));
-        var zip = new ZipArchive(s, ZipArchiveMode.Read);
-        foreach (var entry in zip.Entries)
-        {
-            if (entry.Name == "NOTICE.txt")
-                continue;
+        ExtractMelonLoader();
+    }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(StaticSettings.GamePath, entry.FullName)));
-            entry.ExtractToFile(Path.Combine(StaticSettings.GamePath, entry.FullName), true);
+    [HttpPost]
+    public void ReinstallMelonLoader()
+    {
+        // 先校验安装包存在，避免缺失安装包时误删已有 MelonLoader
+        var zipPath = Path.Combine(StaticSettings.exeDir, "MelonLoader.x64.zip");
+        if (!System.IO.File.Exists(zipPath))
+        {
+            throw new FileNotFoundException("未找到 MelonLoader 安装包", zipPath);
         }
+
+        // 先删 DLL 再删目录：若游戏正在运行占用 DLL，可在删除 MelonLoader 目录前尽早失败
+        if (System.IO.File.Exists(ModPaths.MelonLoaderVersionDllPath))
+        {
+            System.IO.File.Delete(ModPaths.MelonLoaderVersionDllPath);
+        }
+        if (System.IO.File.Exists(ModPaths.MelonLoaderDobbyDllPath))
+        {
+            System.IO.File.Delete(ModPaths.MelonLoaderDobbyDllPath);
+        }
+        if (Directory.Exists(ModPaths.MelonLoaderDirPath))
+        {
+            Directory.Delete(ModPaths.MelonLoaderDirPath, true);
+        }
+
+        ExtractMelonLoader();
     }
 
     [HttpPost]
