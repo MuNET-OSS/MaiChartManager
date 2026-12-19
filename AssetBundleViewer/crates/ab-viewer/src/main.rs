@@ -601,17 +601,31 @@ impl ViewerApp {
             .clicked()
     }
 
+    fn style_context_menu(ui: &mut egui::Ui) {
+        ui.set_min_width(156.0);
+        let style = ui.style_mut();
+        style.spacing.item_spacing = Vec2::new(8.0, 4.0);
+        style.spacing.button_padding = Vec2::new(10.0, 5.0);
+        style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+        style.visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
+        style.visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
+        style.visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
+        style.visuals.widgets.open.corner_radius = egui::CornerRadius::ZERO;
+    }
+
     fn show_floating_controls(&mut self, ctx: &egui::Context, canvas_rect: Rect, dark_mode: bool) {
-        if self.siblings.len() <= 1 && self.active_tex.is_none() {
+        if self.current_path.is_none() && self.siblings.len() <= 1 {
             return;
         }
 
+        let has_image = self.active_tex.is_some();
         let frame = Self::floating_panel_frame(dark_mode, egui::Margin::symmetric(10, 6));
         egui::Area::new(egui::Id::unique("ab_floating_controls"))
             .order(egui::Order::Foreground)
             .fixed_pos(egui::pos2(canvas_rect.center().x, canvas_rect.bottom() - 14.0))
             .pivot(egui::Align2::CENTER_BOTTOM)
             .show(ctx, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 frame.show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
@@ -625,13 +639,17 @@ impl ViewerApp {
                             ) {
                                 self.select_sibling(self.current_ab_idx - 1, ctx);
                             }
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{} / {}",
-                                    self.current_ab_idx + 1,
-                                    self.siblings.len()
-                                ))
-                                .size(13.0),
+                            let max_digits = self.siblings.len().to_string().len();
+                            let counter_w = (max_digits * 2 + 3) as f32 * 7.8 + 8.0;
+                            let counter_text = format!(
+                                "{} / {}",
+                                self.current_ab_idx + 1,
+                                self.siblings.len()
+                            );
+                            ui.add_sized(
+                                [counter_w, 34.0],
+                                egui::Label::new(egui::RichText::new(counter_text).size(13.0))
+                                    .extend(),
                             );
                             if Self::floating_icon_button(
                                 ui,
@@ -641,100 +659,103 @@ impl ViewerApp {
                             ) {
                                 self.select_sibling(self.current_ab_idx + 1, ctx);
                             }
-                        }
-
-                        if self.siblings.len() > 1 && self.active_tex.is_some() {
                             ui.separator();
                         }
 
-                        if self.active_tex.is_some() {
-                            if Self::floating_icon_button(
-                                ui,
-                                "↺",
-                                self.lang.rotate_ccw(),
-                                true,
-                            ) {
-                                self.transform.rotate_ccw();
-                                if self.fit_mode {
-                                    self.update_fit_zoom();
-                                }
+                        // 切换文件瞬间保持旋转/缩放按钮占位不卸载，避免整条控制栏宽度闪动
+                        if Self::floating_icon_button(
+                            ui,
+                            "↺",
+                            self.lang.rotate_ccw(),
+                            has_image,
+                        ) {
+                            self.transform.rotate_ccw();
+                            if self.fit_mode {
+                                self.update_fit_zoom();
                             }
-                            if Self::floating_icon_button(
-                                ui,
-                                "↻",
-                                self.lang.rotate_cw(),
-                                true,
-                            ) {
-                                self.transform.rotate_cw();
-                                if self.fit_mode {
-                                    self.update_fit_zoom();
-                                }
+                        }
+                        if Self::floating_icon_button(
+                            ui,
+                            "↻",
+                            self.lang.rotate_cw(),
+                            has_image,
+                        ) {
+                            self.transform.rotate_cw();
+                            if self.fit_mode {
+                                self.update_fit_zoom();
                             }
-                            if Self::floating_icon_button(
-                                ui,
-                                "⇄",
-                                self.lang.flip_h(),
-                                true,
-                            ) {
-                                self.transform.toggle_flip_h();
-                            }
-                            if Self::floating_icon_button(
-                                ui,
-                                "⇅",
-                                self.lang.flip_v(),
-                                true,
-                            ) {
-                                self.transform.toggle_flip_v();
-                            }
+                        }
+                        if Self::floating_icon_button(
+                            ui,
+                            "⇄",
+                            self.lang.flip_h(),
+                            has_image,
+                        ) {
+                            self.transform.toggle_flip_h();
+                        }
+                        if Self::floating_icon_button(
+                            ui,
+                            "⇅",
+                            self.lang.flip_v(),
+                            has_image,
+                        ) {
+                            self.transform.toggle_flip_v();
+                        }
 
-                            ui.separator();
-                            if Self::floating_icon_button(
-                                ui,
-                                "−",
-                                self.lang.zoom_out(),
-                                true,
-                            ) {
-                                self.zoom_by_factor(0.8, Vec2::ZERO);
-                            }
-                            let pct_btn = egui::Button::new(
-                                egui::RichText::new(format!("{:.0}%", self.zoom * 100.0)).size(13.0),
-                            )
+                        ui.separator();
+                        if Self::floating_icon_button(
+                            ui,
+                            "−",
+                            self.lang.zoom_out(),
+                            has_image,
+                        ) {
+                            self.zoom_by_factor(0.8, Vec2::ZERO);
+                        }
+                        let pct_text = if has_image {
+                            format!("{:.0}%", self.zoom * 100.0)
+                        } else {
+                            "—".to_owned()
+                        };
+                        let pct_btn = egui::Button::new(egui::RichText::new(pct_text).size(13.0))
                             .min_size(Vec2::new(54.0, 34.0))
                             .corner_radius(egui::CornerRadius::same(8))
                             .fill(Color32::TRANSPARENT);
-                            let pct_tip = if self.fit_mode {
-                                self.lang.actual_size()
+                        let pct_tip = if self.fit_mode {
+                            self.lang.actual_size()
+                        } else {
+                            self.lang.fit_window()
+                        };
+                        if ui
+                            .add_enabled(has_image, pct_btn)
+                            .on_hover_text(pct_tip)
+                            .clicked()
+                        {
+                            if self.fit_mode {
+                                self.fit_mode = false;
+                                self.zoom = 1.0;
+                                self.pan = Vec2::ZERO;
                             } else {
-                                self.lang.fit_window()
-                            };
-                            if ui.add(pct_btn).on_hover_text(pct_tip).clicked() {
-                                if self.fit_mode {
-                                    self.fit_mode = false;
-                                    self.zoom = 1.0;
-                                    self.pan = Vec2::ZERO;
-                                } else {
-                                    self.fit_mode = true;
-                                    self.update_fit_zoom();
-                                }
-                            }
-                            if Self::floating_icon_button(
-                                ui,
-                                "+",
-                                self.lang.zoom_in(),
-                                true,
-                            ) {
-                                self.zoom_by_factor(1.25, Vec2::ZERO);
-                            }
-                            let fit_btn = egui::Button::new(
-                                egui::RichText::new(self.lang.fit_window()).size(13.0),
-                            )
-                            .min_size(Vec2::new(0.0, 34.0))
-                            .corner_radius(egui::CornerRadius::same(8))
-                            .fill(Color32::TRANSPARENT);
-                            if ui.add(fit_btn).clicked() {
                                 self.fit_mode = true;
                                 self.update_fit_zoom();
                             }
+                        }
+                        if Self::floating_icon_button(
+                            ui,
+                            "+",
+                            self.lang.zoom_in(),
+                            has_image,
+                        ) {
+                            self.zoom_by_factor(1.25, Vec2::ZERO);
+                        }
+                        let fit_btn = egui::Button::new(
+                            egui::RichText::new(self.lang.fit_window()).size(13.0),
+                        )
+                        .min_size(Vec2::new(0.0, 34.0))
+                        .corner_radius(egui::CornerRadius::same(8))
+                        .fill(Color32::TRANSPARENT);
+                        if ui.add_enabled(has_image, fit_btn).clicked() {
+                            self.fit_mode = true;
+                            self.update_fit_zoom();
                         }
                     });
                 });
@@ -752,13 +773,17 @@ impl ViewerApp {
             .fixed_pos(egui::pos2(canvas_rect.right() - 14.0, canvas_rect.bottom() - 14.0))
             .pivot(egui::Align2::RIGHT_BOTTOM)
             .show(ctx, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 frame.show(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{}×{} {}",
-                            desc.width, desc.height, desc.format_name
-                        ))
-                        .size(12.5),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!(
+                                "{}×{} {}",
+                                desc.width, desc.height, desc.format_name
+                            ))
+                            .size(12.5),
+                        )
+                        .extend(),
                     );
                 });
             });
@@ -899,6 +924,7 @@ impl ViewerApp {
 
                 // 右键菜单
                 response.context_menu(|ui| {
+                    Self::style_context_menu(ui);
                     if self.current_path.is_some() {
                         let has_image = self.active_tex.is_some();
                         if ui
@@ -925,6 +951,7 @@ impl ViewerApp {
 
                     ui.separator();
                     ui.menu_button(self.lang.settings(), |ui| {
+                        Self::style_context_menu(ui);
                         let mut changed = false;
                         changed |= ui
                             .radio_value(
@@ -1142,8 +1169,13 @@ fn main() -> eframe::Result<()> {
         "AssetBundleViewer",
         options,
         Box::new(move |cc| {
-            // 跟随系统亮暗主题
+            // 跟随系统亮暗主题，并取消两套主题下的菜单外框圆角
             cc.egui_ctx.set_theme(egui::ThemePreference::System);
+            for theme in [egui::Theme::Dark, egui::Theme::Light] {
+                cc.egui_ctx.style_mut_of(theme, |style| {
+                    style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
+                });
+            }
             Ok(Box::new(ViewerApp::new(cc, initial_path)))
         }),
     )

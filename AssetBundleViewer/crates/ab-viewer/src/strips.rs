@@ -226,6 +226,7 @@ pub fn show_bottom_strip(
             // 让纯横向滚动条直接响应鼠标垂直滚轮
             ui.style_mut().always_scroll_the_only_direction = true;
 
+            let total_w = (siblings.len() as f32 * BOTTOM_STEP - BOTTOM_ITEM_GAP).max(0.0);
             let mut scroll = egui::ScrollArea::horizontal()
                 .auto_shrink([false, false])
                 .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded);
@@ -233,12 +234,13 @@ pub fn show_bottom_strip(
             if *scroll_to_current {
                 let target_x = current_idx as f32 * BOTTOM_STEP;
                 let view_w = ui.available_width();
-                let desired = (target_x - (view_w - BOTTOM_ITEM_W) * 0.5).max(0.0);
+                // 钳制到合法滚动范围，防止接近末尾时下发越界偏移触发回弹抽动
+                let max_offset = (total_w - view_w).max(0.0);
+                let desired = (target_x - (view_w - BOTTOM_ITEM_W) * 0.5).clamp(0.0, max_offset);
                 scroll = scroll.horizontal_scroll_offset(desired);
                 *scroll_to_current = false;
             }
 
-            let total_w = (siblings.len() as f32 * BOTTOM_STEP - BOTTOM_ITEM_GAP).max(0.0);
             let output = scroll.show_viewport(ui, |ui, viewport| {
                 let (strip_rect, _) = ui.allocate_exact_size(
                     Vec2::new(total_w, BOTTOM_ITEM_H + 4.0),
