@@ -122,7 +122,20 @@ public class ConfigurationController : ControllerBase
                 }
             }
 
-            await System.IO.File.WriteAllTextAsync(configPath, serializedConfig);
+            var configTempPath = $"{configPath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                await System.IO.File.WriteAllTextAsync(configTempPath, serializedConfig);
+                System.IO.File.Move(configTempPath, configPath, overwrite: true);
+            }
+            catch
+            {
+                if (System.IO.File.Exists(configTempPath))
+                {
+                    System.IO.File.Delete(configTempPath);
+                }
+                throw;
+            }
         }
         finally
         {
