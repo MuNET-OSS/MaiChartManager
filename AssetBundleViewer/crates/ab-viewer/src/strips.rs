@@ -1,0 +1,450 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::Instant;
+
+use ab_core::TextureDescriptor;
+use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, TextureHandle, Vec2, pos2};
+
+use crate::properties::fade_alpha;
+use crate::viewer::paint_checkerboard;
+
+pub const BOTTOM_ITEM_W: f32 = 82.0;
+pub const BOTTOM_ITEM_H: f32 = 80.0;
+pub const BOTTOM_ITEM_GAP: f32 = 6.0;
+pub const BOTTOM_STEP: f32 = BOTTOM_ITEM_W + BOTTOM_ITEM_GAP;
+pub const BOTTOM_LRU_CAP: usize = 160;
+const BOTTOM_PREFETCH_MARGIN: usize = 12;
+
+/// 左侧栏单张贴图的缩略图状态
+pub struct SidebarThumb {
+    pub texture: TextureHandle,
+    pub loaded_at: Instant,
+}
+
+/// 底部栏单个 AB 文件的缓存状态
+pub enum BottomThumbState {
+    Loaded {
+        texture_count: usize,
+        texture: Option<TextureHandle>,
+        loaded_at: Instant,
+        last_used: u64,
+    },
+    Failed {
+        last_used: u64,
+    },
+}
+
+impl BottomThumbState {
+    pub fn touch(&mut self, tick: u64) {
+        match self {
+            Self::Loaded { last_used, .. } | Self::Failed { last_used } => *last_used = tick,
+        }
+    }
+
+    pub fn last_used(&self) -> u64 {
+        match self {
+            Self::Loaded { last_used, .. } | Self::Failed { last_used } => *last_used,
+        }
+    }
+}
+
+/// 淘汰超出 LRU 上限的底部 GPU 缩略图纹理（优先保留当前选中项与可见项）
+pub fn evict_bottom_lru(
+    cache: &mut HashMap<usize, BottomThumbState>,
+    keep_start: usize,
+    keep_end: usize,
+    current_idx: usize,
+) {
+    if cache.len() <= BOTTOM_LRU_CAP {
+        return;
+    }
+    let mut candidates: Vec<(usize, u64)> = cache
+        .iter()
+        .filter(|&(idx, _)| *idx != current_idx && (*idx < keep_start || *idx >= keep_end))
+        .map(|(&idx, st)| (idx, st.last_used()))
+        .collect();
+    candidates.sort_by_key(|&(_, ts)| ts);
+    let to_remove = cache.len().saturating_sub(BOTTOM_LRU_CAP);
+    for (idx, _) in candidates.into_iter().take(to_remove) {
+        cache.remove(&idx);
+    }
+}
+
+/// 绘制左侧同文件多图缩略图栏（仅在 textures.len() > 1 时调用，类似 macOS 预览.app）
+pub fn show_sidebar_strip(
+    root_ui: &mut egui::Ui,
+    textures: &[TextureDescriptor],
+    selected_idx: usize,
+    thumbs: &HashMap<usize, SidebarThumb>,
+    dark_mode: bool,
+) -> Option<usize> {
+    let ctx = root_ui.ctx().clone();
+    let mut clicked = None;
+    let accent = ctx.global_style().visuals.selection.bg_fill;
+    let subtle = ctx.global_style().visuals.weak_text_color();
+
+    egui::Panel::left("ab_inner_textures_panel")
+        .resizable(true)
+        .default_size(126.0)
+        .size_range(96.0..=220.0)
+        .show(root_ui, |ui| {
+            ui.add_space(4.0);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let item_w = (ui.available_width() - 8.0).clamp(64.0, 196.0);
+                    let thumb_h = (item_w * 0.72).clamp(48.0, 128.0);
+
+                    for (idx, desc) in textures.iter().enumerate() {
+                        let is_selected = idx == selected_idx;
+                        let card_h = thumb_h + 22.0;
+                        let (rect, resp) =
+                            ui.allocate_exact_size(Vec2::new(item_w, card_h), Sense::click());
+
+                        if resp.clicked() {
+                            clicked = Some(idx);
+                        }
+                        let resp = resp.on_hover_text(format!(
+                            "{}\n{} × {} ({})",
+                            desc.name, desc.width, desc.height, desc.format_name
+                        ));
+
+                        let bg = if is_selected {
+                            accent.linear_multiply(0.18)
+                        } else if resp.hovered() {
+                            ui.visuals().widgets.hovered.bg_fill.linear_multiply(0.45)
+                        } else {
+                            Color32::TRANSPARENT
+                        };
+                        ui.painter().rect_filled(rect, CornerRadius::same(6), bg);
+
+                        let thumb_box = Rect::from_min_size(
+                            pos2(rect.left() + 6.0, rect.top() + 6.0),
+                            Vec2::new((rect.width() - 12.0).max(8.0), (thumb_h - 6.0).max(8.0)),
+                        );
+
+                        // 未加载或淡入阶段都保留透明棋盘格底
+                        paint_checkerboard(ui.painter(), thumb_box, dark_mode, 8.0);
+
+                        if let Some(entry) = thumbs.get(&idx) {
+                            let alpha = fade_alpha(entry.loaded_at, &ctx);
+                            let tsize = entry.texture.resolution_vec2();
+                            let fit = fit_rect_in(thumb_box, tsize.x, tsize.y);
+                            let tint = Color32::from_white_alpha((alpha * 255.0).round() as u8);
+                            ui.painter().image(
+                                entry.texture.id(),
+                                fit,
+                                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                                tint,
+                            );
+                        }
+
+                        let stroke = if is_selected {
+                            Stroke::new(2.0, accent)
+                        } else {
+                            Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color)
+                        };
+                        ui.painter().rect_stroke(
+                            thumb_box,
+                            CornerRadius::same(2),
+                            stroke,
+                            StrokeKind::Outside,
+                        );
+
+                        // 精简显示贴图名称，超出宽度截断
+                        let label_text = format!("{}. {}", idx + 1, desc.name);
+                        let text_pos = pos2(rect.center().x, thumb_box.bottom() + 9.0);
+                        let max_text_w = rect.width() - 8.0;
+                        let galley = ui.painter().layout(
+                            label_text,
+                            egui::FontId::proportional(11.0),
+                            if is_selected {
+                                ui.visuals().strong_text_color()
+                            } else {
+                                subtle
+                            },
+                            f32::INFINITY,
+                        );
+                        let clip = ui.painter().with_clip_rect(Rect::from_center_size(
+                            text_pos,
+                            Vec2::new(max_text_w, 16.0),
+                        ));
+                        let draw_x = if galley.size().x <= max_text_w {
+                            text_pos.x - galley.size().x * 0.5
+                        } else {
+                            rect.left() + 4.0
+                        };
+                        clip.galley(
+                            pos2(draw_x, text_pos.y - galley.size().y * 0.5),
+                            galley,
+                            Color32::WHITE,
+                        );
+
+                        ui.add_space(4.0);
+                    }
+                });
+        });
+
+    clicked
+}
+
+pub struct BottomStripOutput {
+    pub clicked: Option<usize>,
+    pub visible_start: usize,
+    pub visible_end: usize,
+    pub load_candidates: Vec<(usize, PathBuf)>,
+}
+
+/// 底部同目录 AssetBundle 虚拟化横向缩略图栏
+pub fn show_bottom_strip(
+    root_ui: &mut egui::Ui,
+    siblings: &[PathBuf],
+    current_idx: usize,
+    cache: &mut HashMap<usize, BottomThumbState>,
+    tick: &mut u64,
+    scroll_to_current: &mut bool,
+    dark_mode: bool,
+) -> BottomStripOutput {
+    let ctx = root_ui.ctx().clone();
+    let mut clicked = None;
+    let mut visible_start = 0usize;
+    let mut visible_end = 0usize;
+    let mut load_candidates = Vec::new();
+    let accent = ctx.global_style().visuals.selection.bg_fill;
+
+    egui::Panel::bottom("ab_siblings_panel")
+        .exact_size(BOTTOM_ITEM_H + 18.0)
+        .resizable(false)
+        .show(root_ui, |ui| {
+            let mut scroll = egui::ScrollArea::horizontal()
+                .auto_shrink([false, false])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded);
+
+            if *scroll_to_current {
+                let target_x = current_idx as f32 * BOTTOM_STEP;
+                let view_w = ui.available_width();
+                let desired = (target_x - (view_w - BOTTOM_ITEM_W) * 0.5).max(0.0);
+                scroll = scroll.horizontal_scroll_offset(desired);
+                *scroll_to_current = false;
+            }
+
+            let total_w = (siblings.len() as f32 * BOTTOM_STEP - BOTTOM_ITEM_GAP).max(0.0);
+            let output = scroll.show_viewport(ui, |ui, viewport| {
+                let (strip_rect, _) = ui.allocate_exact_size(
+                    Vec2::new(total_w, BOTTOM_ITEM_H + 4.0),
+                    Sense::hover(),
+                );
+
+                if siblings.is_empty() {
+                    return;
+                }
+
+                let first_vis = (viewport.left() / BOTTOM_STEP).floor().max(0.0) as usize;
+                let last_vis =
+                    ((viewport.right() / BOTTOM_STEP).ceil().max(0.0) as usize + 1).min(siblings.len());
+
+                visible_start = first_vis.saturating_sub(BOTTOM_PREFETCH_MARGIN);
+                visible_end = (last_vis + BOTTOM_PREFETCH_MARGIN).min(siblings.len());
+
+                *tick = tick.wrapping_add(1);
+                let cur_tick = *tick;
+
+                // 仅绘制当前可视窗口内的卡片（1700+ 文件目录依然 O(可见数量)）
+                for idx in first_vis..last_vis {
+                    let path = &siblings[idx];
+                    let x = strip_rect.left() + idx as f32 * BOTTOM_STEP;
+                    let card_rect = Rect::from_min_size(
+                        pos2(x, strip_rect.top() + 2.0),
+                        Vec2::new(BOTTOM_ITEM_W, BOTTOM_ITEM_H),
+                    );
+                    let resp = ui.interact(
+                        card_rect,
+                        ui.scope_id().with(("ab-sib", idx)),
+                        Sense::click(),
+                    );
+                    if resp.clicked() {
+                        clicked = Some(idx);
+                    }
+
+                    let file_name = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let is_hovered = resp.hovered();
+                    resp.on_hover_text(&file_name);
+
+                    let is_selected = idx == current_idx;
+
+                    // 给多图堆叠卡片留出右上方偏移空间
+                    let thumb_area = Rect::from_min_size(
+                        pos2(card_rect.left() + 8.0, card_rect.top() + 7.0),
+                        Vec2::new(BOTTOM_ITEM_W - 18.0, BOTTOM_ITEM_H - 28.0),
+                    );
+
+                    let (tex_count, tex_opt, alpha) = if let Some(st) = cache.get_mut(&idx) {
+                        st.touch(cur_tick);
+                        match st {
+                            BottomThumbState::Loaded {
+                                texture_count,
+                                texture,
+                                loaded_at,
+                                ..
+                            } => {
+                                let a = fade_alpha(*loaded_at, &ctx);
+                                (*texture_count, texture.as_ref(), a)
+                            }
+                            BottomThumbState::Failed { .. } => (0, None, 1.0),
+                        }
+                    } else {
+                        (0, None, 0.0)
+                    };
+
+                    if is_selected {
+                        ui.painter().rect_filled(
+                            card_rect,
+                            CornerRadius::same(6),
+                            accent.linear_multiply(0.18),
+                        );
+                    } else if is_hovered {
+                        ui.painter().rect_filled(
+                            card_rect,
+                            CornerRadius::same(6),
+                            ui.visuals().widgets.hovered.bg_fill.linear_multiply(0.45),
+                        );
+                    }
+
+                    // 多图 AB：在主缩略图背后绘制两层错位叠放卡片，直观表示堆叠
+                    let border_col = if is_selected {
+                        accent
+                    } else {
+                        ui.visuals().widgets.noninteractive.bg_stroke.color
+                    };
+                    if tex_count > 1 {
+                        let back_fill = if dark_mode {
+                            Color32::from_gray(52)
+                        } else {
+                            Color32::from_gray(222)
+                        };
+                        let mid_fill = if dark_mode {
+                            Color32::from_gray(64)
+                        } else {
+                            Color32::from_gray(238)
+                        };
+                        let layer2 = thumb_area.translate(Vec2::new(6.0, -5.0));
+                        let layer1 = thumb_area.translate(Vec2::new(3.0, -2.5));
+                        ui.painter().rect_filled(layer2, CornerRadius::same(2), back_fill);
+                        ui.painter().rect_stroke(
+                            layer2,
+                            CornerRadius::same(2),
+                            Stroke::new(1.0, border_col.linear_multiply(0.65)),
+                            StrokeKind::Outside,
+                        );
+                        ui.painter().rect_filled(layer1, CornerRadius::same(2), mid_fill);
+                        ui.painter().rect_stroke(
+                            layer1,
+                            CornerRadius::same(2),
+                            Stroke::new(1.0, border_col.linear_multiply(0.8)),
+                            StrokeKind::Outside,
+                        );
+                    }
+
+                    // 未加载完成时保持透明棋盘格占位；加载完成后在其上淡入
+                    paint_checkerboard(ui.painter(), thumb_area, dark_mode, 7.0);
+
+                    if let Some(tex) = tex_opt {
+                        let tsize = tex.resolution_vec2();
+                        let fit = fit_rect_in(thumb_area, tsize.x, tsize.y);
+                        let tint = Color32::from_white_alpha((alpha * 255.0).round() as u8);
+                        ui.painter().image(
+                            tex.id(),
+                            fit,
+                            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                            tint,
+                        );
+                    } else if cache.contains_key(&idx) {
+                        // 已完成探测但无 Texture2D：画简洁的斜线/空框标记
+                        let muted = ui.visuals().weak_text_color();
+                        ui.painter().line_segment(
+                            [thumb_area.left_top(), thumb_area.right_bottom()],
+                            Stroke::new(1.0, muted.linear_multiply(0.55)),
+                        );
+                        ui.painter().line_segment(
+                            [thumb_area.right_top(), thumb_area.left_bottom()],
+                            Stroke::new(1.0, muted.linear_multiply(0.55)),
+                        );
+                    }
+
+                    ui.painter().rect_stroke(
+                        thumb_area,
+                        CornerRadius::same(2),
+                        Stroke::new(if is_selected { 2.0 } else { 1.0 }, border_col),
+                        StrokeKind::Outside,
+                    );
+
+                    // 文件名（去掉常见扩展名更清爽，过长截断）
+                    let short_name = strip_bundle_ext(&file_name);
+                    let label_rect = Rect::from_min_max(
+                        pos2(card_rect.left() + 3.0, thumb_area.bottom() + 2.0),
+                        pos2(card_rect.right() - 3.0, card_rect.bottom() - 2.0),
+                    );
+                    let galley = ui.painter().layout(
+                        short_name.to_owned(),
+                        egui::FontId::proportional(10.5),
+                        if is_selected {
+                            ui.visuals().strong_text_color()
+                        } else {
+                            ui.visuals().weak_text_color()
+                        },
+                        f32::INFINITY,
+                    );
+                    let clip = ui.painter().with_clip_rect(label_rect);
+                    let draw_x = if galley.size().x <= label_rect.width() {
+                        label_rect.center().x - galley.size().x * 0.5
+                    } else {
+                        label_rect.left()
+                    };
+                    clip.galley(
+                        pos2(draw_x, label_rect.center().y - galley.size().y * 0.5),
+                        galley,
+                        Color32::WHITE,
+                    );
+                }
+            });
+            let _ = output;
+
+            // 先按距离可视中心由近及远收集未缓存的候选文件，确保优先加载眼前相邻的 AB
+            let center = (visible_start + visible_end) / 2;
+            let mut order: Vec<usize> = (visible_start..visible_end).collect();
+            order.sort_by_key(|&i| i.abs_diff(center));
+            for idx in order {
+                if !cache.contains_key(&idx) {
+                    load_candidates.push((idx, siblings[idx].clone()));
+                }
+            }
+        });
+
+    BottomStripOutput {
+        clicked,
+        visible_start,
+        visible_end,
+        load_candidates,
+    }
+}
+
+fn fit_rect_in(bounds: Rect, w: f32, h: f32) -> Rect {
+    if w <= 0.0 || h <= 0.0 {
+        return bounds;
+    }
+    let scale = (bounds.width() / w).min(bounds.height() / h);
+    let size = Vec2::new(w * scale, h * scale);
+    Rect::from_center_size(bounds.center(), size)
+}
+
+fn strip_bundle_ext(name: &str) -> &str {
+    for ext in [".assetbundle", ".unity3d", ".bundle", ".ab"] {
+        if name.len() > ext.len() && name[name.len() - ext.len()..].eq_ignore_ascii_case(ext) {
+            return &name[..name.len() - ext.len()];
+        }
+    }
+    name
+}
