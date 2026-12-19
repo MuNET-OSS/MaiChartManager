@@ -1,5 +1,10 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
 use ab_core::DecodedTexture;
 use eframe::egui::{self, Color32, ColorImage, Mesh, Pos2, Rect, TextureHandle, TextureOptions, Vec2, pos2};
+
+static NEXT_TEXTURE_UID: AtomicU64 = AtomicU64::new(1);
 
 /// 图像几何变换状态（旋转 + 翻转）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -101,6 +106,8 @@ impl ImageTransform {
 
 /// 当前主画布的图像纹理缓存（按需上传 MipChain 中的某一层）
 pub struct ActiveTexture {
+    uid: u64,
+    pub loaded_at: Instant,
     pub decoded: DecodedTexture,
     mip_handles: Vec<Option<TextureHandle>>,
     nearest_handle: Option<TextureHandle>,
@@ -110,6 +117,8 @@ impl ActiveTexture {
     pub fn new(decoded: DecodedTexture) -> Self {
         let len = decoded.mip_chain.levels.len();
         Self {
+            uid: NEXT_TEXTURE_UID.fetch_add(1, Ordering::Relaxed),
+            loaded_at: Instant::now(),
             decoded,
             mip_handles: vec![None; len],
             nearest_handle: None,
@@ -132,7 +141,7 @@ impl ActiveTexture {
                     &lvl.premul_rgba,
                 );
                 self.nearest_handle = Some(ctx.load_texture(
-                    "ab-main-nearest",
+                    format!("ab-main-{}-nearest", self.uid),
                     img,
                     TextureOptions::NEAREST,
                 ));
@@ -151,7 +160,7 @@ impl ActiveTexture {
                 &lvl.premul_rgba,
             );
             self.mip_handles[level] = Some(ctx.load_texture(
-                format!("ab-main-mip-{level}"),
+                format!("ab-main-{}-mip-{level}", self.uid),
                 img,
                 TextureOptions::LINEAR,
             ));
@@ -160,12 +169,28 @@ impl ActiveTexture {
     }
 }
 
-/// 在指定矩形内绘制适应亮暗主题的透明棋盘格
-pub fn paint_checkerboard(painter: &egui::Painter, rect: Rect, dark_mode: bool, tile: f32) {
+/// 在指定矩形内绘制适应亮暗主题的透明棋盘格（支持整体 alpha 淡入淡出）
+pub fn paint_checkerboard_alpha(
+    painter: &egui::Painter,
+    rect: Rect,
+    dark_mode: bool,
+    tile: f32,
+    alpha: f32,
+) {
+    let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    if a == 0 {
+        return;
+    }
     let (c1, c2) = if dark_mode {
-        (Color32::from_gray(44), Color32::from_gray(58))
+        (
+            Color32::from_rgba_unmultiplied(44, 44, 44, a),
+            Color32::from_rgba_unmultiplied(58, 58, 58, a),
+        )
     } else {
-        (Color32::from_gray(236), Color32::from_gray(214))
+        (
+            Color32::from_rgba_unmultiplied(236, 236, 236, a),
+            Color32::from_rgba_unmultiplied(214, 214, 214, a),
+        )
     };
 
     painter.rect_filled(rect, 0.0, c1);
@@ -181,6 +206,11 @@ pub fn paint_checkerboard(painter: &egui::Painter, rect: Rect, dark_mode: bool, 
             }
         }
     }
+}
+
+/// 在指定矩形内绘制适应亮暗主题的透明棋盘格
+pub fn paint_checkerboard(painter: &egui::Painter, rect: Rect, dark_mode: bool, tile: f32) {
+    paint_checkerboard_alpha(painter, rect, dark_mode, tile, 1.0);
 }
 
 /// 绘制支持任意 90° 旋转与翻转的纹理四边形

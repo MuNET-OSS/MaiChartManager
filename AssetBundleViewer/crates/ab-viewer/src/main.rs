@@ -24,8 +24,21 @@ use strips::{
     show_bottom_strip, show_sidebar_strip,
 };
 use viewer::{
-    ActiveTexture, ImageTransform, compute_fit_zoom, paint_checkerboard, paint_transformed_texture,
+    ActiveTexture, ImageTransform, compute_fit_zoom, paint_checkerboard_alpha,
+    paint_transformed_texture,
 };
+
+const CANVAS_FADE_SECS: f32 = 0.16;
+const LOADING_HINT_DELAY_SECS: f32 = 0.18;
+
+struct FadingOutImage {
+    texture: ActiveTexture,
+    transform: ImageTransform,
+    zoom: f32,
+    pan: Vec2,
+    fade_started_at: Instant,
+    start_alpha: f32,
+}
 
 enum BgTaskEvent {
     CopyReady {
@@ -68,6 +81,8 @@ struct ViewerApp {
     selected_tex_idx: usize,
     active_tex: Option<ActiveTexture>,
     active_tex_error: Option<String>,
+    fading_out: Option<FadingOutImage>,
+    load_started_at: Instant,
 
     // 视图状态
     zoom: f32,
@@ -120,6 +135,8 @@ impl ViewerApp {
             selected_tex_idx: 0,
             active_tex: None,
             active_tex_error: None,
+            fading_out: None,
+            load_started_at: Instant::now(),
             zoom: 1.0,
             pan: Vec2::ZERO,
             fit_mode: true,
@@ -190,17 +207,32 @@ impl ViewerApp {
         self.start_loading_current(path, ctx);
     }
 
+    fn begin_canvas_transition(&mut self) {
+        self.load_started_at = Instant::now();
+        if let Some(old) = self.active_tex.take() {
+            let t = (old.loaded_at.elapsed().as_secs_f32() / CANVAS_FADE_SECS).clamp(0.0, 1.0);
+            let cur_alpha = 1.0 - (1.0 - t).powi(3);
+            if cur_alpha > 0.01 {
+                self.fading_out = Some(FadingOutImage {
+                    texture: old,
+                    transform: self.transform,
+                    zoom: self.zoom,
+                    pan: self.pan,
+                    fade_started_at: Instant::now(),
+                    start_alpha: cur_alpha,
+                });
+            }
+        }
+        // 如果 active_tex 已为空（快速连按切换），保留现有 fading_out 避免画面变空白
+    }
+
     fn start_loading_current(&mut self, path: PathBuf, ctx: &egui::Context) {
+        self.begin_canvas_transition();
         self.primary_generation = self.primary_generation.wrapping_add(1);
         self.current_path = Some(path.clone());
         self.loading_meta = true;
         self.load_error = None;
-        self.metadata = None;
-        self.textures.clear();
-        self.selected_tex_idx = 0;
-        self.active_tex = None;
         self.active_tex_error = None;
-        self.sidebar_thumbs.clear();
         self.transform = ImageTransform::default();
         self.fit_mode = true;
         self.pan = Vec2::ZERO;
@@ -217,8 +249,8 @@ impl ViewerApp {
         if idx >= self.textures.len() || idx == self.selected_tex_idx {
             return;
         }
+        self.begin_canvas_transition();
         self.selected_tex_idx = idx;
-        self.active_tex = None;
         self.active_tex_error = None;
         self.transform = ImageTransform::default();
         self.fit_mode = true;
@@ -495,6 +527,8 @@ impl ViewerApp {
                     let is_empty = textures.is_empty();
                     self.metadata = Some(metadata);
                     self.textures = textures;
+                    self.selected_tex_idx = 0;
+                    self.sidebar_thumbs.clear();
                     if is_empty && !self.bottom_cache.contains_key(&self.current_ab_idx) {
                         self.lru_tick = self.lru_tick.wrapping_add(1);
                         self.bottom_cache.insert(
@@ -583,6 +617,10 @@ impl ViewerApp {
                         continue;
                     }
                     self.loading_meta = false;
+                    self.metadata = None;
+                    self.textures.clear();
+                    self.selected_tex_idx = 0;
+                    self.sidebar_thumbs.clear();
                     self.load_error = Some(self.lang.err_open(&error));
                 }
                 PrimaryEvent::TextureDecodeFailed {
@@ -1032,8 +1070,42 @@ impl ViewerApp {
                     }
                 }
 
-                // 绘制内容
+                // 绘制旧图淡出层，使切换期间不会出现空白闪烁
                 let painter = ui.painter().with_clip_rect(rect);
+                let ppp = ctx.pixels_per_point();
+                if let Some(fading) = self.fading_out.as_mut() {
+                    let t = (fading.fade_started_at.elapsed().as_secs_f32() / CANVAS_FADE_SECS)
+                        .clamp(0.0, 1.0);
+                    let out_alpha = fading.start_alpha * (1.0 - t).powi(2);
+                    if out_alpha > 0.005 {
+                        ctx.request_repaint();
+                        let (ow, oh) = fading
+                            .transform
+                            .oriented_size(fading.texture.decoded.width, fading.texture.decoded.height);
+                        let display_size = Vec2::new(ow as f32 * fading.zoom, oh as f32 * fading.zoom);
+                        let img_rect = Rect::from_center_size(rect.center() + fading.pan, display_size);
+                        if self.show_checkerboard {
+                            paint_checkerboard_alpha(&painter, img_rect, dark_mode, 12.0, out_alpha);
+                        }
+                        let tex_handle = fading.texture.texture_for_display(
+                            &ctx,
+                            display_size.x * ppp,
+                            display_size.y * ppp,
+                            fading.zoom,
+                        );
+                        paint_transformed_texture(
+                            &painter,
+                            img_rect,
+                            tex_handle,
+                            fading.transform,
+                            Color32::from_white_alpha((out_alpha * 255.0).round() as u8),
+                        );
+                    } else {
+                        self.fading_out = None;
+                    }
+                }
+
+                // 绘制当前内容
                 if self.current_path.is_none() {
                     painter.text(
                         rect.center() - Vec2::new(0.0, 18.0),
@@ -1060,22 +1132,6 @@ impl ViewerApp {
                         egui::FontId::proportional(14.0),
                         ui.visuals().error_fg_color,
                     );
-                } else if self.loading_meta {
-                    painter.text(
-                        rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        self.lang.loading(),
-                        egui::FontId::proportional(14.0),
-                        ui.visuals().weak_text_color(),
-                    );
-                } else if self.textures.is_empty() {
-                    painter.text(
-                        rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        self.lang.no_texture_hint(),
-                        egui::FontId::proportional(14.0),
-                        ui.visuals().weak_text_color(),
-                    );
                 } else if let Some(err) = self.active_tex_error.as_deref() {
                     painter.text(
                         rect.center(),
@@ -1085,6 +1141,12 @@ impl ViewerApp {
                         ui.visuals().error_fg_color,
                     );
                 } else if let Some(active) = self.active_tex.as_mut() {
+                    let t = (active.loaded_at.elapsed().as_secs_f32() / CANVAS_FADE_SECS)
+                        .clamp(0.0, 1.0);
+                    let in_alpha = 1.0 - (1.0 - t).powi(3);
+                    if t < 1.0 {
+                        ctx.request_repaint();
+                    }
                     let (ow, oh) = self
                         .transform
                         .oriented_size(active.decoded.width, active.decoded.height);
@@ -1092,10 +1154,9 @@ impl ViewerApp {
                     let img_rect = Rect::from_center_size(rect.center() + self.pan, display_size);
 
                     if self.show_checkerboard {
-                        paint_checkerboard(&painter, img_rect, dark_mode, 12.0);
+                        paint_checkerboard_alpha(&painter, img_rect, dark_mode, 12.0, in_alpha);
                     }
 
-                    let ppp = ctx.pixels_per_point();
                     let phys_w = display_size.x * ppp;
                     let phys_h = display_size.y * ppp;
                     let tex_handle =
@@ -1105,9 +1166,17 @@ impl ViewerApp {
                         img_rect,
                         tex_handle,
                         self.transform,
-                        Color32::WHITE,
+                        Color32::from_white_alpha((in_alpha * 255.0).round() as u8),
                     );
-                } else {
+                } else if !self.loading_meta && self.textures.is_empty() {
+                    painter.text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        self.lang.no_texture_hint(),
+                        egui::FontId::proportional(14.0),
+                        ui.visuals().weak_text_color(),
+                    );
+                } else if self.load_started_at.elapsed().as_secs_f32() >= LOADING_HINT_DELAY_SECS {
                     painter.text(
                         rect.center(),
                         egui::Align2::CENTER_CENTER,
@@ -1115,6 +1184,8 @@ impl ViewerApp {
                         egui::FontId::proportional(14.0),
                         ui.visuals().weak_text_color(),
                     );
+                } else {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(30));
                 }
 
                 // 右键菜单
@@ -1313,7 +1384,11 @@ impl eframe::App for ViewerApp {
                 self.show_checkerboard,
             ) {
                 match action {
-                    SidebarAction::Select(idx) => self.select_inner_texture(idx),
+                    SidebarAction::Select(idx) => {
+                        if !self.loading_meta {
+                            self.select_inner_texture(idx);
+                        }
+                    }
                     SidebarAction::CopyTexture(idx) => {
                         if let Some(path) = self.current_path.clone() {
                             self.copy_texture_from_bundle(path, idx, &ctx);
