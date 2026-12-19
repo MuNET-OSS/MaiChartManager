@@ -719,6 +719,7 @@ oobe:
   complete: 完成
   completing: 正在完成设置...
   remoteReady: 远程访问已就绪
+  remotePreparing: 远程访问准备中
   lanAddresses: 局域网地址
   openMainUI: 打开主界面
   initializingData: 正在初始化游戏数据...
