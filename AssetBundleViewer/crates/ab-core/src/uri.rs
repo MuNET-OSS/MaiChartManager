@@ -11,6 +11,9 @@ pub fn parse_input_path(arg: &OsStr) -> PathBuf {
         let bytes = arg.as_bytes();
         if let Some(rest) = bytes.strip_prefix(b"file://") {
             let path_part = rest.strip_prefix(b"localhost").unwrap_or(rest);
+            if !path_part.starts_with(b"/") {
+                return PathBuf::from(arg);
+            }
             let decoded = percent_decode_bytes(path_part);
             PathBuf::from(OsString::from_vec(decoded))
         } else {
