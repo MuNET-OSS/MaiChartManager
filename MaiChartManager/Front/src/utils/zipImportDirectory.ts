@@ -94,23 +94,16 @@ function hasEncryptedFile(node: ZipDirNode): boolean {
 
 class ZipFileHandleAdapter implements ImportFileHandle {
   readonly kind = 'file' as const;
-  private cached?: Promise<File>;
 
   constructor(
     readonly name: string,
     private readonly entry: FileEntry,
   ) {}
 
-  getFile(): Promise<File> {
-    if (!this.cached) {
-      this.cached = this.entry.getData(new BlobWriter())
-        .then(blob => new File([blob], this.name))
-        .catch(err => {
-          this.cached = undefined;
-          throw err;
-        });
-    }
-    return this.cached;
+  // 不缓存解压结果：导入流程按需读取一次，上传结束后即可释放大媒体文件内存
+  async getFile(): Promise<File> {
+    const blob = await this.entry.getData(new BlobWriter());
+    return new File([blob], this.name);
   }
 }
 

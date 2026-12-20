@@ -1,5 +1,6 @@
 import { ShiftMethod } from "@/client/apiGen";
 import type { ImportChartCheckResult, ImportChartMessage, SetAudioPreviewRequest } from "@/client/apiGen";
+import type { ImportFileHandle } from "@/utils/importDirectory";
 
 export enum STEP {
   none,
@@ -24,9 +25,9 @@ export type ImportMeta = {
   id: number,
   importStep: IMPORT_STEP,
   maidata?: File,
-  track?: File,
+  track?: ImportFileHandle,
   bg?: File,
-  movie?: File,
+  movie?: ImportFileHandle,
   name: string,
   chartPaddings: ImportChartCheckResult['chartPaddings'],
   first: number,

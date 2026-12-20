@@ -55,7 +55,7 @@ export default defineComponent({
           reject = true;
           errors.value.push({ level: MessageLevel.Fatal, message: t('chart.import.error.noMaidata'), name: dir.name });
         }
-        const track = await tryGetFile(dir, 'track.mp3') || await tryGetFile(dir, 'track.wav') || await tryGetFile(dir, 'track.ogg');
+        const track = await tryGetFileHandle(dir, 'track.mp3') || await tryGetFileHandle(dir, 'track.wav') || await tryGetFileHandle(dir, 'track.ogg');
         if (!track) {
           reject = true;
           errors.value.push({ level: MessageLevel.Fatal, message: t('chart.import.error.noAudio'), name: dir.name });
@@ -64,7 +64,7 @@ export default defineComponent({
         if (!bg) {
           errors.value.push({ level: MessageLevel.Warning, message: t('chart.import.error.noBackground'), name: dir.name });
         }
-        let movie = await tryGetFile(dir, 'pv.mp4') || await tryGetFile(dir, 'mv.mp4') || await tryGetFile(dir, 'bg.mp4');
+        let movie = await tryGetFileHandle(dir, 'pv.mp4') || await tryGetFileHandle(dir, 'mv.mp4') || await tryGetFileHandle(dir, 'bg.mp4');
         if (movie && appVersion.value?.license !== LicenseStatus.Active) {
           movie = undefined;
           errors.value.push({ level: MessageLevel.Warning, message: t('chart.import.error.convertPaidFeature'), name: dir.name, isPaid: true });
@@ -198,7 +198,8 @@ export default defineComponent({
         // 音频上应该应用的延迟audioPadding = 谱面上应用的延迟chartPadding - &first
         let audioPadding = chartPadding - music.first;
 
-        await api.SetAudio(music.id, importDir, { file: music.track, padding: audioPadding, ignoreGapless: !!tempOptions.value.ignoreGapless });
+        const trackFile = await music.track!.getFile();
+        await api.SetAudio(music.id, importDir, { file: trackFile, padding: audioPadding, ignoreGapless: !!tempOptions.value.ignoreGapless });
         if (music.previewTime) {
           // 因为&demo_seek和&demo_len都是相对于原始音源的，所以这里的时间必须要扣掉上面SetAudio时应用的padding。
           // 根据SetAudioApi的定义，padding为正表示歌曲前面被加了空白，因此原本的预览段在新的裁剪后的音频中的位置也要相应后移；padding为负反之。
@@ -212,7 +213,8 @@ export default defineComponent({
           currentMovieProgress.value = 0;
           music.importStep = IMPORT_STEP.movie;
           try {
-            await uploadMovie(music.id, music.movie, audioPadding);
+            const movieFile = await music.movie.getFile();
+            await uploadMovie(music.id, movieFile, audioPadding);
           } catch (e) {
             errors.value.push(createVideoConvertWarning(e, music.name, t('chart.import.error.videoConvertFailed'), t('error.unknown')));
           }
@@ -330,16 +332,11 @@ export default defineComponent({
           }
         }
 
-        try {
-          for (const entry of chartDirs) {
-            if (await prepareFolder(entry, id)) {
-              usedIds.push(id);
-              id = getNextUnusedMusicId(usedIds);
-            }
+        for (const entry of chartDirs) {
+          if (await prepareFolder(entry, id)) {
+            usedIds.push(id);
+            id = getNextUnusedMusicId(usedIds);
           }
-        } finally {
-          // 检查阶段结束后已把所需 File 全部读出，立即释放 ZipReader
-          await closeOpenedZips();
         }
 
         if (!meta.value.length && !errors.value.length)
@@ -374,7 +371,10 @@ export default defineComponent({
         console.log('[imp] FAILED step=' + step.value + ' message=' + String(err?.message ?? err) + ' stack=' + String(err?.stack ?? '(无栈)'));
         globalCapture(e, t('chart.import.error.importErrorGlobal'))
       } finally {
+        // 延迟读取的音视频在导入阶段才解压，统一在流程结束时释放 ZipReader 与文件引用
         await closeOpenedZips();
+        meta.value = [];
+        currentProcessing.value = dummyMeta;
         isImporting = false;
         if (step.value !== STEP.showResultError)
           step.value = STEP.none
