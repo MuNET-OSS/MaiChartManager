@@ -105,6 +105,8 @@ export default defineComponent({
     // 导入一旦开始就把目标目录固定下来：中途切目录（尤其是切到只读的 A000）
     // 也不能把写操作带偏，所有写入都用这个快照
     let importDir = selectedADir.value;
+    // 覆盖选文件与检查/导入全流程，阻止点击或拖拽并发重入
+    let isImporting = false;
 
     const uploadMovie = (id: number, movie: File, offset: number) => new Promise<void>((resolve, reject) => {
       currentMovieProgress.value = 0;
@@ -235,15 +237,30 @@ export default defineComponent({
     }
 
     startProcessZip = async () => {
-      if (isReadOnlyDir.value) return;
-      const files = await pickFiles('.zip');
-      if (!files.length) return;
-      await startProcess(files);
+      if (isReadOnlyDir.value || isImporting || step.value !== STEP.none) return;
+      isImporting = true;
+      let files: File[];
+      try {
+        files = await pickFiles('.zip');
+      } catch {
+        isImporting = false;
+        return;
+      }
+      if (!files.length) {
+        isImporting = false;
+        return;
+      }
+      await runProcess(files);
     }
 
     startProcess = async (source?: ImportSource | ImportSource[]) => {
-      // A000 只读：拖拽进来的导入也要挡住，不只是点按钮
-      if (isReadOnlyDir.value) return;
+      // A000 只读或已有导入流程进行中：拖拽和按钮都要挡住
+      if (isReadOnlyDir.value || isImporting || step.value !== STEP.none) return;
+      isImporting = true;
+      await runProcess(source);
+    }
+
+    const runProcess = async (source?: ImportSource | ImportSource[]) => {
       importDir = selectedADir.value;
       let id = getNextUnusedMusicId();
       const usedIds = [] as number[];
@@ -352,6 +369,7 @@ export default defineComponent({
         globalCapture(e, t('chart.import.error.importErrorGlobal'))
       } finally {
         await closeOpenedZips();
+        isImporting = false;
         if (step.value !== STEP.showResultError)
           step.value = STEP.none
       }
