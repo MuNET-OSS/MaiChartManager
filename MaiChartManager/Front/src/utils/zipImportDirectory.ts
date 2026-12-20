@@ -126,25 +126,19 @@ function detectLegacyEncoding(sample: Uint8Array): string | null {
 
 function resolveEntryFilenames(entries: Entry[]): Map<Entry, string> {
   const result = new Map<Entry, string>();
-  const legacyEntries = entries.filter(
-    entry => !entry.filenameUTF8 && entry.rawFilename.some(b => b >= 0x80),
-  );
-  if (!legacyEntries.length) return result;
+  const decoders = new Map<string, TextDecoder>();
 
-  const totalLen = legacyEntries.reduce((sum, entry) => sum + entry.rawFilename.length + 1, 0);
-  const sample = new Uint8Array(totalLen);
-  let offset = 0;
-  for (const entry of legacyEntries) {
-    sample.set(entry.rawFilename, offset);
-    offset += entry.rawFilename.length;
-    sample[offset++] = 0x0a;
-  }
+  for (const entry of entries) {
+    if (entry.filenameUTF8 || !entry.rawFilename.some(b => b >= 0x80)) continue;
+    // 按条目独立检测编码，避免单个异常字节或混合编码包拖垮整包文件名
+    const encoding = detectLegacyEncoding(entry.rawFilename);
+    if (!encoding) continue;
 
-  const encoding = detectLegacyEncoding(sample);
-  if (!encoding) return result;
-
-  const decoder = new TextDecoder(encoding);
-  for (const entry of legacyEntries) {
+    let decoder = decoders.get(encoding);
+    if (!decoder) {
+      decoder = new TextDecoder(encoding);
+      decoders.set(encoding, decoder);
+    }
     try {
       result.set(entry, decoder.decode(entry.rawFilename));
     } catch {
