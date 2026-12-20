@@ -16,7 +16,7 @@ import { defaultSavedOptions, defaultTempOptions, dummyMeta, IMPORT_STEP, Import
 import getNextUnusedMusicId from "@/utils/getNextUnusedMusicId";
 import { useI18n } from 'vue-i18n';
 import { createImportFatal, createVideoConvertWarning, getCaptureTarget, isAbortError } from "./importErrors";
-import tryGetFile from "@/utils/tryGetFile";
+import tryGetFile, { tryGetFileHandle } from "@/utils/tryGetFile";
 import { ImportDirectory } from "@/utils/importDirectory";
 import { pickDirectory } from "@/utils/pickDirectory";
 import { pickFiles } from "@/utils/pickFile";
@@ -47,59 +47,65 @@ export default defineComponent({
     }
 
     const prepareFolder = async (dir: ImportDirectory, id: number) => {
-      let reject = false;
+      try {
+        let reject = false;
 
-      const maidata = await tryGetFile(dir, 'maidata.txt');
-      if (!maidata) {
-        reject = true;
-        errors.value.push({ level: MessageLevel.Fatal, message: t('chart.import.error.noMaidata'), name: dir.name });
-      }
-      const track = await tryGetFile(dir, 'track.mp3') || await tryGetFile(dir, 'track.wav') || await tryGetFile(dir, 'track.ogg');
-      if (!track) {
-        reject = true;
-        errors.value.push({ level: MessageLevel.Fatal, message: t('chart.import.error.noAudio'), name: dir.name });
-      }
-      const bg = await tryGetFile(dir, 'bg.jpg') || await tryGetFile(dir, 'bg.png') || await tryGetFile(dir, 'bg.jpeg');
-      if (!bg) {
-        errors.value.push({ level: MessageLevel.Warning, message: t('chart.import.error.noBackground'), name: dir.name });
-      }
-      let movie = await tryGetFile(dir, 'pv.mp4') || await tryGetFile(dir, 'mv.mp4') || await tryGetFile(dir, 'bg.mp4');
-      if (movie && appVersion.value?.license !== LicenseStatus.Active) {
-        movie = undefined;
-        errors.value.push({ level: MessageLevel.Warning, message: t('chart.import.error.convertPaidFeature'), name: dir.name, isPaid: true });
-      }
+        const maidata = await tryGetFile(dir, 'maidata.txt');
+        if (!maidata) {
+          reject = true;
+          errors.value.push({ level: MessageLevel.Fatal, message: t('chart.import.error.noMaidata'), name: dir.name });
+        }
+        const track = await tryGetFile(dir, 'track.mp3') || await tryGetFile(dir, 'track.wav') || await tryGetFile(dir, 'track.ogg');
+        if (!track) {
+          reject = true;
+          errors.value.push({ level: MessageLevel.Fatal, message: t('chart.import.error.noAudio'), name: dir.name });
+        }
+        const bg = await tryGetFile(dir, 'bg.jpg') || await tryGetFile(dir, 'bg.png') || await tryGetFile(dir, 'bg.jpeg');
+        if (!bg) {
+          errors.value.push({ level: MessageLevel.Warning, message: t('chart.import.error.noBackground'), name: dir.name });
+        }
+        let movie = await tryGetFile(dir, 'pv.mp4') || await tryGetFile(dir, 'mv.mp4') || await tryGetFile(dir, 'bg.mp4');
+        if (movie && appVersion.value?.license !== LicenseStatus.Active) {
+          movie = undefined;
+          errors.value.push({ level: MessageLevel.Warning, message: t('chart.import.error.convertPaidFeature'), name: dir.name, isPaid: true });
+        }
 
-      let first = 0, chartPaddings, name = dir.name, isDx = false, previewTime = undefined;
-      let maidataLevels: number[] = [];
-      if (maidata) {
-        const checkRet = (await api.ImportChartCheck({ file: maidata })).data;
-        reject = reject || !checkRet.accept;
-        errors.value.push(...(checkRet.errors || []).map(it => ({ ...it, name: dir.name })));
-        first = checkRet.first!;
-        chartPaddings = checkRet.chartPaddings!;
-        errors.value.push({ first, chartPaddings, name: dir.name });
-        // 为了本地的错误和远程的错误都显示本地的名称，这里在修改 name
-        name = checkRet.title!;
-        if (checkRet.isDx) id += 1e4;
-        isDx = checkRet.isDx!;
-        if (checkRet.previewTime) previewTime = checkRet.previewTime
-        maidataLevels = checkRet.maidataLevels ?? [];
-      }
+        let first = 0, chartPaddings, name = dir.name, isDx = false, previewTime = undefined;
+        let maidataLevels: number[] = [];
+        if (maidata) {
+          const checkRet = (await api.ImportChartCheck({ file: maidata })).data;
+          reject = reject || !checkRet.accept;
+          errors.value.push(...(checkRet.errors || []).map(it => ({ ...it, name: dir.name })));
+          first = checkRet.first!;
+          chartPaddings = checkRet.chartPaddings!;
+          errors.value.push({ first, chartPaddings, name: dir.name });
+          // 为了本地的错误和远程的错误都显示本地的名称，这里在修改 name
+          name = checkRet.title!;
+          if (checkRet.isDx) id += 1e4;
+          isDx = checkRet.isDx!;
+          if (checkRet.previewTime) previewTime = checkRet.previewTime
+          maidataLevels = checkRet.maidataLevels ?? [];
+        }
 
-      if (!reject) {
-        const utageMapping = maidataLevels.length >= 2 ? {
-          isDoublePlayer: false,
-          basicLevel: maidataLevels[0],
-          leftLevel: maidataLevels[0],
-          rightLevel: maidataLevels[1],
-        } : undefined;
-        meta.value.push({
-          id, maidata, bg, track, chartPaddings, name, first, movie, isDx, previewTime,
-          maidataLevels, utageMapping,
-          importStep: IMPORT_STEP.start,
-        })
+        if (!reject) {
+          const utageMapping = maidataLevels.length >= 2 ? {
+            isDoublePlayer: false,
+            basicLevel: maidataLevels[0],
+            leftLevel: maidataLevels[0],
+            rightLevel: maidataLevels[1],
+          } : undefined;
+          meta.value.push({
+            id, maidata, bg, track, chartPaddings, name, first, movie, isDx, previewTime,
+            maidataLevels, utageMapping,
+            importStep: IMPORT_STEP.start,
+          })
+        }
+        return !reject;
+      } catch (e) {
+        if (isAbortError(e)) throw e;
+        errors.value.push(createImportFatal(e, dir.name));
+        return false;
       }
-      return !reject;
     }
 
     // 导入一旦开始就把目标目录固定下来：中途切目录（尤其是切到只读的 A000）
@@ -294,7 +300,7 @@ export default defineComponent({
         // 不再依赖 instanceof FileSystemDirectoryHandle（适配器不是它）。
         // 统一逻辑：单个目录句柄时，先看根目录有没有 maidata.txt，有就当作单首谱面导入；
         // 没有就遍历子目录。ZIP 文件则由 zipImportDirectory 递归查找所有谱面目录。
-        if (singleDirectory && await tryGetFile(singleDirectory, 'maidata.txt')) {
+        if (singleDirectory && await tryGetFileHandle(singleDirectory, 'maidata.txt')) {
           chartDirs.push(singleDirectory);
         } else {
           for (const item of sources) {

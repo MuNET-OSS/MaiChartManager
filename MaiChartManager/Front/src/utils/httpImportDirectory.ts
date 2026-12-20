@@ -14,6 +14,13 @@ function basename(p: string): string {
   return parts.length ? parts[parts.length - 1] : p;
 }
 
+// 构造与 File System Access API 语义一致的 NotFoundError，供 tryGetFile 区分缺失与读取失败
+function createNotFoundError(name: string): Error {
+  const err = new Error('文件不存在: ' + name);
+  err.name = 'NotFoundError';
+  return err;
+}
+
 // 读文件：
 // - 只传 path 时，后端直接读该完整路径（用于 values() 里已知绝对路径的文件项）
 // - 传 path(目录) + name 时，后端 Path.Combine(path, name)（用于 getFileHandle，避免前端跨平台拼路径）
@@ -24,7 +31,8 @@ async function readFile(path: string, displayName: string, name?: string): Promi
   }
   console.log('[imp] readFile fetch:', url);
   const res = await fetch(url);
-  if (!res.ok) throw new Error('文件不存在: ' + displayName);
+  if (res.status === 404) throw createNotFoundError(displayName);
+  if (!res.ok) throw new Error(`读取文件失败 (${res.status}): ${displayName}`);
   return new File([await res.blob()], displayName);
 }
 
@@ -32,27 +40,48 @@ async function readFile(path: string, displayName: string, name?: string): Promi
 // 供 WebKitGTK / Photino 等没有 File System Access API 的本地宿主使用。
 // absPath：目录绝对路径；name：显示名（默认取 absPath 最后一段）
 export function httpImportDirectory(absPath: string, name?: string): ImportDirectory {
+  let entriesPromise: Promise<BackendEntry[]> | undefined;
+  const getEntries = (): Promise<BackendEntry[]> => {
+    if (!entriesPromise) {
+      const listUrl = getUrl('ListImportDirApi') + '?path=' + encodeURIComponent(absPath);
+      console.log('[imp] listDir fetch:', listUrl);
+      entriesPromise = fetch(listUrl)
+        .then(async res => {
+          if (res.status === 404) return [];
+          if (!res.ok) throw new Error(`读取目录失败 (${res.status}): ${name ?? basename(absPath)}`);
+          return await res.json() as BackendEntry[];
+        })
+        .catch(err => {
+          entriesPromise = undefined;
+          throw err;
+        });
+    }
+    return entriesPromise;
+  };
+
   return {
     kind: 'directory',
     name: name ?? basename(absPath),
 
-    // 按名取目录下文件的句柄。不在这里拼路径，交给后端 Path.Combine（传 absPath + name）。
-    // 不存在时 getFile 会抛错，由 tryGetFile 兜住。
+    // 按名取目录下文件的句柄。先查目录列表校验存在性，不存在抛 NotFoundError。
     async getFileHandle(fileName: string): Promise<ImportFileHandle> {
+      const entries = await getEntries();
+      const lower = fileName.toLowerCase();
+      const found = entries.find(child => !child.isDirectory && child.name === fileName)
+        ?? entries.find(child => !child.isDirectory && child.name.toLowerCase() === lower);
+      if (!found) {
+        throw createNotFoundError(fileName);
+      }
       return {
         kind: 'file',
-        name: fileName,
-        getFile: () => readFile(absPath, fileName, fileName),
+        name: found.name,
+        getFile: () => readFile(found.path, found.name),
       };
     },
 
     // 迭代目录直接子项：目录递归构造适配器，文件构造文件句柄
     async *values(): AsyncIterableIterator<ImportFileHandle | ImportDirectory> {
-      const listUrl = getUrl('ListImportDirApi') + '?path=' + encodeURIComponent(absPath);
-      console.log('[imp] listDir fetch:', listUrl);
-      const res = await fetch(listUrl);
-      if (!res.ok) return;
-      const entries: BackendEntry[] = await res.json();
+      const entries = await getEntries();
       for (const child of entries) {
         if (child.isDirectory) {
           yield httpImportDirectory(child.path, child.name);
