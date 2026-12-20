@@ -47,7 +47,6 @@ export function httpImportDirectory(absPath: string, name?: string): ImportDirec
       console.log('[imp] listDir fetch:', listUrl);
       entriesPromise = fetch(listUrl)
         .then(async res => {
-          if (res.status === 404) return [];
           if (!res.ok) throw new Error(`读取目录失败 (${res.status}): ${name ?? basename(absPath)}`);
           return await res.json() as BackendEntry[];
         })
