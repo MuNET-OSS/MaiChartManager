@@ -7,6 +7,7 @@ import { selectedADir, selectedMusic } from '@/store/refs';
 import { upload as uploadJacket } from '@/components/JacketBox';
 import ReplaceChartModal, { prepareReplaceChart } from './ReplaceChartModal';
 import AquaMaiManualInstaller, { setManualInstallAquaMai } from './AquaMaiManualInstaller';
+import { isZipFileName } from '@/utils/zipImportDirectory';
 
 export const mainDivRef = shallowRef<HTMLDivElement>();
 
@@ -27,10 +28,23 @@ export default defineComponent({
       if (!items?.length) return;
       const firstType = items[0].type;
       console.log(firstType);
+      // 部分内核不支持 getAsFileSystemHandle，先对纯 .zip 文件列表做兼容回退
+      if (typeof items[0].getAsFileSystemHandle !== 'function') {
+        if (files?.length && files.every(f => isZipFileName(f.name))) {
+          startProcessMusicImport(files);
+        }
+        return;
+      }
       const handles = await Promise.all(Array.from(items).map(item => item.getAsFileSystemHandle()));
       console.log(handles);
-      if (handles.every(handle => handle instanceof FileSystemDirectoryHandle)) {
-        startProcessMusicImport(handles.length === 1 ? handles[0] : handles);
+      const isImportSourceHandle = (handle: FileSystemHandle | null): handle is FileSystemDirectoryHandle | FileSystemFileHandle =>
+        handle instanceof FileSystemDirectoryHandle ||
+        (handle instanceof FileSystemFileHandle && isZipFileName(handle.name));
+      if (handles.length > 0 && handles.every(isImportSourceHandle)) {
+        const sources = await Promise.all(
+          handles.map(handle => handle instanceof FileSystemFileHandle ? handle.getFile() : handle),
+        );
+        startProcessMusicImport(sources.length === 1 ? sources[0] : sources);
       }
       else if (handles.length === 1 && handles[0] instanceof FileSystemFileHandle) {
         const file = handles[0] as FileSystemFileHandle;
