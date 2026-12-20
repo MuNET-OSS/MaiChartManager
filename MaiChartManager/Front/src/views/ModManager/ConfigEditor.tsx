@@ -32,7 +32,12 @@ export default defineComponent({
     })
 
     const { isLoading: reinstallingMelonLoader, execute: reinstallMelonLoader } = useAsyncState(async () => {
-      await api.ReinstallMelonLoader()
+      try {
+        await api.ReinstallMelonLoader()
+      } catch (e) {
+        await updateModInfo().catch(() => {})
+        throw e
+      }
       await updateModInfo()
       addToast({ message: t('mod.reinstallMelonLoaderSuccess'), type: 'success' })
     }, undefined, {
