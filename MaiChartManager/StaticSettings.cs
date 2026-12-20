@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 using System.Xml;
 using AquaMai.Config.Interfaces;
 using MaiChartManager.Models;
@@ -74,9 +74,19 @@ public partial class StaticSettings
     public static string GamePath { get; set; } = "";
     public static string StreamingAssets => Path.Combine(GamePath, "Sinmai_Data", "StreamingAssets");
 
-    public static IEnumerable<string> AssetsDirs => Directory.Exists(StreamingAssets)
-        ? Directory.EnumerateDirectories(StreamingAssets).Select(Path.GetFileName).Where(it => ADirRegex().IsMatch(it))
-        : [];
+    public static IEnumerable<string> AssetsDirs => EnumerateOptEntries(StreamingAssets).Select(path => Path.GetFileName(path)!);
+
+    // 曲库只扫描正式 Opt 目录；发布前的查重额外包含同名文件和小写名称。
+    internal static IEnumerable<string> EnumerateOptEntries(string root, bool checkOccupancy = false)
+    {
+        if (!Directory.Exists(root)) yield break;
+        var entries = checkOccupancy ? Directory.EnumerateFileSystemEntries(root) : Directory.EnumerateDirectories(root);
+        foreach (var path in entries)
+        {
+            var name = Path.GetFileName(path);
+            if (ADirRegex().IsMatch(checkOccupancy ? name.ToUpperInvariant() : name)) yield return path;
+        }
+    }
 
     /// <summary>
     /// 在父目录下按名称大小写不敏感地解析子目录的真实路径，找不到返回 null。
@@ -91,6 +101,53 @@ public partial class StaticSettings
         return Directory.EnumerateDirectories(parent)
             .FirstOrDefault(d => string.Equals(Path.GetFileName(d), name, StringComparison.OrdinalIgnoreCase));
     }
+
+    internal sealed class AssetDirPublishedException(string name, Exception? cause = null) : IOException($"{name} 已写入，请刷新曲库，不要重新生成。", cause)
+    {
+        internal string OptName { get; } = name;
+    }
+
+    private readonly SemaphoreSlim assetPublication = new(1, 1);
+
+    // 练习包发布完整的暂存目录，再调用原曲库扫描；普通 Opt 导入不走此流程。
+    internal async Task<string> PublishPracticeAssetDir(string? requested, Func<string, Task> prepare, CancellationToken token = default)
+    {
+        await assetPublication.WaitAsync(token);
+        try
+        {
+            var root = StreamingAssets;
+            var name = requested ?? "";
+            bool Taken(string n) => Directory.EnumerateFileSystemEntries(root).Any(p => string.Equals(Path.GetFileName(p), n, StringComparison.OrdinalIgnoreCase));
+            bool Valid(string n) => n.Length == 4 && ADirRegex().IsMatch(n) && n != "A000";
+            if (!Valid(name) || Taken(name)) throw new IOException("Opt 名称无效或已被占用，不会覆盖。");
+            var destination = Path.Combine(root, name);
+            var stage = Directory.CreateDirectory(Path.Combine(root, $".mcm-import-{Guid.NewGuid():N}"));
+            bool published = false;
+            try
+            {
+                await prepare(stage.FullName);
+                token.ThrowIfCancellationRequested();
+                if (StreamingAssets != root) throw new IOException("游戏目录已切换，未导入。");
+                if (Taken(name)) throw new IOException("Opt 已被占用，不会覆盖。");
+                if (OperatingSystem.IsLinux())
+                {
+                    // A plain Unix rename can replace an existing empty directory.
+                    if (RenameNoReplace(-100, stage.FullName, -100, destination, 1) != 0)
+                        throw new IOException("无法发布新 Opt，不会覆盖目标。", new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error()));
+                }
+                else Directory.Move(stage.FullName, destination);
+                published = true;
+                try { await RescanAll(); }
+                catch (Exception ex) { throw new AssetDirPublishedException(name, ex); }
+                return name;
+            }
+            finally { if (!published && Directory.Exists(stage.FullName)) stage.Delete(true); }
+        }
+        finally { assetPublication.Release(); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "renameat2", SetLastError = true)]
+    private static extern int RenameNoReplace(int oldDir, string oldPath, int newDir, string newPath, uint flags);
 
     public int gameVersion;
     private List<MusicXmlWithABJacket> _musicList = [];

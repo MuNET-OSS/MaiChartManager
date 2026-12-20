@@ -4,6 +4,9 @@ namespace MaiChartManager.Utils;
 
 public static partial class MaiUtils
 {
+    // STD/DX 曲目共用同尾号的音频、封面等资源。
+    internal static int SharedMusicResourceId(int id) => (int)(Math.Abs((long)id) % 10000);
+
     [GeneratedRegex(@"^-?\d+(\.\d+)?")]
     private static partial Regex LeadingFloatRegex();
     
