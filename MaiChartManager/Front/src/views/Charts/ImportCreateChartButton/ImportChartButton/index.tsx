@@ -19,8 +19,13 @@ import { createImportFatal, createVideoConvertWarning, getCaptureTarget, isAbort
 import tryGetFile from "@/utils/tryGetFile";
 import { ImportDirectory } from "@/utils/importDirectory";
 import { pickDirectory } from "@/utils/pickDirectory";
+import { pickFiles } from "@/utils/pickFile";
+import { OpenedZipCharts, openZipImportCharts, ZipEncryptedError } from "@/utils/zipImportDirectory";
 
-export let startProcess = (_dir?: ImportDirectory | ImportDirectory[]) => { }
+export type ImportSource = ImportDirectory | File;
+
+export let startProcess = (_source?: ImportSource | ImportSource[]) => { }
+export let startProcessZip = async () => { }
 
 export default defineComponent({
   setup() {
@@ -229,50 +234,89 @@ export default defineComponent({
       }
     }
 
-    startProcess = async (dir?: ImportDirectory | ImportDirectory[]) => {
+    startProcessZip = async () => {
+      if (isReadOnlyDir.value) return;
+      const files = await pickFiles('.zip');
+      if (!files.length) return;
+      await startProcess(files);
+    }
+
+    startProcess = async (source?: ImportSource | ImportSource[]) => {
       // A000 只读：拖拽进来的导入也要挡住，不只是点按钮
       if (isReadOnlyDir.value) return;
       importDir = selectedADir.value;
       let id = getNextUnusedMusicId();
       const usedIds = [] as number[];
+      const openedZips: OpenedZipCharts[] = [];
+      const closeOpenedZips = async () => {
+        const list = openedZips.splice(0);
+        await Promise.allSettled(list.map(zip => zip.close()));
+      };
       errors.value = [];
       tempOptions.value = { ...defaultTempOptions, ignoreLevel: appSettings.value.ignoreLevel, disableBga: appSettings.value.disableBga };
-      step.value = STEP.selectFile;
+      step.value = source ? STEP.checking : STEP.selectFile;
       meta.value = [];
       currentProcessing.value = dummyMeta;
       try {
-        if (!dir) {
+        let resolvedSource = source;
+        if (!resolvedSource) {
           // pickDirectory：支持 showDirectoryPicker 时返回真实 handle，否则用 webkitdirectory 适配器
-          dir = await pickDirectory({
+          resolvedSource = await pickDirectory({
             id: 'maidata-dir',
             startIn: 'downloads',
           });
         }
         step.value = STEP.checking;
 
+        const sources = Array.isArray(resolvedSource) ? resolvedSource : [resolvedSource];
+        const singleDirectory = !Array.isArray(resolvedSource) && !(resolvedSource instanceof File)
+          ? resolvedSource
+          : undefined;
+        const chartDirs: ImportDirectory[] = [];
+
         // 不再依赖 instanceof FileSystemDirectoryHandle（适配器不是它）。
         // 统一逻辑：单个目录句柄时，先看根目录有没有 maidata.txt，有就当作单首谱面导入；
-        // 没有（或传入的是数组）就遍历子目录。真实 handle 与适配器都走得通。
-        if (!Array.isArray(dir) && await tryGetFile(dir, 'maidata.txt')) {
-          await prepareFolder(dir, id);
+        // 没有就遍历子目录。ZIP 文件则由 zipImportDirectory 递归查找所有谱面目录。
+        if (singleDirectory && await tryGetFile(singleDirectory, 'maidata.txt')) {
+          chartDirs.push(singleDirectory);
         } else {
-          // 数组（拖拽多个）时直接用这些句柄；单目录时遍历其子项。两种都只取目录项。
-          const entries: (ImportDirectory)[] = [];
-          if (Array.isArray(dir)) {
-            for (const entry of dir) {
-              if (entry.kind === 'directory') entries.push(entry);
-            }
-          } else {
-            for await (const entry of dir.values()) {
-              if (entry.kind === 'directory') entries.push(entry);
+          for (const item of sources) {
+            if (item instanceof File) {
+              try {
+                const opened = await openZipImportCharts(item);
+                openedZips.push(opened);
+                if (opened.dirs.length) {
+                  chartDirs.push(...opened.dirs);
+                } else if (sources.length > 1) {
+                  errors.value.push({ level: MessageLevel.Warning, message: t('chart.import.error.notFoundImportable'), name: item.name });
+                }
+              } catch (e) {
+                if (e instanceof ZipEncryptedError) {
+                  errors.value.push({ level: MessageLevel.Fatal, message: t('chart.import.error.zipEncrypted'), name: item.name });
+                } else {
+                  errors.value.push(createImportFatal(e, item.name));
+                }
+              }
+            } else if (singleDirectory) {
+              for await (const entry of item.values()) {
+                if (entry.kind === 'directory') chartDirs.push(entry);
+              }
+            } else if (item.kind === 'directory') {
+              chartDirs.push(item);
             }
           }
-          for (const entry of entries) {
+        }
+
+        try {
+          for (const entry of chartDirs) {
             if (await prepareFolder(entry, id)) {
               usedIds.push(id);
               id = getNextUnusedMusicId(usedIds);
             }
           }
+        } finally {
+          // 检查阶段结束后已把所需 File 全部读出，立即释放 ZipReader
+          await closeOpenedZips();
         }
 
         if (!meta.value.length && !errors.value.length)
@@ -307,6 +351,7 @@ export default defineComponent({
         console.log('[imp] FAILED step=' + step.value + ' message=' + String(err?.message ?? err) + ' stack=' + String(err?.stack ?? '(无栈)'));
         globalCapture(e, t('chart.import.error.importErrorGlobal'))
       } finally {
+        await closeOpenedZips();
         if (step.value !== STEP.showResultError)
           step.value = STEP.none
       }

@@ -248,6 +248,7 @@ version:
 chart:
   import:
     title: Import Chart
+    fromZip: Import from ZIP
     create: Create Music
     selectFiles: Select Files
     checking: Checking...
@@ -332,6 +333,7 @@ chart:
       convertPaidFeature: Converting PV is currently a premium feature, click to get
       videoConvertFailed: Video conversion failed
       notFoundImportable: No importable music found
+      zipEncrypted: Encrypted ZIP archives are not supported
       importError: Import music error
       importErrorGlobal: Import music error (global)
   preview:
