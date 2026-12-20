@@ -1,4 +1,4 @@
-import { Api } from "@/client/apiGen";
+import { Api, type Request } from "@/client/apiGen";
 import { Api as AquaMaiVersionConfigApi } from "@/client/aquaMaiVersionConfigApiGen";
 
 declare global {
@@ -42,6 +42,18 @@ export const getUrl = (suffix: string) => {
   const base = globalThis.backendUrl ?? location.origin;
   return `${base}/MaiChartManagerServlet/${suffix}`;
 }
+
+export const getPracticeChart = (assetDir: string, id: number, level: number, signal: AbortSignal) =>
+  apiClient.maiChartManagerServlet.PracticeChart(encodeURIComponent(assetDir), id, level, {signal});
+
+// 生成响应是 NDJSON；不指定 format，避免客户端先缓冲完整响应。
+export const createPractice = (assetDir: string, id: number, level: number, request: Request) =>
+  apiClient.maiChartManagerServlet.CreatePractice(encodeURIComponent(assetDir), id, level, request, {
+    headers: {"X-MCM-Local-Action": "practice", accept: "application/x-ndjson"},
+  });
+
+export const getPracticeAudio = (assetDir: string, id: number, signal: AbortSignal) =>
+  apiClient.maiChartManagerServlet.GetMusicWav(id, encodeURIComponent(assetDir), {signal, format: undefined});
 
 // 是否运行在 Photino(WebKitGTK) 宿主。
 // 不能仅用 isLocalHost && !isWebView：因为Export 模式下用本机浏览器访问 localhost 也满足该条件。
