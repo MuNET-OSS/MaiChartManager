@@ -9,7 +9,7 @@
     <key>CFBundleExecutable</key>
     <string>AssetBundleThumbnailer</string>
     <key>CFBundleIdentifier</key>
-    <string>moe.munet.AssetBundleViewer.Thumbnailer</string>
+    <string>net.mumur.AssetBundleViewer.Thumbnailer</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -28,7 +28,7 @@
         <dict>
             <key>QLSupportedContentTypes</key>
             <array>
-                <string>moe.munet.unity-assetbundle</string>
+                <string>net.mumur.unity-assetbundle</string>
             </array>
             <key>QLThumbnailMinimumDimension</key>
             <integer>0</integer>
