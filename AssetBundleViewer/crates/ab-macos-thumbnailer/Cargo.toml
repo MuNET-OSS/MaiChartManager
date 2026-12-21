@@ -1,0 +1,12 @@
+[package]
+name = "ab-macos-thumbnailer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "ab_macos_thumbnailer"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+ab-core.workspace = true

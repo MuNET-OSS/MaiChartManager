@@ -100,7 +100,17 @@ fn config_path() -> Option<PathBuf> {
                 .join("settings.ini")
         })
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME").map(|h| {
+            PathBuf::from(h)
+                .join("Library")
+                .join("Application Support")
+                .join("AssetBundleViewer")
+                .join("settings.ini")
+        })
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
             if !xdg.is_empty() {

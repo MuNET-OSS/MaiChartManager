@@ -8,6 +8,8 @@ mod strips;
 mod viewer;
 #[cfg(target_os = "linux")]
 mod wayland_dnd;
+#[cfg(target_os = "macos")]
+mod macos_open;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -116,6 +118,8 @@ struct ViewerApp {
     dnd_hovering: bool,
     #[cfg(target_os = "linux")]
     wayland_dnd_rx: Option<Receiver<wayland_dnd::WaylandDndEvent>>,
+    #[cfg(target_os = "macos")]
+    macos_open_rx: Option<Receiver<PathBuf>>,
     toast: Option<Toast>,
 }
 
@@ -124,6 +128,7 @@ impl ViewerApp {
         cc: &eframe::CreationContext<'_>,
         initial_path: Option<PathBuf>,
         settings: AppSettings,
+        #[cfg(target_os = "macos")] macos_open_rx: Option<Receiver<PathBuf>>,
     ) -> Self {
         let loader = LoaderHandle::spawn(cc.egui_ctx.clone());
         let (task_tx, task_rx) = unbounded();
@@ -131,6 +136,8 @@ impl ViewerApp {
         let clipboard = arboard::Clipboard::new().ok();
         #[cfg(target_os = "linux")]
         let wayland_dnd_rx = wayland_dnd::try_spawn(cc, cc.egui_ctx.clone());
+        #[cfg(target_os = "macos")]
+        macos_open::register_egui_context(cc.egui_ctx.clone());
 
         let mut app = Self {
             lang: Lang::detect(),
@@ -175,6 +182,8 @@ impl ViewerApp {
             dnd_hovering: false,
             #[cfg(target_os = "linux")]
             wayland_dnd_rx,
+            #[cfg(target_os = "macos")]
+            macos_open_rx,
             toast: None,
         };
 
@@ -876,6 +885,23 @@ impl ViewerApp {
             }
             if let Some(path) = dropped_paths.into_iter().find(|p| p.is_file()) {
                 self.open_path(path, ctx);
+            }
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let mut opened_path = None;
+            if let Some(rx) = self.macos_open_rx.as_ref() {
+                while let Ok(path) = rx.try_recv() {
+                    if opened_path.is_none() && path.is_file() {
+                        opened_path = Some(path);
+                    }
+                }
+            }
+            if let Some(path) = opened_path {
+                self.open_path(path, ctx);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             }
         }
     }
@@ -1928,8 +1954,12 @@ fn sanitize_filename(name: &str) -> String {
 }
 
 fn main() -> eframe::Result<()> {
+    #[cfg(target_os = "macos")]
+    let macos_open_rx = macos_open::install_open_documents_handler();
+
     let initial_path = std::env::args_os()
         .nth(1)
+        .filter(|a| !a.to_string_lossy().starts_with("-psn_"))
         .map(|a| ab_core::parse_input_path(&a));
     let lang = Lang::detect();
 
@@ -1957,7 +1987,11 @@ fn main() -> eframe::Result<()> {
                     style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
                 });
             }
-            Ok(Box::new(ViewerApp::new(cc, initial_path, settings)))
+            #[cfg(target_os = "macos")]
+            let app = ViewerApp::new(cc, initial_path, settings, macos_open_rx);
+            #[cfg(not(target_os = "macos"))]
+            let app = ViewerApp::new(cc, initial_path, settings);
+            Ok(Box::new(app))
         }),
     )
 }
