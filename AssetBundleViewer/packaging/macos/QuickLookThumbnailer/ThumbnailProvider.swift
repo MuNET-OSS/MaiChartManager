@@ -74,7 +74,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
         )
 
         let reply = QLThumbnailReply(contextSize: contextSize) { context -> Bool in
-            // `drawing:` 传入的 CGContext 以像素为坐标系（非 points），用 clip 边界适配 1x/2x Retina
+            // 使用 Core Graphics 当前上下文的裁剪边界，兼容不同缩放环境而无需手动乘 scale
             let clipRect = context.boundingBoxOfClipPath
             let rect = clipRect.isEmpty ? CGRect(origin: .zero, size: contextSize) : clipRect
             if isAlpha8 {

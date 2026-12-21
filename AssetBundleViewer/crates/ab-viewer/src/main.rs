@@ -893,7 +893,7 @@ impl ViewerApp {
             let mut opened_path = None;
             if let Some(rx) = self.macos_open_rx.as_ref() {
                 while let Ok(path) = rx.try_recv() {
-                    if path.is_file() {
+                    if opened_path.is_none() && path.is_file() {
                         opened_path = Some(path);
                     }
                 }

@@ -61,7 +61,6 @@
                 <key>public.filename-extension</key>
                 <array>
                     <string>ab</string>
-                    <string>bundle</string>
                     <string>unity3d</string>
                     <string>assetbundle</string>
                 </array>

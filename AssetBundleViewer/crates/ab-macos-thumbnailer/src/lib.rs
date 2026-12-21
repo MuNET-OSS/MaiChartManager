@@ -4,9 +4,12 @@
 //! 供 Swift 侧 `QLThumbnailProvider` 构造 `CGImage` 并渲染到 Finder 缩略图上下文。
 
 use std::ffi::{CStr, c_char};
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
 
-use ab_core::{load_thumbnail_from_path, straight_to_premul};
+use ab_core::{load_thumbnail_from_bytes, straight_to_premul};
 
 /// 读取文件时的最大字节限制（防止异常大文件触及 macOS Quick Look 扩展进程内存上限）
 pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
@@ -21,16 +24,29 @@ pub struct AbThumbnailBuffer {
     pub len: usize,
 }
 
-/// 从路径读取 AssetBundle 并将首张 Texture2D 转为预乘 Alpha 的 RGBA8 像素缓冲。
+/// 从路径单次打开并按上限读取 AssetBundle，将首张 Texture2D 转为预乘 Alpha 的 RGBA8 像素缓冲。
 pub fn thumbnail_premul_rgba(path: &Path, max_size: u32) -> Option<(u32, u32, bool, Vec<u8>)> {
     if max_size == 0 {
         return None;
     }
-    let meta = std::fs::metadata(path).ok()?;
+    let file = File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
         return None;
     }
-    let probe = load_thumbnail_from_path(path, max_size).ok()?;
+
+    let mut buf = Vec::with_capacity(meta.len().min(MAX_FILE_BYTES) as usize);
+    file.take(MAX_FILE_BYTES + 1).read_to_end(&mut buf).ok()?;
+    if buf.len() as u64 > MAX_FILE_BYTES {
+        return None;
+    }
+
+    let display_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("bundle.ab");
+    let bytes: Arc<[u8]> = buf.into();
+    let probe = load_thumbnail_from_bytes(display_name, bytes, max_size).ok()?;
     let img = probe.thumbnail?;
     let expected_len = (img.width as usize)
         .checked_mul(img.height as usize)
@@ -104,6 +120,7 @@ pub unsafe extern "C" fn ab_thumbnail_free(buf: AbThumbnailBuffer) {
 mod tests {
     use super::*;
     use std::ffi::CString;
+    use std::path::PathBuf;
 
     #[test]
     fn ffi_handles_null_and_missing_files_safely() {
@@ -120,6 +137,29 @@ mod tests {
             assert!(!ab_thumbnail_from_path(missing.as_ptr(), 128, &mut out));
             assert!(!ab_thumbnail_from_path(missing.as_ptr(), 0, &mut out));
             assert!(!ab_thumbnail_from_path(missing.as_ptr(), 128, std::ptr::null_mut()));
+            ab_thumbnail_free(out);
+        }
+    }
+
+    #[test]
+    #[ignore = "需要设置 AB_SAMPLE_DIR 指向 AssetBundleImages 目录"]
+    fn ffi_generates_and_frees_premul_rgba_thumbnail() {
+        let root = std::env::var_os("AB_SAMPLE_DIR")
+            .expect("请设置环境变量 AB_SAMPLE_DIR 指向 AssetBundleImages 目录");
+        let sample = PathBuf::from(root).join("jacket/ui_jacket_000144.ab");
+        let c_path = CString::new(sample.to_str().expect("sample path should be UTF-8")).unwrap();
+        let mut out = AbThumbnailBuffer {
+            width: 0,
+            height: 0,
+            is_alpha8: false,
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        unsafe {
+            assert!(ab_thumbnail_from_path(c_path.as_ptr(), 128, &mut out));
+            assert_eq!((out.width, out.height), (128, 128));
+            assert!(!out.data.is_null());
+            assert_eq!(out.len, 128 * 128 * 4);
             ab_thumbnail_free(out);
         }
     }

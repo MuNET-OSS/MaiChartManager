@@ -153,31 +153,32 @@ for t in "${TARGETS[@]}"; do
     APPEX_BINS+=("$APPEX_BIN")
 done
 
-APP_BUNDLE="$OUT_DIR/AssetBundleViewer.app"
-APPEX_BUNDLE="$APP_BUNDLE/Contents/PlugIns/AssetBundleThumbnailer.appex"
-rm -rf "$APP_BUNDLE"
+STAGE_APP="$WORK_DIR/AssetBundleViewer.app"
+STAGE_APPEX="$STAGE_APP/Contents/PlugIns/AssetBundleThumbnailer.appex"
 mkdir -p \
-    "$APP_BUNDLE/Contents/MacOS" \
-    "$APP_BUNDLE/Contents/Resources" \
-    "$APPEX_BUNDLE/Contents/MacOS"
+    "$STAGE_APP/Contents/MacOS" \
+    "$STAGE_APP/Contents/Resources" \
+    "$STAGE_APPEX/Contents/MacOS"
 
 if [[ "${#TARGETS[@]}" -gt 1 ]]; then
     echo "==> Creating universal binaries with lipo..."
-    lipo -create "${VIEWER_BINS[@]}" -output "$APP_BUNDLE/Contents/MacOS/asset-bundle-viewer"
-    lipo -create "${APPEX_BINS[@]}" -output "$APPEX_BUNDLE/Contents/MacOS/AssetBundleThumbnailer"
+    lipo -create "${VIEWER_BINS[@]}" -output "$STAGE_APP/Contents/MacOS/asset-bundle-viewer"
+    lipo -create "${APPEX_BINS[@]}" -output "$STAGE_APPEX/Contents/MacOS/AssetBundleThumbnailer"
 else
-    cp "${VIEWER_BINS[0]}" "$APP_BUNDLE/Contents/MacOS/asset-bundle-viewer"
-    cp "${APPEX_BINS[0]}" "$APPEX_BUNDLE/Contents/MacOS/AssetBundleThumbnailer"
+    cp "${VIEWER_BINS[0]}" "$STAGE_APP/Contents/MacOS/asset-bundle-viewer"
+    cp "${APPEX_BINS[0]}" "$STAGE_APPEX/Contents/MacOS/AssetBundleThumbnailer"
 fi
 chmod 755 \
-    "$APP_BUNDLE/Contents/MacOS/asset-bundle-viewer" \
-    "$APPEX_BUNDLE/Contents/MacOS/AssetBundleThumbnailer"
+    "$STAGE_APP/Contents/MacOS/asset-bundle-viewer" \
+    "$STAGE_APPEX/Contents/MacOS/AssetBundleThumbnailer"
 
-cp "$SCRIPT_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
-cp "$SCRIPT_DIR/QuickLookThumbnailer/Info.plist" "$APPEX_BUNDLE/Contents/Info.plist"
+cp "$SCRIPT_DIR/Info.plist" "$STAGE_APP/Contents/Info.plist"
+cp "$SCRIPT_DIR/QuickLookThumbnailer/Info.plist" "$STAGE_APPEX/Contents/Info.plist"
 
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP_BUNDLE/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APPEX_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$STAGE_APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$STAGE_APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$STAGE_APPEX/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$STAGE_APPEX/Contents/Info.plist"
 
 # 从仓库现有应用图标生成 AppIcon.icns
 ICON_SRC="$REPO_ROOT/Packaging/Base/Square150x150Logo.scale-400.png"
@@ -190,7 +191,7 @@ if [[ -f "$ICON_SRC" ]]; then
         size2x=$((size * 2))
         sips -z "$size2x" "$size2x" "$ICON_SRC" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
     done
-    iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+    iconutil -c icns "$ICONSET" -o "$STAGE_APP/Contents/Resources/AppIcon.icns"
 fi
 
 echo "==> Signing app bundle with identity '$SIGN_IDENTITY'..."
@@ -201,36 +202,50 @@ fi
 
 codesign "${CODESIGN_ARGS[@]}" \
     --entitlements "$SCRIPT_DIR/QuickLookThumbnailer/Entitlements.plist" \
-    "$APPEX_BUNDLE"
-codesign "${CODESIGN_ARGS[@]}" "$APP_BUNDLE"
+    "$STAGE_APPEX"
+codesign "${CODESIGN_ARGS[@]}" "$STAGE_APP"
 
-codesign --verify --deep --strict "$APP_BUNDLE"
+codesign --verify --deep --strict "$STAGE_APP"
+
+APP_BUNDLE="$OUT_DIR/AssetBundleViewer.app"
+APP_TMP="$OUT_DIR/.AssetBundleViewer.app.tmp.$$"
+rm -rf "$APP_TMP"
+cp -R "$STAGE_APP" "$APP_TMP"
+rm -rf "$APP_BUNDLE"
+mv "$APP_TMP" "$APP_BUNDLE"
 echo "==> Built: $APP_BUNDLE"
 
 if [[ "$MAKE_DMG" -eq 1 ]]; then
     DMG_PATH="$OUT_DIR/AssetBundleViewer-${VERSION}-macos-${ARCH_LABEL}.dmg"
+    DMG_TMP="$WORK_DIR/AssetBundleViewer-${VERSION}-macos-${ARCH_LABEL}.dmg"
     DMG_STAGE="$WORK_DIR/dmg-stage"
     mkdir -p "$DMG_STAGE"
     cp -R "$APP_BUNDLE" "$DMG_STAGE/"
     ln -s /Applications "$DMG_STAGE/Applications"
-    rm -f "$DMG_PATH"
     echo "==> Creating DMG: $DMG_PATH..."
     hdiutil create \
         -volname "AssetBundle Viewer" \
         -srcfolder "$DMG_STAGE" \
         -ov -format UDZO \
-        "$DMG_PATH" >/dev/null
+        "$DMG_TMP" >/dev/null
+    mv -f "$DMG_TMP" "$DMG_PATH"
     echo "==> Built DMG: $DMG_PATH"
 fi
 
 if [[ "$INSTALL_APP" -eq 1 ]]; then
     DEST="/Applications/AssetBundleViewer.app"
+    DEST_TMP="/Applications/.AssetBundleViewer.app.tmp.$$"
     echo "==> Installing to $DEST..."
+    rm -rf "$DEST_TMP"
+    cp -R "$APP_BUNDLE" "$DEST_TMP"
     rm -rf "$DEST"
-    cp -R "$APP_BUNDLE" "$DEST"
+    mv "$DEST_TMP" "$DEST"
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST"
-    pluginkit -a "$DEST/Contents/PlugIns/AssetBundleThumbnailer.appex" || true
-    pluginkit -e use -i moe.munet.AssetBundleViewer.Thumbnailer || true
+    if ! pluginkit -a "$DEST/Contents/PlugIns/AssetBundleThumbnailer.appex" \
+        || ! pluginkit -e use -i moe.munet.AssetBundleViewer.Thumbnailer; then
+        echo "Quick Look extension registration failed." >&2
+        exit 1
+    fi
     qlmanage -r >/dev/null 2>&1 || true
     qlmanage -r cache >/dev/null 2>&1 || true
     echo "==> Installed and registered with LaunchServices & Quick Look."
