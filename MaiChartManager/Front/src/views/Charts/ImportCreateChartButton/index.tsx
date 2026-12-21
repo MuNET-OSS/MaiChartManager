@@ -1,6 +1,6 @@
 import { Button, DropMenu } from "@munet/ui";
 import { computed, defineComponent, ref } from "vue";
-import ImportChartButton from "./ImportChartButton";
+import ImportChartButton, { startProcessZip } from "./ImportChartButton";
 import CreateMusicModal from "@/views/Charts/ImportCreateChartButton/CreateMusicModal";
 import { isReadOnlyDir } from "@/store/refs";
 import { useI18n } from 'vue-i18n';
@@ -10,6 +10,7 @@ export default defineComponent({
     const showCreate = ref(false);
     const { t } = useI18n();
     const options = computed(() => [
+      { label: t('chart.import.fromZip'), action: () => { startProcessZip(); }, disabled: isReadOnlyDir.value },
       { label: t('chart.import.create'), action: () => { showCreate.value = true; }, disabled: isReadOnlyDir.value },
     ]);
 

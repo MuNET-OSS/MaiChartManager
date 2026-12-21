@@ -235,6 +235,7 @@ version:
 chart:
   import:
     title: 匯入譜面
+    fromZip: 從 ZIP / ADX 匯入
     create: 建立樂曲
     selectFiles: 選擇檔案
     checking: 檢查中…
@@ -299,6 +300,7 @@ chart:
       convertPaidFeature: 轉換 PV 目前是贊助版功能，點擊獲取
       videoConvertFailed: 影片轉換失敗
       notFoundImportable: 沒有找到可以匯入的樂曲
+      zipEncrypted: 不支援匯入加密的 ZIP 壓縮檔
       importError: 匯入樂曲出錯
       importErrorGlobal: 匯入樂曲出錯（全域）
   preview:
