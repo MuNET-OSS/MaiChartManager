@@ -34,6 +34,11 @@ jobs:
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
+      - name: 缓存 Cargo 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: AssetBundleViewer
+
       - name: 运行单元测试
         working-directory: AssetBundleViewer
         run: cargo test --locked -p ab-core -p ab-viewer -p ab-macos-thumbnailer

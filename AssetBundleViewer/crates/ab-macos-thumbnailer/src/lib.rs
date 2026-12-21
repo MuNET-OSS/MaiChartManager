@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use ab_core::{load_thumbnail_from_bytes, straight_to_premul};
 
-/// 读取文件时的最大字节限制（防止异常大文件触及 macOS Quick Look 扩展进程内存上限）
-pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+/// 读取文件时的最大字节限制（macOS Quick Look 扩展进程内存受限，控制在 64 MiB 内以避免峰值超限）
+pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// 跨 FFI 传递的缩略图像素缓冲（预乘 Alpha RGBA8，自顶向下行序）
 #[repr(C)]
@@ -40,6 +40,7 @@ pub fn thumbnail_premul_rgba(path: &Path, max_size: u32) -> Option<(u32, u32, bo
     if buf.len() as u64 > MAX_FILE_BYTES {
         return None;
     }
+    buf.shrink_to_fit();
 
     let display_name = path
         .file_name()

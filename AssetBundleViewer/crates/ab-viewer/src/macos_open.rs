@@ -8,8 +8,12 @@
 //! 本模块在 `eframe::run_native` 之前监听 `NSApplicationWillFinishLaunchingNotification`，
 //! 此时 `winit` 已安装好 delegate 且冷启动 `kAEOpenDocuments` 尚未派发；在回调中通过
 //! `class_addMethod` 为该 delegate 类注入 `application:openURLs:`，从而同时接管冷启动与运行期打开。
+//!
+//! 注意：此方案依赖 `winit` 在 `NSApplicationWillFinishLaunchingNotification` 触发前已将
+//! `NSApp.delegate` 设置为自身的 `ApplicationDelegate`。未来升级 `eframe` / `winit` 时，
+//! 若其改变 delegate 设置时机或不再使用 `NSApp.delegate`，注入可能静默失效，需回归验证
+//! Finder 双击打开 `.ab` 文件（冷启动与热启动）。
 
-use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
@@ -70,6 +74,7 @@ fn attach_open_urls_to_app_delegate() {
         if app.is_null() {
             return;
         }
+        // 依赖 winit 在 WillFinishLaunching 前已设置 NSApp.delegate；升级 eframe/winit 时需回归验证 Finder 双击打开。
         let delegate: *mut AnyObject = msg_send![app, delegate];
         if delegate.is_null() {
             return;
@@ -115,6 +120,20 @@ impl LaunchObserver {
     }
 }
 
+unsafe fn register_will_finish_launching_observer(observer: &AnyObject) {
+    let center = NSNotificationCenter::defaultCenter();
+    let notif_name = NSString::from_str("NSApplicationWillFinishLaunchingNotification");
+    unsafe {
+        let _: () = msg_send![
+            &*center,
+            addObserver: observer,
+            selector: sel!(handleWillFinishLaunching:),
+            name: &*notif_name,
+            object: None::<&AnyObject>,
+        ];
+    }
+}
+
 /// 在主线程注册 `NSApplicationWillFinishLaunchingNotification` 观察者，返回接收打开路径的通道。
 /// 应在 `eframe::run_native` 之前调用，以接住冷启动与运行期的 Finder 打开事件。
 pub fn install_open_documents_handler() -> Option<Receiver<PathBuf>> {
@@ -131,18 +150,8 @@ pub fn install_open_documents_handler() -> Option<Receiver<PathBuf>> {
     }
 
     let observer = LaunchObserver::new(mtm);
-    let center = NSNotificationCenter::defaultCenter();
-    let notif_name = NSString::from_str("NSApplicationWillFinishLaunchingNotification");
     unsafe {
-        let observer_obj: &AnyObject = &observer;
-        let nil_obj: *const c_void = std::ptr::null();
-        let _: () = msg_send![
-            &*center,
-            addObserver: observer_obj,
-            selector: sel!(handleWillFinishLaunching:),
-            name: &*notif_name,
-            object: nil_obj,
-        ];
+        register_will_finish_launching_observer(&observer);
     }
     // 进程生命周期内常驻保活观察者对象
     std::mem::forget(observer);
@@ -157,6 +166,31 @@ pub fn register_egui_context(ctx: egui::Context) {
     if let Some(state) = BRIDGE.get() {
         if let Ok(mut guard) = state.egui_ctx.lock() {
             *guard = Some(ctx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn register_observer_uses_objc_object_nil_without_debug_panic() {
+        // 在 debug 构建下验证 objc2 0.6.5 对 addObserver:selector:name:object: 的参数类型编码校验
+        let dummy = NSObject::new();
+        let center = NSNotificationCenter::defaultCenter();
+        unsafe {
+            register_will_finish_launching_observer(&dummy);
+            let _: () = msg_send![&*center, removeObserver: &*dummy];
+        }
+    }
+
+    #[test]
+    fn install_open_documents_handler_does_not_panic_on_main_thread() {
+        // 使用 `--test-threads=1` 在主线程运行时可端到端验证 install_open_documents_handler 不 panic
+        if MainThreadMarker::new().is_some() {
+            let rx = install_open_documents_handler();
+            assert!(rx.is_some());
         }
     }
 }

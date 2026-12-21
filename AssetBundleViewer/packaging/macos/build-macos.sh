@@ -92,7 +92,64 @@ fi
 
 SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
 WORK_DIR="$(mktemp -d)"
-trap 'rm -rf "$WORK_DIR"' EXIT
+ACTIVE_TMP=""
+ACTIVE_BAK=""
+ACTIVE_DEST=""
+DMG_TMP=""
+cleanup() {
+    if [[ -n "$ACTIVE_BAK" && -e "$ACTIVE_BAK" && -n "$ACTIVE_DEST" && ! -e "$ACTIVE_DEST" ]]; then
+        mv "$ACTIVE_BAK" "$ACTIVE_DEST" || true
+    fi
+    if [[ -n "$ACTIVE_TMP" ]]; then
+        rm -rf "$ACTIVE_TMP"
+    fi
+    if [[ -n "$DMG_TMP" ]]; then
+        rm -f "$DMG_TMP"
+    fi
+    if [[ -n "$WORK_DIR" ]]; then
+        rm -rf "$WORK_DIR"
+    fi
+    return 0
+}
+trap cleanup EXIT
+
+replace_app_bundle() {
+    local src="$1"
+    local dest="$2"
+    local dest_dir dest_base tmp bak
+    dest_dir="$(dirname "$dest")"
+    dest_base="$(basename "$dest")"
+    tmp="$dest_dir/.${dest_base}.tmp.$$"
+    bak="$dest_dir/.${dest_base}.bak.$$"
+
+    rm -rf "$tmp" "$bak"
+    ACTIVE_TMP="$tmp"
+    ACTIVE_DEST="$dest"
+    cp -R "$src" "$tmp"
+
+    if [[ -e "$dest" ]]; then
+        mv "$dest" "$bak"
+        ACTIVE_BAK="$bak"
+    fi
+
+    if mv "$tmp" "$dest"; then
+        ACTIVE_TMP=""
+        if [[ -n "$ACTIVE_BAK" ]]; then
+            rm -rf "$ACTIVE_BAK"
+            ACTIVE_BAK=""
+        fi
+        ACTIVE_DEST=""
+    else
+        if [[ -n "$ACTIVE_BAK" && -e "$ACTIVE_BAK" && ! -e "$dest" ]]; then
+            mv "$ACTIVE_BAK" "$dest" || true
+            ACTIVE_BAK=""
+        fi
+        rm -rf "$tmp" || true
+        ACTIVE_TMP=""
+        ACTIVE_DEST=""
+        return 1
+    fi
+}
 
 mkdir -p "$OUT_DIR"
 
@@ -208,20 +265,17 @@ codesign "${CODESIGN_ARGS[@]}" "$STAGE_APP"
 codesign --verify --deep --strict "$STAGE_APP"
 
 APP_BUNDLE="$OUT_DIR/AssetBundleViewer.app"
-APP_TMP="$OUT_DIR/.AssetBundleViewer.app.tmp.$$"
-rm -rf "$APP_TMP"
-cp -R "$STAGE_APP" "$APP_TMP"
-rm -rf "$APP_BUNDLE"
-mv "$APP_TMP" "$APP_BUNDLE"
+replace_app_bundle "$STAGE_APP" "$APP_BUNDLE"
 echo "==> Built: $APP_BUNDLE"
 
 if [[ "$MAKE_DMG" -eq 1 ]]; then
     DMG_PATH="$OUT_DIR/AssetBundleViewer-${VERSION}-macos-${ARCH_LABEL}.dmg"
-    DMG_TMP="$WORK_DIR/AssetBundleViewer-${VERSION}-macos-${ARCH_LABEL}.dmg"
+    DMG_TMP="$OUT_DIR/.AssetBundleViewer-${VERSION}-macos-${ARCH_LABEL}-tmp.$$.dmg"
     DMG_STAGE="$WORK_DIR/dmg-stage"
     mkdir -p "$DMG_STAGE"
     cp -R "$APP_BUNDLE" "$DMG_STAGE/"
     ln -s /Applications "$DMG_STAGE/Applications"
+    rm -f "$DMG_TMP"
     echo "==> Creating DMG: $DMG_PATH..."
     hdiutil create \
         -volname "AssetBundle Viewer" \
@@ -229,17 +283,14 @@ if [[ "$MAKE_DMG" -eq 1 ]]; then
         -ov -format UDZO \
         "$DMG_TMP" >/dev/null
     mv -f "$DMG_TMP" "$DMG_PATH"
+    DMG_TMP=""
     echo "==> Built DMG: $DMG_PATH"
 fi
 
 if [[ "$INSTALL_APP" -eq 1 ]]; then
     DEST="/Applications/AssetBundleViewer.app"
-    DEST_TMP="/Applications/.AssetBundleViewer.app.tmp.$$"
     echo "==> Installing to $DEST..."
-    rm -rf "$DEST_TMP"
-    cp -R "$APP_BUNDLE" "$DEST_TMP"
-    rm -rf "$DEST"
-    mv "$DEST_TMP" "$DEST"
+    replace_app_bundle "$APP_BUNDLE" "$DEST"
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST"
     if ! pluginkit -a "$DEST/Contents/PlugIns/AssetBundleThumbnailer.appex" \
         || ! pluginkit -e use -i moe.munet.AssetBundleViewer.Thumbnailer; then
