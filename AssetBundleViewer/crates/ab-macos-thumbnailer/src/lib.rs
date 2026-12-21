@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use ab_core::{load_thumbnail_from_bytes, straight_to_premul};
 
-/// 读取文件时的最大字节限制（macOS Quick Look 扩展进程内存受限，控制在 64 MiB 内以避免峰值超限）
+/// 读取文件时的最大字节限制（零拷贝直读 `Arc<[u8]>`，峰值内存仅 1 倍文件大小；macOS Quick Look 扩展进程内存受限，控制在 64 MiB 内）
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// 跨 FFI 传递的缩略图像素缓冲（预乘 Alpha RGBA8，自顶向下行序）
@@ -29,24 +29,37 @@ pub fn thumbnail_premul_rgba(path: &Path, max_size: u32) -> Option<(u32, u32, bo
     if max_size == 0 {
         return None;
     }
-    let file = File::open(path).ok()?;
+    let mut file = File::open(path).ok()?;
     let meta = file.metadata().ok()?;
-    if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+    let file_len = meta.len();
+    if !meta.is_file() || file_len == 0 || file_len > MAX_FILE_BYTES {
         return None;
     }
+    let len = usize::try_from(file_len).ok()?;
 
-    let mut buf = Vec::with_capacity(meta.len().min(MAX_FILE_BYTES) as usize);
-    file.take(MAX_FILE_BYTES + 1).read_to_end(&mut buf).ok()?;
-    if buf.len() as u64 > MAX_FILE_BYTES {
-        return None;
+    let mut storage = Arc::<[u8]>::new_zeroed_slice(len);
+    {
+        let uninit_slice = Arc::get_mut(&mut storage)?;
+        // SAFETY: `Arc::new_zeroed_slice` 已零初始化全部 `len` 字节，
+        // 且 `MaybeUninit<u8>` 与 `u8` 具有相同的内存布局。
+        let dst = unsafe {
+            std::slice::from_raw_parts_mut(uninit_slice.as_mut_ptr().cast::<u8>(), len)
+        };
+        file.read_exact(dst).ok()?;
     }
-    buf.shrink_to_fit();
+    // 尝试再读 1 字节，确认文件在检查后未被并发追加增长
+    let mut extra = [0u8; 1];
+    match file.read_exact(&mut extra) {
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {}
+        _ => return None,
+    }
+    // SAFETY: `new_zeroed_slice` 已零初始化全部字节，且 `read_exact` 已完整写入文件内容。
+    let bytes: Arc<[u8]> = unsafe { storage.assume_init() };
 
     let display_name = path
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("bundle.ab");
-    let bytes: Arc<[u8]> = buf.into();
     let probe = load_thumbnail_from_bytes(display_name, bytes, max_size).ok()?;
     let img = probe.thumbnail?;
     let expected_len = (img.width as usize)

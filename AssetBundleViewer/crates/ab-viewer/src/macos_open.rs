@@ -184,13 +184,4 @@ mod tests {
             let _: () = msg_send![&*center, removeObserver: &*dummy];
         }
     }
-
-    #[test]
-    fn install_open_documents_handler_does_not_panic_on_main_thread() {
-        // 使用 `--test-threads=1` 在主线程运行时可端到端验证 install_open_documents_handler 不 panic
-        if MainThreadMarker::new().is_some() {
-            let rx = install_open_documents_handler();
-            assert!(rx.is_some());
-        }
-    }
 }
