@@ -23,8 +23,9 @@ final class ThumbnailProvider: QLThumbnailProvider {
             len: 0
         )
 
-        let ok = request.fileURL.path.withCString { cPath in
-            ab_thumbnail_from_path(cPath, maxPixels, &buffer)
+        let ok = request.fileURL.withUnsafeFileSystemRepresentation { cPath -> Bool in
+            guard let cPath else { return false }
+            return ab_thumbnail_from_path(cPath, maxPixels, &buffer)
         }
 
         guard ok, let dataPtr = buffer.data, buffer.width > 0, buffer.height > 0, buffer.len > 0 else {
@@ -43,7 +44,7 @@ final class ThumbnailProvider: QLThumbnailProvider {
             return
         }
 
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGBitmapInfo(
             rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         )

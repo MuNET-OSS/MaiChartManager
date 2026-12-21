@@ -20,18 +20,13 @@ impl Default for AppSettings {
 
 impl AppSettings {
     pub fn load() -> Self {
-        if let Some(path) = config_path() {
-            if let Ok(content) = std::fs::read_to_string(&path) {
-                return Self::parse(&content);
-            }
-        }
-        #[cfg(target_os = "macos")]
-        if let Some(legacy) = legacy_macos_config_path() {
-            if let Ok(content) = std::fs::read_to_string(&legacy) {
-                return Self::parse(&content);
-            }
-        }
-        Self::default()
+        let Some(path) = config_path() else {
+            return Self::default();
+        };
+        let Ok(content) = std::fs::read_to_string(path) else {
+            return Self::default();
+        };
+        Self::parse(&content)
     }
 
     pub fn save(&self) -> std::io::Result<()> {
@@ -129,21 +124,6 @@ fn config_path() -> Option<PathBuf> {
                 .join("settings.ini")
         })
     }
-}
-
-#[cfg(target_os = "macos")]
-fn legacy_macos_config_path() -> Option<PathBuf> {
-    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-        if !xdg.is_empty() {
-            return Some(PathBuf::from(xdg).join("AssetBundleViewer").join("settings.ini"));
-        }
-    }
-    std::env::var_os("HOME").map(|h| {
-        PathBuf::from(h)
-            .join(".config")
-            .join("AssetBundleViewer")
-            .join("settings.ini")
-    })
 }
 
 #[cfg(test)]

@@ -293,7 +293,7 @@ if [[ "$INSTALL_APP" -eq 1 ]]; then
     replace_app_bundle "$APP_BUNDLE" "$DEST"
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST"
     if ! pluginkit -a "$DEST/Contents/PlugIns/AssetBundleThumbnailer.appex" \
-        || ! pluginkit -e use -i moe.munet.AssetBundleViewer.Thumbnailer; then
+        || ! pluginkit -e use -i net.mumur.AssetBundleViewer.Thumbnailer; then
         echo "Quick Look extension registration failed." >&2
         exit 1
     fi

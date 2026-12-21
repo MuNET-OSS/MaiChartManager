@@ -900,6 +900,7 @@ impl ViewerApp {
             }
             if let Some(path) = opened_path {
                 self.open_path(path, ctx);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             }
         }

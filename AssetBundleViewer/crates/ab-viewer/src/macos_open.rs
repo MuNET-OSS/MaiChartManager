@@ -43,29 +43,34 @@ unsafe extern "C" fn application_open_urls(
     if urls_ptr.is_null() {
         return;
     }
-    let urls: &NSArray<NSURL> = unsafe { &*(urls_ptr as *const NSArray<NSURL>) };
-    let count = urls.count();
-    if count == 0 {
-        return;
-    }
-    let Some(state) = BRIDGE.get() else {
-        return;
-    };
-    let mut sent_any = false;
-    for i in 0..count {
-        let url = urls.objectAtIndex(i);
-        if let Some(ns_path) = url.path() {
-            let _ = state.tx.send(PathBuf::from(ns_path.to_string()));
-            sent_any = true;
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let urls: &NSArray<NSURL> = unsafe { &*(urls_ptr as *const NSArray<NSURL>) };
+        let count = urls.count();
+        if count == 0 {
+            return;
         }
-    }
-    if sent_any {
-        if let Ok(guard) = state.egui_ctx.lock() {
-            if let Some(ctx) = guard.as_ref() {
-                ctx.request_repaint();
+        let Some(state) = BRIDGE.get() else {
+            return;
+        };
+        let mut sent_any = false;
+        for i in 0..count {
+            let url = urls.objectAtIndex(i);
+            if !url.isFileURL() {
+                continue;
+            }
+            if let Some(ns_path) = url.path() {
+                let _ = state.tx.send(PathBuf::from(ns_path.to_string()));
+                sent_any = true;
             }
         }
-    }
+        if sent_any {
+            if let Ok(guard) = state.egui_ctx.lock() {
+                if let Some(ctx) = guard.as_ref() {
+                    ctx.request_repaint();
+                }
+            }
+        }
+    }));
 }
 
 fn attach_open_urls_to_app_delegate() {

@@ -11,7 +11,7 @@
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>moe.munet.AssetBundleViewer</string>
+    <string>net.mumur.AssetBundleViewer</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -41,7 +41,7 @@
             <string>Default</string>
             <key>LSItemContentTypes</key>
             <array>
-                <string>moe.munet.unity-assetbundle</string>
+                <string>net.mumur.unity-assetbundle</string>
             </array>
         </dict>
     </array>
@@ -55,7 +55,7 @@
             <key>UTTypeDescription</key>
             <string>Unity AssetBundle</string>
             <key>UTTypeIdentifier</key>
-            <string>moe.munet.unity-assetbundle</string>
+            <string>net.mumur.unity-assetbundle</string>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key>
