@@ -23,3 +23,7 @@ wayland-backend = { version = "0.3", features = ["client_system"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 arboard = { version = "3.7", default-features = false, features = ["image-data"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSNotification", "NSString", "NSURL"] }

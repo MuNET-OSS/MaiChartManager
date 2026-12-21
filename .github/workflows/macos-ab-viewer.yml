@@ -1,0 +1,44 @@
+name: AssetBundleViewer macOS
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+    paths:
+      - "AssetBundleViewer/**"
+      - ".github/workflows/macos-ab-viewer.yml"
+  pull_request:
+    paths:
+      - "AssetBundleViewer/**"
+      - ".github/workflows/macos-ab-viewer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: Build AssetBundleViewer (macOS Universal)
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 安装 Rust 工具链（arm64 + x86_64）
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: 运行单元测试
+        working-directory: AssetBundleViewer
+        run: cargo test --locked -p ab-core -p ab-viewer -p ab-macos-thumbnailer
+
+      - name: 构建 Universal .app 与 .dmg
+        run: ./AssetBundleViewer/packaging/macos/build-macos.sh --universal --dmg
+
+      - name: 上传 macOS DMG 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: AssetBundleViewer-macos-universal
+          path: AssetBundleViewer/target/macos/*.dmg
+          if-no-files-found: error

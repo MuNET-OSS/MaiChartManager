@@ -5,6 +5,7 @@ members = [
     "crates/ab-viewer",
     "crates/ab-thumbnailer",
     "crates/ab-win-thumbnailer",
+    "crates/ab-macos-thumbnailer",
 ]
 
 [workspace.package]
