@@ -28,7 +28,7 @@ export default defineComponent({
       if (!items?.length) return;
       const firstType = items[0].type;
       console.log(firstType);
-      // 部分内核不支持 getAsFileSystemHandle，先对纯 .zip 文件列表做兼容回退
+      // 部分内核不支持 getAsFileSystemHandle，先对纯 .zip / .adx 文件列表做兼容回退
       if (typeof items[0].getAsFileSystemHandle !== 'function') {
         if (files?.length && files.every(f => isZipFileName(f.name))) {
           startProcessMusicImport(files);

@@ -20,7 +20,7 @@ import tryGetFile, { tryGetFileHandle } from "@/utils/tryGetFile";
 import { ImportDirectory } from "@/utils/importDirectory";
 import { pickDirectory } from "@/utils/pickDirectory";
 import { pickFiles } from "@/utils/pickFile";
-import { OpenedZipCharts, openZipImportCharts, ZipEncryptedError } from "@/utils/zipImportDirectory";
+import { OpenedZipCharts, openZipImportCharts, ZIP_IMPORT_ACCEPT, ZipEncryptedError } from "@/utils/zipImportDirectory";
 
 export type ImportSource = ImportDirectory | File;
 
@@ -249,7 +249,7 @@ export default defineComponent({
       isImporting = true;
       let files: File[];
       try {
-        files = await pickFiles('.zip');
+        files = await pickFiles(ZIP_IMPORT_ACCEPT);
       } catch {
         isImporting = false;
         return;

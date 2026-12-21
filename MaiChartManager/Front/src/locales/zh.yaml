@@ -235,7 +235,7 @@ version:
 chart:
   import:
     title: 导入谱面
-    fromZip: 从 ZIP 导入
+    fromZip: 从 ZIP / ADX 导入
     create: 创建乐曲
     selectFiles: 选择文件
     checking: 检查中…

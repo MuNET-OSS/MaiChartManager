@@ -26,8 +26,12 @@ interface ZipDirNode {
   dirs: Map<string, ZipDirNode>;
 }
 
+export const ZIP_IMPORT_EXTENSIONS = ['.zip', '.adx'] as const;
+export const ZIP_IMPORT_ACCEPT = ZIP_IMPORT_EXTENSIONS.join(',');
+
 export function isZipFileName(name: string): boolean {
-  return name.toLowerCase().endsWith('.zip');
+  const lower = name.toLowerCase();
+  return ZIP_IMPORT_EXTENSIONS.some(ext => lower.endsWith(ext));
 }
 
 function canDecodeStrict(encoding: string, bytes: Uint8Array): boolean {
@@ -158,7 +162,9 @@ function parseZipEntryPath(filename: string): string[] | null {
 }
 
 function stripZipExtension(name: string): string {
-  const stripped = name.replace(/\.zip$/i, '').trim();
+  const lower = name.toLowerCase();
+  const ext = ZIP_IMPORT_EXTENSIONS.find(e => lower.endsWith(e));
+  const stripped = (ext ? name.slice(0, -ext.length) : name).trim();
   return stripped || name || 'zip';
 }
 

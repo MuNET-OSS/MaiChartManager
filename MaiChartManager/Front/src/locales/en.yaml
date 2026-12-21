@@ -248,7 +248,7 @@ version:
 chart:
   import:
     title: Import Chart
-    fromZip: Import from ZIP
+    fromZip: Import from ZIP / ADX
     create: Create Music
     selectFiles: Select Files
     checking: Checking...
