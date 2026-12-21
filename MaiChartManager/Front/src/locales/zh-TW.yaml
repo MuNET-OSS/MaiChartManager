@@ -321,6 +321,8 @@ mod:
   versionNotFound: 未找到對應版本
   installFailed: 安裝 AquaMai 失敗，檔案可能被占用了？
   installMelonLoaderFailed: 安裝 MelonLoader 失敗
+  reinstallMelonLoaderSuccess: MelonLoader 重新安裝成功
+  notRecommendedVersion: 非建議版本
   saveConfigFailed: 儲存 AquaMai 設定失敗
   reinstallUpdate: 重新安裝 / 更新
   versionTooLow: AquaMai 版本過低，請更新到 1.6.0 以上

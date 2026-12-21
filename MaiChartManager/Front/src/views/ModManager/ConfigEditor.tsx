@@ -1,4 +1,4 @@
-import { defineComponent, nextTick, ref, Transition, watch } from "vue";
+import { computed, defineComponent, nextTick, ref, Transition, watch } from "vue";
 
 import api from "@/client/api";
 import { globalCapture, modInfo, updateModInfo, updateMusicList } from "@/store/refs";
@@ -9,7 +9,7 @@ import { getMcmSectionPanelOverride } from './sectionPanelOverride';
 import { latestVersion, shouldShowUpdate, isMuModMode } from "./shouldShowUpdateController";
 import ModInstallDropdown from "@/views/ModManager/ModInstallDropdown";
 import { useI18n } from 'vue-i18n';
-import { Button, addToast, Radio, theme } from '@munet/ui';
+import { Button, DropMenu, addToast, Radio, theme } from '@munet/ui';
 import { debounce } from 'perfect-debounce';
 import AquaMaiSignatureStatusDisplay from "./AquaMaiSignatureStatusDisplay";
 import BackupRestoreView from "./BackupRestoreView";
@@ -30,6 +30,28 @@ export default defineComponent({
       immediate: false,
       onError: (e: any) => globalCapture(e, t('mod.installMelonLoaderFailed')),
     })
+
+    const { isLoading: reinstallingMelonLoader, execute: reinstallMelonLoader } = useAsyncState(async () => {
+      try {
+        await api.ReinstallMelonLoader()
+      } catch (e) {
+        await updateModInfo().catch(() => {})
+        throw e
+      }
+      await updateModInfo()
+      addToast({ message: t('mod.reinstallMelonLoaderSuccess'), type: 'success' })
+    }, undefined, {
+      immediate: false,
+      onError: (e: any) => globalCapture(e, t('mod.installMelonLoaderFailed')),
+    })
+
+    const melonLoaderMenuOptions = computed(() => [
+      {
+        label: t('mod.reinstall'),
+        disabled: reinstallingMelonLoader.value,
+        action: () => reinstallMelonLoader(),
+      },
+    ])
 
 
     // 串行化保存请求，避免慢保存（含曲库扫描）期间再次修改导致并发乱序覆盖
@@ -167,9 +189,38 @@ export default defineComponent({
       return <div class="flex flex-col gap-2 flex-1 min-h-0">
         {!!modInfo.value && <div class="flex flex-col gap-2 flex-1 min-h-0">
           <div class="flex gap-2 items-center flex-wrap">
-            <span class="max-[1060px]:hidden">MelonLoader:</span>
-            {modInfo.value.melonLoaderInstalled ? <span class="c-green-6 max-[1060px]:hidden">{t('mod.installed')}</span> : <span class="c-red-6">{t('mod.notInstalled')}</span>}
-            {!modInfo.value.melonLoaderInstalled && <Button ing={installingMelonLoader.value} onClick={() => installMelonLoader()}>{t('mod.install')}</Button>}
+            {modInfo.value.melonLoaderInstalled ? (
+              modInfo.value.isMelonLoaderRecommendedVersion ? (
+                <div class="max-[1060px]:hidden">
+                  <DropMenu options={melonLoaderMenuOptions.value}>
+                    {{
+                      trigger: (toggle: (val?: boolean) => void) => (
+                        <div
+                          class="flex gap-2 items-center cursor-pointer select-none"
+                          onClick={() => !reinstallingMelonLoader.value && toggle()}
+                        >
+                          <span>MelonLoader:</span>
+                          <span class="c-green-6">{t('mod.installed')}</span>
+                          {reinstallingMelonLoader.value && <span class="i-mdi-loading animate-spin text-sm c-green-6" />}
+                        </div>
+                      ),
+                    }}
+                  </DropMenu>
+                </div>
+              ) : (
+                <>
+                  <span class="max-[1060px]:hidden">MelonLoader:</span>
+                  <span class="c-orange">{t('mod.notRecommendedVersion')}</span>
+                  <Button ing={reinstallingMelonLoader.value} onClick={() => reinstallMelonLoader()}>{t('mod.reinstall')}</Button>
+                </>
+              )
+            ) : (
+              <>
+                <span class="max-[1060px]:hidden">MelonLoader:</span>
+                <span class="c-red-6">{t('mod.notInstalled')}</span>
+                <Button ing={installingMelonLoader.value} onClick={() => installMelonLoader()}>{t('mod.install')}</Button>
+              </>
+            )}
             <div class={["w-8", "max-[1060px]:hidden"]}/>
             <span class="max-[1060px]:hidden">{isMuModMode.value ? 'MuMod:' : 'AquaMai:'}</span>
             {isMuModMode.value ? (

@@ -354,6 +354,8 @@ mod:
   versionNotFound: Version not found
   installFailed: Failed to install AquaMai, files may be in use?
   installMelonLoaderFailed: Failed to install MelonLoader
+  reinstallMelonLoaderSuccess: MelonLoader reinstalled
+  notRecommendedVersion: Not Recommended
   saveConfigFailed: Failed to save AquaMai config
   reinstallUpdate: Reinstall / Update
   versionTooLow: AquaMai version too low, please update to 1.6.0 or above
