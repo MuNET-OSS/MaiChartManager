@@ -440,6 +440,15 @@ export interface IntroMovieInfo {
   rightPath?: string | null;
 }
 
+export interface Meter {
+  /** @format int64 */
+  tick?: number;
+  /** @format int32 */
+  numerator?: number;
+  /** @format int32 */
+  denominator?: number;
+}
+
 export interface MuModConfigDto {
   channel?: string | null;
   cachePath?: string | null;
@@ -494,6 +503,18 @@ export interface MusicXmlWithABJacket {
   problems?: string[] | null;
 }
 
+export interface NoteRange {
+  /** @format int64 */
+  tick?: number;
+  /** @format int64 */
+  endTick?: number;
+  /** @format int32 */
+  lane?: number;
+  kind?: string | null;
+  /** @format int64 */
+  slideStartTick?: number | null;
+}
+
 export interface OpenExternalUrlRequest {
   url?: string | null;
 }
@@ -504,6 +525,20 @@ export interface PdxDriverStatusDto {
   deviceCount?: number;
   available?: boolean;
   devicePaths?: string[] | null;
+}
+
+export interface PracticeTimeline {
+  /** @format int32 */
+  resolution?: number;
+  /** @format int64 */
+  endTick?: number;
+  tempos?: Tempo[] | null;
+  meters?: Meter[] | null;
+  notes?: NoteRange[] | null;
+  optName?: string | null;
+  baseTitle?: string | null;
+  /** @format int32 */
+  audioId?: number;
 }
 
 export interface PutAssetDirTxtValueRequest {
@@ -524,6 +559,21 @@ export interface RecommendedSetup {
   ledSerialId?: string | null;
   hidDeviceId?: string | null;
   usbDeviceId?: string | null;
+}
+
+export interface Request {
+  cuts?: number[] | null;
+  optName?: string | null;
+  baseTitle?: string | null;
+  /** @format double */
+  preBeats?: number;
+  /** @format double */
+  postBeats?: number;
+  /** @format double */
+  fadeInBeats?: number;
+  /** @format double */
+  fadeOutBeats?: number;
+  segmentTitles?: string[] | null;
 }
 
 export interface RequestCopyToRequest {
@@ -635,6 +685,13 @@ export interface SettingsDto {
   uiZoom?: number;
   /** @format double */
   targetDpiScale?: number;
+}
+
+export interface Tempo {
+  /** @format int64 */
+  tick?: number;
+  /** @format double */
+  bpm?: number;
 }
 
 export interface UploadAssetDirResult {
@@ -3367,6 +3424,48 @@ export class Api<
         path: `/MaiChartManagerServlet/SwitchPdxDriverApi`,
         method: "POST",
         query: query,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Practice
+     * @name PracticeChart
+     * @request GET:/MaiChartManagerServlet/PracticeChartApi/{assetDir}/{id}/{level}
+     */
+    PracticeChart: (
+      assetDir: string,
+      id: number,
+      level: number,
+      params: RequestParams = {},
+    ) =>
+      this.request<PracticeTimeline, any>({
+        path: `/MaiChartManagerServlet/PracticeChartApi/${assetDir}/${id}/${level}`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Practice
+     * @name CreatePractice
+     * @request POST:/MaiChartManagerServlet/CreatePracticeApi/{assetDir}/{id}/{level}
+     */
+    CreatePractice: (
+      assetDir: string,
+      id: number,
+      level: number,
+      data: Request,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/CreatePracticeApi/${assetDir}/${id}/${level}`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
         ...params,
       }),
 

@@ -1,3 +1,28 @@
+practice:
+  open: Split into practice songs
+  back: Return to preview
+  play: Play
+  pause: Pause
+  backup: Import cut points
+  timeline: Playback timeline
+  grid: Snap interval
+  previousBeat: Previous grid position
+  nextBeat: Next grid position
+  mark: Mark cut (M)
+  invalidCut: Invalid cut or sustained note crossing. After using the native slider, play briefly or seek with the practice slider.
+  invalidBackup: Cut-point backup is invalid or does not match this chart.
+  listen: Listen
+  stopAudition: Stop audition
+  empty: Empty segment
+  base: Base title
+  title: Segment title
+  preBeats: Lead-in (beats)
+  postBeats: Tail (beats)
+  fadeInBeats: Fade in (beats)
+  fadeOutBeats: Fade out (beats)
+  create: Create {n} practice songs
+  confirm: Create {count} practice songs in new Opt {opt}?
+  unknown: Result unconfirmed. Check the library before retrying.
 common:
   save: Save
   cancel: Cancel

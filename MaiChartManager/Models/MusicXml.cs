@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -19,6 +19,45 @@ public partial class MusicXml
         xmlDoc = new XmlDocument();
         xmlDoc.Load(filePath);
         Refresh();
+    }
+
+    private MusicXml(string filePath, string gamePath, XmlDocument document)
+    {
+        FilePath = filePath;
+        GamePath = gamePath;
+        xmlDoc = document;
+        Refresh();
+    }
+
+    // 在同一模型上编辑原曲的副本，保留未改动的元数据和难度标识。
+    internal MusicXml CopyForEdit(string filePath) => new(filePath, GamePath, (XmlDocument)xmlDoc.Clone());
+
+    internal string DisplayBpmText => RootNode.SelectSingleNode("bpm")?.InnerText ?? "";
+
+    internal void SetNameAndSortKey(string name, string sortKey)
+    {
+        SetNameReferences(name);
+        SelectSingleNodeOrCreate(RootNode, "sortName").InnerText = sortKey;
+    }
+
+    internal void SetCategoryReferences(int genreId, int versionId, string label)
+    {
+        SetReference("genreName", genreId, label);
+        SetReference("AddVersion", versionId, label);
+    }
+
+    private void SetReference(string field, int id, string label)
+    {
+        Modified = true;
+        SelectSingleNodeOrCreate(RootNode, field + "/id").InnerText = id.ToString();
+        SelectSingleNodeOrCreate(RootNode, field + "/str").InnerText = label;
+    }
+
+    internal void ClearArtworkReferences()
+    {
+        Modified = true;
+        SelectSingleNodeOrCreate(RootNode, "jacketFile").InnerText = "";
+        SelectSingleNodeOrCreate(RootNode, "thumbnailName").InnerText = "";
     }
 
     public virtual void Refresh()
@@ -239,12 +278,17 @@ public partial class MusicXml
         get => RootNode.SelectSingleNode("name/str")?.InnerText;
         set
         {
-            Modified = true;
-            RootNode.SelectSingleNode("name/str").InnerText = value;
-            RootNode.SelectSingleNode("movieName/str").InnerText = value;
-            RootNode.SelectSingleNode("cueName/str").InnerText = value;
+            SetNameReferences(value);
             SortName = value;
         }
+    }
+
+    private void SetNameReferences(string value)
+    {
+        Modified = true;
+        RootNode.SelectSingleNode("name/str").InnerText = value;
+        RootNode.SelectSingleNode("movieName/str").InnerText = value;
+        RootNode.SelectSingleNode("cueName/str").InnerText = value;
     }
 
     public string SortName

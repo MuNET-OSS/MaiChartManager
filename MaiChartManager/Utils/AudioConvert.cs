@@ -1,4 +1,4 @@
-﻿using NAudio.Lame;
+using NAudio.Lame;
 using Standart.Hash.xxHash;
 using FFMpegCore;
 
@@ -57,20 +57,26 @@ public static class AudioConvert
         return await GetCachedWavPath(acbPath, awbPath);
     }
 
+    // Unity 预览和分段试听可能同时读取同一首歌。解码器独占 AWB，读取缓存键也需避开解码。
+    private static readonly SemaphoreSlim WavReadGate = new(1, 1);
+
     public static async Task<string> GetCachedWavPath(string acbPath, string awbPath)
     {
-        string hash;
-        await using (var readStream = File.OpenRead(awbPath))
+        await WavReadGate.WaitAsync();
+        try
         {
-            hash = (await xxHash64.ComputeHashAsync(readStream)).ToString();
+            string hash;
+            await using (var readStream = File.OpenRead(awbPath))
+                hash = (await xxHash64.ComputeHashAsync(readStream)).ToString();
+
+            var cachePath = Path.Combine(StaticSettings.tempPath, hash + ".wav");
+            if (File.Exists(cachePath)) return cachePath;
+
+            var wav = Audio.AcbToWav(acbPath);
+            await MediaCache.WriteAsync(cachePath, tempPath => File.WriteAllBytesAsync(tempPath, wav));
+            return cachePath;
         }
-
-        var cachePath = Path.Combine(StaticSettings.tempPath, hash + ".wav");
-        if (File.Exists(cachePath)) return cachePath;
-
-        var wav = Audio.AcbToWav(acbPath);
-        await MediaCache.WriteAsync(cachePath, tempPath => File.WriteAllBytesAsync(tempPath, wav));
-        return cachePath;
+        finally { WavReadGate.Release(); }
     }
 
     public static byte[] ConvertWavToMp3(byte[] wav, ID3TagData? tagData = null)

@@ -1,3 +1,28 @@
+practice:
+  open: 拆分為練習曲
+  back: 返回預覽
+  play: 播放
+  pause: 暫停
+  backup: 匯入切點
+  timeline: 進度與時間軸
+  grid: 節拍吸附
+  previousBeat: 上一格
+  nextBeat: 下一格
+  mark: 標記切點 (M)
+  invalidCut: 切點無效或會截斷長音符。若拖過原版進度條，請先播放一下或用外部進度條定位。
+  invalidBackup: 切點備份無效或與目前譜面不符。
+  listen: 試聽
+  stopAudition: 停止試聽
+  empty: 空段
+  base: 基礎曲名
+  title: 分段曲名
+  preBeats: 前保留（拍）
+  postBeats: 後保留（拍）
+  fadeInBeats: 淡入（拍）
+  fadeOutBeats: 淡出（拍）
+  create: 產生 {n} 首練習曲
+  confirm: 將 {count} 首練習曲產生到新 Opt {opt}？
+  unknown: 無法確認產生結果，請先檢查曲庫，不要直接重試。
 common:
   save: 儲存
   cancel: 取消
