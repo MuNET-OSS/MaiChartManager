@@ -43,7 +43,8 @@ unsafe extern "C" fn application_open_urls(
     if urls_ptr.is_null() {
         return;
     }
-    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    // 防止 panic 跨 Objective-C `extern "C"` FFI 边界 unwind 导致进程直接 abort
+    if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let urls: &NSArray<NSURL> = unsafe { &*(urls_ptr as *const NSArray<NSURL>) };
         let count = urls.count();
         if count == 0 {
@@ -70,7 +71,18 @@ unsafe extern "C" fn application_open_urls(
                 }
             }
         }
-    }));
+    })) {
+        use std::io::Write;
+        let msg = payload
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("unknown panic");
+        let _ = writeln!(
+            std::io::stderr(),
+            "ab-viewer: application:openURLs: panicked: {msg}"
+        );
+    }
 }
 
 fn attach_open_urls_to_app_delegate() {
