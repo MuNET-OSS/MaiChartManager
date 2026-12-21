@@ -50,4 +50,5 @@ export enum KeyCodeName {
   CustomFn2 = "CustomFn2",
   CustomFn3 = "CustomFn3",
   CustomFn4 = "CustomFn4",
+  Equals = "Equals",
 }

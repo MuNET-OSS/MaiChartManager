@@ -40,6 +40,13 @@ mod:
     enableSystem: 啟用系統按鍵
     select1P: 1P 選擇鍵
     select2P: 2P 選擇鍵
+  keyRecord:
+    pressKey: 請按鍵…
+    record: 錄製按鍵
+    sequence1P: 連續錄製 1P (1-8)
+    sequence2P: 連續錄製 2P (1-8)
+    stopSequence: 停止錄製 ({current}/{total})
+    unsupportedKey: '該按鍵不可用: {key}'
   mmlIo:
     P1: 啟用 1P
     P2: 啟用 2P
