@@ -11,6 +11,8 @@ import { SidebarItem } from "@/components/Sidebar";
 import { eagerFetchChangelog, updateAppUpdateInfo, updateModUpdateInfo } from "@/store/appUpdate";
 
 export const sidebarActive = ref<SidebarItem>('charts');
+// 切换游戏目录等全局重载期间复用 Splash 全屏遮罩，防止用户在后端扫描完成前切页或触发其它操作
+export const splashLoading = ref(false);
 
 export const error = ref();
 export const errorId = ref<string>();

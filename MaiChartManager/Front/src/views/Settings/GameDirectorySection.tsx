@@ -3,7 +3,7 @@ import { Button, Section } from "@munet/ui";
 import { theme } from "@munet/ui";
 import { useI18n } from "vue-i18n";
 import api from "@/client/api";
-import { selectedADir, selectMusicId, updateAll } from "@/store/refs";
+import { assetDirs, selectedADir, selectMusicId, splashLoading, updateAll } from "@/store/refs";
 
 export default defineComponent({
   setup() {
@@ -25,44 +25,48 @@ export default defineComponent({
       } catch {}
     });
 
-    const handleChangeDirectory = async () => {
-      error.value = '';
-      try {
-        const res = await api.OpenFolderDialog();
-        if (!res.data) return;
-        switching.value = true;
-        await api.SetGamePath(res.data, {save: true});
-        selectedADir.value = 'A000';
-        selectMusicId.value = 0;
-        await api.InitializeGameData();
-        await updateAll();
-        gamePath.value = res.data;
-        if (!historyPaths.value.includes(res.data)) {
-          historyPaths.value.push(res.data);
-        }
-      } catch (e: any) {
-        error.value = t('settings.changeDirectoryFailed');
-      } finally {
-        switching.value = false;
-      }
-    };
-
-    const handleSwitchToHistory = async (path: string) => {
-      if (path === gamePath.value) return;
+    const switchGameDirectory = async (path: string) => {
+      if (switching.value) return;
       error.value = '';
       switching.value = true;
+      // 同步拉起全屏 Splash，确保在异步请求发出前就封住侧边栏切页等操作
+      splashLoading.value = true;
       try {
-        await api.SetGamePath(path, {save: true});
+        await api.SetGamePath(path, { save: true });
         selectedADir.value = 'A000';
         selectMusicId.value = 0;
         await api.InitializeGameData();
         await updateAll();
+        if (assetDirs.value.length > 0 && !assetDirs.value.some(d => d.dirName === selectedADir.value)) {
+          selectedADir.value = assetDirs.value[assetDirs.value.length - 1].dirName!;
+        }
         gamePath.value = path;
+        if (!historyPaths.value.includes(path)) {
+          historyPaths.value.push(path);
+        }
       } catch {
         error.value = t('settings.changeDirectoryFailed');
       } finally {
         switching.value = false;
+        splashLoading.value = false;
       }
+    };
+
+    const handleChangeDirectory = async () => {
+      if (switching.value) return;
+      error.value = '';
+      try {
+        const res = await api.OpenFolderDialog();
+        if (!res.data) return;
+        await switchGameDirectory(res.data);
+      } catch {
+        error.value = t('settings.changeDirectoryFailed');
+      }
+    };
+
+    const handleSwitchToHistory = async (path: string) => {
+      if (path === gamePath.value || switching.value) return;
+      await switchGameDirectory(path);
     };
 
     const handleDeleteHistory = async (path: string) => {

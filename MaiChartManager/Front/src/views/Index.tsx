@@ -1,7 +1,7 @@
 import { computed, defineComponent, onMounted, ref, Transition, watch, type Component } from 'vue';
 import { showTransactionalDialog } from '@munet/ui';
 import GenreVersionManager from './GenreVersionManager';
-import { globalCapture, updateAll, updateVersion, version, assetDirs, selectedADir, sidebarActive } from '@/store/refs';
+import { globalCapture, updateAll, updateVersion, version, assetDirs, selectedADir, sidebarActive, splashLoading } from '@/store/refs';
 import ModManager from '@/views/ModManager';
 import { captureException } from '@sentry/vue';
 import { HardwareAccelerationStatus, LicenseStatus } from '@/client/apiGen';
@@ -93,7 +93,7 @@ export default defineComponent({
     return () => (
       <div class="" ref={mainDivRef as any}>
         <DragDropDispatcher />
-        <Splash show={!loaded.value} />
+        <Splash show={!loaded.value || splashLoading.value} />
         <ChangelogModal ready={loaded.value} />
         <div class={['grid cols-1 pb-14 md:pb-0 md:cols-[auto_1fr]']}>
           <Sidebar v-model:active={sidebarActive.value} />
