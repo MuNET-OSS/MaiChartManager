@@ -102,36 +102,57 @@ public partial class StaticSettings
             .FirstOrDefault(d => string.Equals(Path.GetFileName(d), name, StringComparison.OrdinalIgnoreCase));
     }
 
-    internal sealed class AssetDirPublishedException(string name, Exception? cause = null) : IOException($"{name} 已写入，请刷新曲库，不要重新生成。", cause)
+    internal sealed class AssetDirPublishedException(
+        string name,
+        Exception? cause = null)
+        : IOException($"{name} 已写入，请刷新曲库，不要重新生成。", cause)
     {
         internal string OptName { get; } = name;
     }
 
     // 练习包发布完整的暂存目录，再调用原曲库扫描；普通 Opt 导入不走此流程。
-    internal async Task<string> PublishPracticeAssetDir(string? requested, Func<string, Task> prepare, CancellationToken token = default)
+    internal async Task<string> PublishPracticeAssetDir(
+        string? requested,
+        Func<string, Task> prepare,
+        CancellationToken token = default)
     {
         var root = StreamingAssets;
         var name = requested ?? "";
-        bool taken = Directory.EnumerateFileSystemEntries(root)
-            .Any(path => string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase));
-        bool valid = name.Length == 4 && ADirRegex().IsMatch(name) && name != "A000";
+        var taken = Directory.EnumerateFileSystemEntries(root)
+            .Any(path => string.Equals(
+                Path.GetFileName(path),
+                name,
+                StringComparison.OrdinalIgnoreCase));
+        var valid = name.Length == 4
+            && ADirRegex().IsMatch(name)
+            && name != "A000";
         if (!valid || taken)
             throw new IOException("Opt 名称无效或已被占用，不会覆盖。");
 
         var destination = Path.Combine(root, name);
-        var stage = Directory.CreateDirectory(Path.Combine(root, $".mcm-import-{Guid.NewGuid():N}"));
+        var stage = Directory.CreateDirectory(
+            Path.Combine(root, $".mcm-import-{Guid.NewGuid():N}"));
         try
         {
             await prepare(stage.FullName);
             token.ThrowIfCancellationRequested();
             Directory.Move(stage.FullName, destination);
-            try { await RescanAll(); }
-            catch (Exception ex) { throw new AssetDirPublishedException(name, ex); }
+
+            try
+            {
+                await RescanAll();
+            }
+            catch (Exception ex)
+            {
+                throw new AssetDirPublishedException(name, ex);
+            }
+
             return name;
         }
         finally
         {
-            if (Directory.Exists(stage.FullName)) stage.Delete(true);
+            if (Directory.Exists(stage.FullName))
+                stage.Delete(true);
         }
     }
 
