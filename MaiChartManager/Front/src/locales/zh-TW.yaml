@@ -772,10 +772,9 @@ statusBar:
 presentMonitor:
   title: 效能監控
   enable: 啟用監控
+  showMonitor: 顯示效能監控
   stop: 停止監控
-  openWindow: 開啟監控視窗
   clearEvents: 清空日誌
-  clickToEnableHint: 點擊狀態列入口將請求所需權限並啟動監控（無須等待 Sinmai 啟動）
   startFailed: "啟動效能監控失敗：{error}"
   statusLabel: 目前狀態
   processLabel: Sinmai 程序

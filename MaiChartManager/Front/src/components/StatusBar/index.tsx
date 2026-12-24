@@ -68,7 +68,7 @@ export default defineComponent({
           <GameVersion />
           {divider()}
           <GameStatus />
-          {presentMonitorStatus.value?.available && (
+          {presentMonitorStatus.value?.available && presentMonitorStatus.value?.running && (
             <>
               {divider()}
               <PresentMonitorStatus />

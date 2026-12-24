@@ -2,6 +2,7 @@ import { defineComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { addToast, Button, Popover, showTransactionalDialog } from '@munet/ui';
 import api from '@/client/api';
+import { enablePresentMonitor, presentMonitorBusy, presentMonitorStatus } from '@/store/presentMonitor';
 import { refreshSystemStatus, systemStatus } from '@/store/systemStatus';
 import styles from './style.module.sass';
 
@@ -36,6 +37,7 @@ export default defineComponent({
     return () => {
       const status = systemStatus.value;
       const sinmaiRunning = !!status?.sinmaiRunning;
+      const showEnableMonitor = !!presentMonitorStatus.value?.available && !presentMonitorStatus.value?.running;
       const dotColor = sinmaiRunning
         ? (status?.sinmaiPathMatchesCurrent === false ? 'bg-amber-500' : 'bg-emerald-500')
         : 'bg-gray-400/70';
@@ -69,11 +71,22 @@ export default defineComponent({
                     <span>{t('statusBar.warnSinmaiDirMismatch')}</span>
                   </div>
                 )}
-                {sinmaiRunning && (
+                {(sinmaiRunning || showEnableMonitor) && (
                   <div class="flex items-center gap-1.5 pt-1">
-                    <Button variant="ghost" onClick={handleKillSinmai}>
-                      {t('statusBar.killProcess')}
-                    </Button>
+                    {sinmaiRunning && (
+                      <Button variant="ghost" onClick={handleKillSinmai}>
+                        {t('statusBar.killProcess')}
+                      </Button>
+                    )}
+                    {showEnableMonitor && (
+                      <Button
+                        variant="ghost"
+                        ing={presentMonitorBusy.value}
+                        onClick={() => void enablePresentMonitor(t)}
+                      >
+                        {t('presentMonitor.showMonitor')}
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>

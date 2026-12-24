@@ -813,10 +813,9 @@ statusBar:
 presentMonitor:
   title: Present Monitor
   enable: Start Monitor
+  showMonitor: Show Present Monitor
   stop: Stop Monitor
-  openWindow: Open Window
   clearEvents: Clear Log
-  clickToEnableHint: Click to request required permissions and start monitoring (works before Sinmai launches)
   startFailed: "Failed to start monitor: {error}"
   statusLabel: Status
   processLabel: Sinmai Process
