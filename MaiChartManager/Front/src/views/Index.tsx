@@ -32,7 +32,6 @@ const tabViews = {
 export default defineComponent({
   setup() {
     const { t } = useI18n();
-    const loaded = ref(false);
     const transitionName = ref('tab-forward');
     const activeView = computed(() => tabViews[sidebarActive.value]);
 
@@ -43,6 +42,7 @@ export default defineComponent({
     });
 
     onMounted(async () => {
+      splashLoading.value = true;
       document.title = `MaiChartManager (${location.host})`;
       addEventListener('unhandledrejection', (event) => {
         console.log(event);
@@ -82,10 +82,10 @@ export default defineComponent({
             selectedADir.value = assetDirs.value[assetDirs.value.length - 1].dirName!
           }
         }
-        loaded.value = true;
       } catch (err) {
-        loaded.value = true;
         globalCapture(err, t('error.initFailed'));
+      } finally {
+        splashLoading.value = false;
       }
     });
 
@@ -93,8 +93,8 @@ export default defineComponent({
     return () => (
       <div class="" ref={mainDivRef as any}>
         <DragDropDispatcher />
-        <Splash show={!loaded.value || splashLoading.value} />
-        <ChangelogModal ready={loaded.value} />
+        <Splash show={splashLoading.value} />
+        <ChangelogModal ready={!splashLoading.value} />
         <div class={['grid cols-1 pb-14 md:pb-0 md:cols-[auto_1fr]']}>
           <Sidebar v-model:active={sidebarActive.value} />
           {/* 窄屏下底部导航是 fixed 的 3.5rem（grid 的 pb-14 正好让出这块），
