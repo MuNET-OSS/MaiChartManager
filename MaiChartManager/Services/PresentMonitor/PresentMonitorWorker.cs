@@ -28,9 +28,6 @@ internal static class PresentMonRunner
         Action<string> onError,
         CancellationToken ct)
     {
-        // 启动前清理可能因极端强杀残留的同名 ETW session
-        Win32JobObject.StopEtwSession(EtwSessionName);
-
         var psi = new ProcessStartInfo
         {
             FileName = presentMonExePath,
@@ -145,12 +142,14 @@ internal static class PresentMonRunner
         catch (OperationCanceledException) { }
         finally
         {
-            // 先优雅停止 ETW session，让 PresentMon.exe 有机会自行收尾退出
-            Win32JobObject.StopEtwSession(EtwSessionName);
+            // 通过 PresentMon 自身优雅停止 ETW session，免去手写 ControlTraceW P/Invoke
             try
             {
                 if (!proc.HasExited)
+                {
+                    TerminateSessionViaPresentMon(presentMonExePath);
                     proc.WaitForExit(400);
+                }
             }
             catch { }
 
@@ -158,6 +157,26 @@ internal static class PresentMonRunner
             job.Dispose();
 
             try { await stderrTask.WaitAsync(TimeSpan.FromMilliseconds(300)); } catch { }
+        }
+    }
+
+    private static void TerminateSessionViaPresentMon(string presentMonExePath)
+    {
+        try
+        {
+            var stopPsi = new ProcessStartInfo
+            {
+                FileName = presentMonExePath,
+                Arguments = $"--terminate_existing_session --session_name {EtwSessionName}",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using var stopProc = Process.Start(stopPsi);
+            stopProc?.WaitForExit(1000);
+        }
+        catch
+        {
+            // 清理路径必须安全，失败时交给 Job Object 兜底终止
         }
     }
 
@@ -239,10 +258,6 @@ internal static class PresentMonitorWorker
         {
             exitCode = 1;
         }
-        finally
-        {
-            Win32JobObject.StopEtwSession(PresentMonRunner.EtwSessionName);
-        }
 
         return true;
     }
@@ -259,8 +274,8 @@ internal static class PresentMonitorWorker
         using var cts = new CancellationTokenSource();
 
         // 监视 1：普通权限父进程退出（高权限打开 SYNCHRONIZE 句柄一定成功）
-        var parentWaitHandle = Win32JobObject.OpenProcessForSynchronize(parentPid);
-        if (parentWaitHandle == null)
+        using var parentProc = Win32JobObject.OpenProcessForSynchronize(parentPid);
+        if (parentProc == null)
         {
             // 打开失败意味着父进程大概率已经退出
             return;
@@ -270,8 +285,7 @@ internal static class PresentMonitorWorker
         {
             try
             {
-                using var waitEvent = new ManualResetEvent(false) { SafeWaitHandle = parentWaitHandle };
-                waitEvent.WaitOne();
+                Win32JobObject.WaitForProcessExit(parentProc);
             }
             catch { }
             finally
