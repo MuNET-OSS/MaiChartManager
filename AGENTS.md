@@ -35,6 +35,7 @@ Sitreamai/
 ├── MaiLib/                   # [submodule] maimai 谱面解析库
 ├── MuConvert/                # [submodule] 谱面格式转换工具
 ├── MuNET-UI/                 # [submodule] @munet/ui 通用 UI 组件库（pnpm workspace 成员）
+├── MajdataView-js/           # [submodule] MajView 谱面预览引擎与 React 组件（pnpm workspace 成员）
 ├── SimaiSharp/               # [submodule] Simai 谱面格式解析
 ├── SonicAudioTools/          # [submodule] CRI 音频工具库
 ├── XV2-Tools/                # [submodule] ACB/HCA 音频格式处理
@@ -76,7 +77,7 @@ Sitreamai/
 
 ## ANTI-PATTERNS
 
-- 不要修改 submodule 内的代码（AquaMai/MaiLib/MuConvert/MuNET-UI/SimaiSharp/SonicAudioTools/XV2-Tools）
+- 不要修改 submodule 内的代码（AquaMai/MaiLib/MajdataView-js/MuConvert/MuNET-UI/SimaiSharp/SonicAudioTools/XV2-Tools）
 - 不要手动编辑 `Front/src/client/apiGen.ts` 和 `aquaMaiVersionConfigApiGen.ts`
 - 不要修改 `*.Designer.cs` 文件（WinForms 自动生成）
 - 不要手动编辑 `wwwroot/`（前端构建产物，通过 `pnpm build` 生成）

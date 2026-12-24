@@ -1,6 +1,7 @@
 packages:
   - AquaMai.Config.Editor
   - MaiChartManager/Front
+  - MajdataView-js
   - MuNET-UI
 
 onlyBuiltDependencies:
