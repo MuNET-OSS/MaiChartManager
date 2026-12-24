@@ -171,14 +171,6 @@ public partial class StaticSettings
         {
             await prepare(stage.FullName);
             token.ThrowIfCancellationRequested();
-            if (!Directory.EnumerateFiles(
-                stage.FullName,
-                "*",
-                SearchOption.AllDirectories).Any())
-            {
-                throw new InvalidDataException("Opt 目录为空。");
-            }
-
             if (Directory.Exists(destination))
                 MergeAssetDir(stage.FullName, destination, token);
             else

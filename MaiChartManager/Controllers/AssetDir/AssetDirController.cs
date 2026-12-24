@@ -179,19 +179,9 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
                             "UploadAssetDir: {destName} {file}",
                             destName,
                             fileName);
-                        var filePath = Path.GetFullPath(Path.Combine(
+                        var filePath = Path.Combine(
                             stage,
-                            fileName.TrimStart('/', '\\')));
-                        var relativePath = Path.GetRelativePath(stage, filePath);
-                        if (relativePath == ".."
-                            || relativePath.StartsWith(
-                                $"..{Path.DirectorySeparatorChar}",
-                                StringComparison.Ordinal)
-                            || Path.IsPathRooted(relativePath))
-                        {
-                            throw new InvalidDataException("上传文件路径无效。");
-                        }
-
+                            fileName.TrimStart('/', '\\'));
                         Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
                         await using var fileStream = new FileStream(
                             filePath,
