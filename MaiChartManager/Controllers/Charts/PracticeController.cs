@@ -9,8 +9,6 @@ namespace MaiChartManager.Controllers.Charts;
 [Route("MaiChartManagerServlet/[action]Api/{assetDir}/{id:int}/{level:int}")]
 public sealed class PracticeController(StaticSettings settings, ILogger<PracticeController> logger) : ControllerBase
 {
-    private static readonly SemaphoreSlim Generation = new(1, 1);
-
     public sealed record PracticeTimeline(int Resolution, long EndTick, IReadOnlyList<PracticeChart.Tempo> Tempos,
         IReadOnlyList<PracticeChart.Meter> Meters, IReadOnlyList<PracticeChart.NoteRange> Notes, string OptName, string BaseTitle, int AudioId);
 
@@ -51,7 +49,6 @@ public sealed class PracticeController(StaticSettings settings, ILogger<Practice
             return;
         }
 #endif
-        if (!await Generation.WaitAsync(0, token)) { Response.StatusCode = 429; return; }
         Response.ContentType = "application/x-ndjson; charset=utf-8";
         Response.Headers.CacheControl = "no-store";
         async Task Send(PracticeProgress item)
@@ -82,6 +79,5 @@ public sealed class PracticeController(StaticSettings settings, ILogger<Practice
             logger.LogWarning(e, "Practice generation failed");
             if (!token.IsCancellationRequested) await Send(new("error", 0, 0, message));
         }
-        finally { Generation.Release(); }
     }
 }

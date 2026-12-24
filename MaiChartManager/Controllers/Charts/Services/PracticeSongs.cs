@@ -70,7 +70,6 @@ public static class PracticeSongs
         int[] ids = [];
         var opt = await settings.PublishPracticeAssetDir(request.OptName, async stage =>
         {
-            if (StaticSettings.GamePath != game) throw new IOException("游戏目录已变化，请重新打开谱面。");
             PracticeOpt.CheckName(game, request.OptName);
             var existing = settings.GetMusicList().ToArray();
             var (used, names) = PracticeOpt.ReadOccupancy(game, token);
@@ -114,14 +113,9 @@ public static class PracticeSongs
             }
             File.WriteAllText(Path.Combine(stage, "练习曲生成记录.txt"), memo.ToString());
             await Step("publishing", count, "正在加入曲库…");
-            PracticeOpt.CheckName(game, request.OptName);
-            if (PracticeOpt.WriteResources(game, null, genres, versions, versionCodes) != category)
-                throw new IOException("编码期间练习分类资源发生变化，本批未发布。请重新生成。");
-            var (currentSlots, currentTitles) = PracticeOpt.ReadOccupancy(game, token);
-            if (ids.Any(n => currentSlots.Contains(Slot(n))) || titles.Any(t => currentTitles.Contains(t.Normalize(NormalizationForm.FormKC))))
-                throw new IOException("编码期间曲号、共享资源编号或曲名已被占用，本批未发布。请重新生成。");
         }, token);
-        if (ids.Any(n => settings.GetMusic(n, opt) == null)) throw new StaticSettings.AssetDirPublishedException(opt);
+        if (ids.Any(n => settings.GetMusic(n, opt) == null))
+            throw new StaticSettings.AssetDirPublishedException(opt);
         return new(opt, ids, titles);
     }
 

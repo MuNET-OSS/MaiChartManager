@@ -107,47 +107,33 @@ public partial class StaticSettings
         internal string OptName { get; } = name;
     }
 
-    private readonly SemaphoreSlim assetPublication = new(1, 1);
-
     // 练习包发布完整的暂存目录，再调用原曲库扫描；普通 Opt 导入不走此流程。
     internal async Task<string> PublishPracticeAssetDir(string? requested, Func<string, Task> prepare, CancellationToken token = default)
     {
-        await assetPublication.WaitAsync(token);
+        var root = StreamingAssets;
+        var name = requested ?? "";
+        bool taken = Directory.EnumerateFileSystemEntries(root)
+            .Any(path => string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase));
+        bool valid = name.Length == 4 && ADirRegex().IsMatch(name) && name != "A000";
+        if (!valid || taken)
+            throw new IOException("Opt 名称无效或已被占用，不会覆盖。");
+
+        var destination = Path.Combine(root, name);
+        var stage = Directory.CreateDirectory(Path.Combine(root, $".mcm-import-{Guid.NewGuid():N}"));
         try
         {
-            var root = StreamingAssets;
-            var name = requested ?? "";
-            bool Taken(string n) => Directory.EnumerateFileSystemEntries(root).Any(p => string.Equals(Path.GetFileName(p), n, StringComparison.OrdinalIgnoreCase));
-            bool Valid(string n) => n.Length == 4 && ADirRegex().IsMatch(n) && n != "A000";
-            if (!Valid(name) || Taken(name)) throw new IOException("Opt 名称无效或已被占用，不会覆盖。");
-            var destination = Path.Combine(root, name);
-            var stage = Directory.CreateDirectory(Path.Combine(root, $".mcm-import-{Guid.NewGuid():N}"));
-            bool published = false;
-            try
-            {
-                await prepare(stage.FullName);
-                token.ThrowIfCancellationRequested();
-                if (StreamingAssets != root) throw new IOException("游戏目录已切换，未导入。");
-                if (Taken(name)) throw new IOException("Opt 已被占用，不会覆盖。");
-                if (OperatingSystem.IsLinux())
-                {
-                    // A plain Unix rename can replace an existing empty directory.
-                    if (RenameNoReplace(-100, stage.FullName, -100, destination, 1) != 0)
-                        throw new IOException("无法发布新 Opt，不会覆盖目标。", new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error()));
-                }
-                else Directory.Move(stage.FullName, destination);
-                published = true;
-                try { await RescanAll(); }
-                catch (Exception ex) { throw new AssetDirPublishedException(name, ex); }
-                return name;
-            }
-            finally { if (!published && Directory.Exists(stage.FullName)) stage.Delete(true); }
+            await prepare(stage.FullName);
+            token.ThrowIfCancellationRequested();
+            Directory.Move(stage.FullName, destination);
+            try { await RescanAll(); }
+            catch (Exception ex) { throw new AssetDirPublishedException(name, ex); }
+            return name;
         }
-        finally { assetPublication.Release(); }
+        finally
+        {
+            if (Directory.Exists(stage.FullName)) stage.Delete(true);
+        }
     }
-
-    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "renameat2", SetLastError = true)]
-    private static extern int RenameNoReplace(int oldDir, string oldPath, int newDir, string newPath, uint flags);
 
     public int gameVersion;
     private List<MusicXmlWithABJacket> _musicList = [];

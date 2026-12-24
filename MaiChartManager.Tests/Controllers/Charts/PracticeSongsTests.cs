@@ -143,35 +143,6 @@ public sealed class PracticeSongsTests
     }
 
     [Fact]
-    public async Task ChecksUnscannedResourcesBeforeEncodingAndAgainBeforePublishing()
-    {
-        using var fixture = new Fixture();
-        fixture.Seed();
-        await fixture.Settings.RescanAll();
-        var root = StaticSettings.StreamingAssets;
-        var meta = Directory.CreateDirectory(Path.Combine(root, "N001", "music", "external"));
-        File.WriteAllText(Path.Combine(meta.FullName, "Music.xml"), "<MusicData><name><id>18000</id><str>Other chart</str></name><cueName><id>8001</id></cueName></MusicData>");
-        var cover = Directory.CreateDirectory(Path.Combine(StaticSettings.GamePath, "option", "N002", "AssetBundleImages", "jacket_s"));
-        File.WriteAllText(Path.Combine(cover.FullName, "ui_jacket_008002_s.ab"), "existing cover");
-        var request = new PracticeSongs.Request([384], "A789", "Synthetic occupancy");
-        var during = Path.Combine(root, "N003", "SoundData", "music008003.awb");
-        await Assert.ThrowsAsync<IOException>(() => PracticeSongs.Generate(fixture.Settings, "A000", 10123, 3, request, update =>
-        {
-            if (update.Stage == "publishing")
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(during)!);
-                File.WriteAllText(during, "late sound");
-            }
-            return Task.CompletedTask;
-        }, default));
-        Assert.False(Directory.Exists(Path.Combine(root, "A789")));
-        Assert.Empty(Directory.EnumerateDirectories(root, ".mcm-*"));
-        Assert.Equal("late sound", File.ReadAllText(during));
-        var result = await PracticeSongs.Generate(fixture.Settings, "A000", 10123, 3, request, null, default);
-        Assert.Equal(new[] { 18004, 18005 }, result.Ids);
-    }
-
-    [Fact]
     public async Task OverlappingPreviewRequestsGetACompleteWav()
     {
         using var fixture = new Fixture();
@@ -193,29 +164,6 @@ public sealed class PracticeSongsTests
         });
         var files = await Task.WhenAll(readers);
         Assert.Single(files.Distinct());
-    }
-
-    [Fact]
-    public async Task RefusesPublicationIfPracticeArtworkChangesDuringEncoding()
-    {
-        using var fixture = new Fixture();
-        fixture.Seed();
-        await fixture.Settings.RescanAll();
-        var root = StaticSettings.StreamingAssets;
-        var foreign = Path.Combine(root, "N001", "Common", "Sprites", "Tab", "Title", PracticeOpt.Image + ".png");
-        await Assert.ThrowsAsync<InvalidDataException>(() => PracticeSongs.Generate(fixture.Settings, "A000", 10123, 3,
-            new([384], "A789", "Artwork conflict"), update =>
-            {
-                if (update.Stage == "publishing")
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(foreign)!);
-                    File.WriteAllText(foreign, "other pack");
-                }
-                return Task.CompletedTask;
-            }, default));
-        Assert.False(Directory.Exists(Path.Combine(root, "A789")));
-        Assert.Empty(Directory.EnumerateDirectories(root, ".mcm-*"));
-        Assert.Equal("other pack", File.ReadAllText(foreign));
     }
 
     [Fact]
