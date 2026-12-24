@@ -1,7 +1,7 @@
 import { computed, defineComponent, nextTick, ref, Transition, watch } from "vue";
 
 import api from "@/client/api";
-import { globalCapture, modInfo, updateModInfo, updateMusicList } from "@/store/refs";
+import { globalCapture, modInfo, updateModInfo, updateMusicList, version } from "@/store/refs";
 import { refreshSystemStatus } from "@/store/systemStatus";
 import { AquaMaiConfigurator } from '@aquamai/config-editor';
 import type { ConfigDto as EditorConfigDto } from '@aquamai/config-editor';
@@ -10,7 +10,7 @@ import { getMcmSectionPanelOverride } from './sectionPanelOverride';
 import { latestVersion, shouldShowUpdate, isMuModMode } from "./shouldShowUpdateController";
 import ModInstallDropdown from "@/views/ModManager/ModInstallDropdown";
 import { useI18n } from 'vue-i18n';
-import { Button, DropMenu, addToast, Radio, theme } from '@munet/ui';
+import { Button, DropMenu, Modal, addToast, Radio, theme } from '@munet/ui';
 import { debounce } from 'perfect-debounce';
 import AquaMaiSignatureStatusDisplay from "./AquaMaiSignatureStatusDisplay";
 import BackupRestoreView from "./BackupRestoreView";
@@ -24,6 +24,7 @@ export default defineComponent({
     const { t } = useI18n();
     const editorConfig = ref<EditorConfigDto>();
     const showBackupRestore = ref(false);
+    const exclusiveFullscreenProxyModal = ref<'rename' | 'reinstall' | null>(null);
     const { isLoading: installingMelonLoader, execute: installMelonLoader } = useAsyncState(async () => {
       await api.InstallMelonLoader()
       await updateModInfo()
@@ -32,7 +33,7 @@ export default defineComponent({
       onError: (e: any) => globalCapture(e, t('mod.installMelonLoaderFailed')),
     })
 
-    const { isLoading: reinstallingMelonLoader, execute: reinstallMelonLoader } = useAsyncState(async () => {
+    const { isLoading: reinstallingMelonLoader, error: reinstallMelonLoaderError, execute: reinstallMelonLoader } = useAsyncState(async () => {
       try {
         await api.ReinstallMelonLoader()
       } catch (e) {
@@ -45,6 +46,23 @@ export default defineComponent({
       immediate: false,
       onError: (e: any) => globalCapture(e, t('mod.installMelonLoaderFailed')),
     })
+
+    const { isLoading: renamingMelonLoader, execute: renameMelonLoaderToWinHttp } = useAsyncState(async () => {
+      await api.RenameMelonLoaderToWinHttp()
+      await updateModInfo()
+      exclusiveFullscreenProxyModal.value = null
+      addToast({ message: t('mod.exclusiveFullscreenProxy.renameSuccess'), type: 'success' })
+    }, undefined, {
+      immediate: false,
+      onError: (e: any) => globalCapture(e, t('mod.exclusiveFullscreenProxy.renameFailed')),
+    })
+
+    const confirmReinstallMelonLoaderFromModal = async () => {
+      await reinstallMelonLoader()
+      if (!reinstallMelonLoaderError.value) {
+        exclusiveFullscreenProxyModal.value = null
+      }
+    }
 
     const melonLoaderMenuOptions = computed(() => [
       {
@@ -89,9 +107,39 @@ export default defineComponent({
     }
     const save = debounce(saveImpl, 2000);
 
+    const isExclusiveFullscreenEnabled = computed(() => {
+      const cfg = editorConfig.value;
+      if (!cfg) return false;
+      return !!cfg.sectionStates['GameSystem.Window']?.enabled
+        && cfg.entryStates['GameSystem.Window.ExclusiveFullscreen']?.value === true;
+    });
+
+    // 区分“代码载入/替换整份配置”与“用户手动开启独占全屏”，避免切目录或重置时误弹窗。
+    let suppressExclusiveFullscreenPrompt = false;
+
     watch(() => config.value, (value) => {
-      editorConfig.value = value ? toEditorConfig(value) : undefined;
+      suppressExclusiveFullscreenPrompt = true;
+      try {
+        editorConfig.value = value ? toEditorConfig(value) : undefined;
+      } finally {
+        suppressExclusiveFullscreenPrompt = false;
+      }
     }, { immediate: true });
+
+    watch(isExclusiveFullscreenEnabled, (enabled, prev) => {
+      if (suppressExclusiveFullscreenPrompt) return;
+      if (!enabled || prev) return;
+      if (version.value?.platform !== 'Windows') return;
+      const info = modInfo.value;
+      if (!info?.melonLoaderInstalled || info.melonLoaderProxy !== 'version.dll') return;
+
+      // 非推荐版本统一建议重新安装，推荐版本且代理支持改名才走直接重命名。
+      if (info.isMelonLoaderRecommendedVersion && info.canRenameMelonLoaderToWinHttp) {
+        exclusiveFullscreenProxyModal.value = 'rename';
+      } else {
+        exclusiveFullscreenProxyModal.value = 'reinstall';
+      }
+    }, { flush: 'sync' });
 
     watch(editorConfig, async () => {
       if (!editorConfig.value) return;
@@ -292,6 +340,50 @@ export default defineComponent({
             </div>
           )}
         </div>}
+        <Modal
+          width="min(90vw, 40em)"
+          title={exclusiveFullscreenProxyModal.value === 'rename'
+            ? t('mod.exclusiveFullscreenProxy.renameTitle')
+            : t('mod.exclusiveFullscreenProxy.reinstallTitle')}
+          show={exclusiveFullscreenProxyModal.value !== null}
+          onUpdateShow={(val: boolean) => {
+            if (!val && !renamingMelonLoader.value && !reinstallingMelonLoader.value) {
+              exclusiveFullscreenProxyModal.value = null;
+            }
+          }}
+        >{{
+          default: () => exclusiveFullscreenProxyModal.value === 'rename'
+            ? t('mod.exclusiveFullscreenProxy.renameMessage')
+            : t('mod.exclusiveFullscreenProxy.reinstallMessage'),
+          actions: () => <>
+            <Button
+              class="w-0 grow"
+              disabled={renamingMelonLoader.value || reinstallingMelonLoader.value}
+              onClick={() => { exclusiveFullscreenProxyModal.value = null; }}
+            >
+              {t('common.cancel')}
+            </Button>
+            {exclusiveFullscreenProxyModal.value === 'rename' ? (
+              <Button
+                class="w-0 grow"
+                variant="primary"
+                ing={renamingMelonLoader.value}
+                onClick={() => renameMelonLoaderToWinHttp()}
+              >
+                {t('mod.exclusiveFullscreenProxy.renameConfirm')}
+              </Button>
+            ) : (
+              <Button
+                class="w-0 grow"
+                variant="primary"
+                ing={reinstallingMelonLoader.value}
+                onClick={() => confirmReinstallMelonLoaderFromModal()}
+              >
+                {t('mod.exclusiveFullscreenProxy.reinstallConfirm')}
+              </Button>
+            )}
+          </>,
+        }}</Modal>
       </div>
     };
   }
