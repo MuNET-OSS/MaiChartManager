@@ -105,6 +105,7 @@ public static class ServerManager
             .AddSingleton<MuModService>()
             .AddSingleton<ModConfigService>()
             .AddSingleton<MaiChartManager.Services.ResourceJunctionService>()
+            .AddSingleton<MaiChartManager.Services.HardwareStatusResolver>()
             .AddEndpointsApiExplorer()
             .AddSwaggerGen(options => { options.CustomSchemaIds(type => type.Name == "Config" ? type.FullName : type.Name); })
             .Configure<FormOptions>(x =>
@@ -138,6 +139,7 @@ public static class ServerManager
         builder.Services.AddSingleton<MaiChartManager.Platform.IProgressController, MaiChartManager.Platform.Windows.WindowsProgressController>();
         builder.Services.AddSingleton<MaiChartManager.Services.HardwareBridge.AquaMaiHardwareHintsReader>();
         builder.Services.AddSingleton<MaiChartManager.Services.HardwareBridge.HardwareDiscoveryService>();
+        builder.Services.AddSingleton<MaiChartManager.Services.HardwareBridge.HardwareStatusCollector>();
 #else
         // 使用 Photino 原生对话框（替换原 HeadlessDialogService 占位实现），让 OOBE 选目录可用。
         builder.Services.AddSingleton<MaiChartManager.Platform.IDesktopDialogService, MaiChartManager.Platform.Linux.PhotinoDialogService>();
