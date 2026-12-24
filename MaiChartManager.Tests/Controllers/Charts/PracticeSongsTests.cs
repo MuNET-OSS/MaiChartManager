@@ -67,7 +67,14 @@ public sealed class PracticeSongsTests
         }
         Assert.Equal(original, Snapshot(source));
         var published = Snapshot(Path.Combine(StaticSettings.StreamingAssets, "A001"));
-        await Assert.ThrowsAnyAsync<IOException>(() => PracticeSongs.Generate(fixture.Settings, "A000", 10123, 3, request, null, default));
+        await Assert.ThrowsAnyAsync<InvalidDataException>(() => PracticeSongs.Generate(
+            fixture.Settings,
+            "A000",
+            10123,
+            3,
+            request,
+            null,
+            default));
         Assert.Equal(published, Snapshot(Path.Combine(StaticSettings.StreamingAssets, "A001")));
         Assert.Empty(Directory.EnumerateDirectories(StaticSettings.StreamingAssets, ".mcm-*"));
     }
@@ -92,8 +99,20 @@ public sealed class PracticeSongsTests
         var request = new PracticeSongs.Request([384], suggested, "Synthetic late Opt");
         var external = Directory.CreateDirectory(Path.Combine(root, suggested)).FullName;
         File.WriteAllText(Path.Combine(external, "keep.txt"), "other installer");
-        await Assert.ThrowsAsync<IOException>(() => PracticeSongs.Generate(fixture.Settings, "A000", 10123, 3, request, null, default));
-        Assert.Equal("other installer", File.ReadAllText(Assert.Single(Directory.GetFiles(external))));
+        var result = await PracticeSongs.Generate(
+            fixture.Settings,
+            "A000",
+            10123,
+            3,
+            request,
+            null,
+            default);
+        Assert.Equal(suggested, result.OptName);
+        Assert.Equal(
+            "other installer",
+            File.ReadAllText(Path.Combine(external, "keep.txt")));
+        Assert.True(
+            Directory.Exists(Path.Combine(external, "music", $"music{result.Ids[0]:D6}")));
         Assert.Equal("A793", PracticeOpt.SuggestName(game));
         Assert.Empty(Directory.EnumerateDirectories(root, ".mcm-*"));
     }

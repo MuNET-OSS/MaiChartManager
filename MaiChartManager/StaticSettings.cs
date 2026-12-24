@@ -110,6 +110,44 @@ public partial class StaticSettings
         internal string OptName { get; } = name;
     }
 
+    private static void MergeAssetDir(
+        string source,
+        string destination,
+        CancellationToken token)
+    {
+        Directory.CreateDirectory(destination);
+
+        foreach (var directory in Directory.EnumerateDirectories(source))
+        {
+            token.ThrowIfCancellationRequested();
+            var target = Path.Combine(destination, Path.GetFileName(directory));
+            if (Directory.Exists(target))
+                MergeAssetDir(directory, target, token);
+            else
+                Directory.Move(directory, target);
+        }
+
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            token.ThrowIfCancellationRequested();
+            var target = Path.Combine(destination, Path.GetFileName(file));
+            if (!File.Exists(target))
+            {
+                File.Move(file, target);
+                continue;
+            }
+
+            var sourceInfo = new FileInfo(file);
+            var targetInfo = new FileInfo(target);
+            var same = sourceInfo.Length == targetInfo.Length
+                && File.ReadAllBytes(file).AsSpan()
+                    .SequenceEqual(File.ReadAllBytes(target));
+            if (!same)
+                throw new IOException($"目标 Opt 已存在不同的文件：{target}");
+            File.Delete(file);
+        }
+    }
+
     // 发布完整的 Opt 目录，再调用原曲库扫描。
     internal async Task<string> PublishAssetDir(
         string? requested,
@@ -118,25 +156,25 @@ public partial class StaticSettings
     {
         var root = StreamingAssets;
         var name = requested ?? "";
-        var taken = Directory.EnumerateFileSystemEntries(root)
-            .Any(path => string.Equals(
-                Path.GetFileName(path),
-                name,
-                StringComparison.OrdinalIgnoreCase));
         var valid = name.Length == 4
             && ADirRegex().IsMatch(name)
             && name != "A000";
-        if (!valid || taken)
-            throw new IOException("Opt 名称无效或已被占用，不会覆盖。");
+        if (!valid)
+            throw new IOException("Opt 名称无效。");
 
         var destination = Path.Combine(root, name);
+        if (File.Exists(destination))
+            throw new IOException("Opt 目标不是目录。");
         var stage = Directory.CreateDirectory(
             Path.Combine(root, $".mcm-import-{Guid.NewGuid():N}"));
         try
         {
             await prepare(stage.FullName);
             token.ThrowIfCancellationRequested();
-            Directory.Move(stage.FullName, destination);
+            if (Directory.Exists(destination))
+                MergeAssetDir(stage.FullName, destination, token);
+            else
+                Directory.Move(stage.FullName, destination);
 
             try
             {

@@ -80,16 +80,32 @@ public static class PracticeSongs
         return (music, PracticeChart.Parse(File.ReadAllText(file.FullName)), cue);
     }
 
-    private static Category SelectedCategory(MusicXml music, Request request)
+    private static Category SelectedCategory(
+        MusicXml music,
+        Request request,
+        StaticSettings settings)
     {
         var genreId = request.GenreId ?? music.GenreId;
         var versionId = request.AddVersionId ?? music.AddVersionId;
         var genre = StaticSettings.GenreList.FirstOrDefault(item => item.Id == genreId);
         var version = StaticSettings.VersionList.FirstOrDefault(item => item.Id == versionId);
 
-        if (genre == null || version == null)
-            throw new InvalidDataException("请选择有效的流派和版本分类。");
-        return new(genreId, versionId, music.Version, genre.GenreName, version.GenreName);
+        if (genre != null && version != null)
+            return new(genreId, versionId, music.Version, genre.GenreName, version.GenreName);
+
+        var defaultCategory = GetDefaultCategory(settings);
+        if (genreId == defaultCategory.GenreId
+            && versionId == defaultCategory.VersionId)
+        {
+            return new(
+                genreId,
+                versionId,
+                defaultCategory.VersionCode,
+                Group,
+                Group);
+        }
+
+        throw new InvalidDataException("请选择有效的流派和版本分类。");
     }
 
     private static Category CreateDefaultCategory(
@@ -135,7 +151,7 @@ public static class PracticeSongs
             "流派和版本分类需要同时选择。");
         var selected = request.GenreId is null
             ? null
-            : SelectedCategory(music, request);
+            : SelectedCategory(music, request, settings);
 
         var validMargins = new[]
         {
@@ -241,7 +257,9 @@ public static class PracticeSongs
                 .ToArray();
             Require(ids.Length == count, "练习曲号段没有足够的空位。");
 
-            var category = selected ?? CreateDefaultCategory(game, stage, settings);
+            var category = selected is { GenreName: Group, VersionName: Group }
+                ? CreateDefaultCategory(game, stage, settings)
+                : selected ?? CreateDefaultCategory(game, stage, settings);
             var sound = Directory.CreateDirectory(Path.Combine(stage, "SoundData"));
             for (var i = 0; i < count; i++)
             {
