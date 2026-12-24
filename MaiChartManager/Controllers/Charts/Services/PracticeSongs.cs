@@ -225,9 +225,8 @@ public static class PracticeSongs
             "一次生成的音频总长度不得超过 20 分钟。");
 
         int[] ids = [];
-        var opt = await settings.PublishPracticeAssetDir(request.OptName, async stage =>
+        var opt = await settings.PublishAssetDir(request.OptName, async stage =>
         {
-            PracticeOpt.CheckName(game, request.OptName);
             var (used, names) = PracticeOpt.ReadOccupancy(game, token);
             var uniqueTitles = titles.All(title =>
                 names.Add(title.Normalize(NormalizationForm.FormKC)));

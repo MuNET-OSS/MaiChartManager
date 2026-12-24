@@ -1,4 +1,4 @@
-﻿using MaiChartManager.Attributes;
+using MaiChartManager.Attributes;
 using MaiChartManager.Platform;
 using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Mvc;
@@ -119,15 +119,20 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
             }
         }
 
-        if (!StaticSettings.ADirRegex().IsMatch(destName) || StaticSettings.AssetsDirs.Contains(destName))
+        if (!StaticSettings.ADirRegex().IsMatch(destName)
+            || StaticSettings.AssetsDirs.Contains(destName))
         {
             destName = settings.GetFreeAssetDir();
         }
 
-        var dest = Path.Combine(StaticSettings.StreamingAssets, destName);
-        logger.LogInformation("Src: {src} Dest: {dest}", src, dest);
-        PlatformFile.CopyDirectory(src, dest);
-        await settings.RescanAll();
+        logger.LogInformation("Src: {src} Dest: {destName}", src, destName);
+        await settings.PublishAssetDir(
+            destName,
+            stage =>
+            {
+                PlatformFile.CopyDirectory(src, stage);
+                return Task.CompletedTask;
+            });
     }
 
     public record UploadAssetDirResult(string DirName);
@@ -148,34 +153,45 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
             destName = settings.GetFreeAssetDir();
         }
 
-        var dest = Path.Combine(StaticSettings.StreamingAssets, destName);
-
-        // https://stackoverflow.com/questions/36437282/dealing-with-large-file-uploads-on-asp-net-core-1-0
-        var boundary = HeaderUtilities.RemoveQuotes(MediaTypeHeaderValue.Parse(Request.ContentType).Boundary).Value;
-        var reader = new MultipartReader(boundary!, Request.Body);
-        var section = await reader.ReadNextSectionAsync();
-
-        while (section != null)
-        {
-            if (ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var contentDisposition))
+        await settings.PublishAssetDir(
+            destName,
+            async stage =>
             {
-                if (contentDisposition.DispositionType.Equals("form-data") && !string.IsNullOrEmpty(contentDisposition.FileName.Value))
+                // https://stackoverflow.com/questions/36437282/dealing-with-large-file-uploads-on-asp-net-core-1-0
+                var boundary = HeaderUtilities.RemoveQuotes(
+                    MediaTypeHeaderValue.Parse(Request.ContentType).Boundary).Value;
+                var reader = new MultipartReader(boundary!, Request.Body);
+                var section = await reader.ReadNextSectionAsync();
+
+                while (section != null)
                 {
-                    var fileName = contentDisposition.FileName.Value;
-                    await using var stream = section.Body;
-                    // 处理文件流
-                    logger.LogInformation("UploadAssetDir: {destName} {file}", destName, fileName);
-                    var filePath = Path.Combine(dest, fileName.TrimStart('/', '\\'));
-                    Directory.CreateDirectory(Path.GetDirectoryName(filePath));
-                    await using var fileStream = new FileStream(filePath, FileMode.Create);
-                    await stream.CopyToAsync(fileStream);
+                    if (ContentDispositionHeaderValue.TryParse(
+                        section.ContentDisposition,
+                        out var contentDisposition)
+                        && contentDisposition.DispositionType.Equals(
+                            "form-data",
+                            StringComparison.OrdinalIgnoreCase)
+                        && !string.IsNullOrEmpty(contentDisposition.FileName.Value))
+                    {
+                        var fileName = contentDisposition.FileName.Value;
+                        await using var stream = section.Body;
+                        logger.LogInformation(
+                            "UploadAssetDir: {destName} {file}",
+                            destName,
+                            fileName);
+                        var filePath = Path.Combine(
+                            stage,
+                            fileName.TrimStart('/', '\\'));
+                        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+                        await using var fileStream = new FileStream(
+                            filePath,
+                            FileMode.Create);
+                        await stream.CopyToAsync(fileStream);
+                    }
+
+                    section = await reader.ReadNextSectionAsync();
                 }
-            }
-
-            section = await reader.ReadNextSectionAsync();
-        }
-
-        await settings.RescanAll();
+            });
 
         return new UploadAssetDirResult(destName);
     }

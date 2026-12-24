@@ -110,8 +110,8 @@ public partial class StaticSettings
         internal string OptName { get; } = name;
     }
 
-    // 练习包发布完整的暂存目录，再调用原曲库扫描；普通 Opt 导入不走此流程。
-    internal async Task<string> PublishPracticeAssetDir(
+    // 发布完整的 Opt 目录，再调用原曲库扫描。
+    internal async Task<string> PublishAssetDir(
         string? requested,
         Func<string, Task> prepare,
         CancellationToken token = default)
