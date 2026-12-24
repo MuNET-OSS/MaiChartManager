@@ -1,0 +1,29 @@
+.statusBar
+  container-type: inline-size
+
+.wideOnly
+  display: inline-flex
+
+.compactOnly
+  display: none
+
+.modLabel
+  display: inline-block
+  max-width: 14rem
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+
+@container (max-width: 960px)
+  .wideOnly
+    display: none
+
+  .compactOnly
+    display: inline-flex
+
+  .modLabel
+    max-width: 9rem
+
+@container (max-width: 800px)
+  .modLabel
+    max-width: 6.5rem

@@ -4,6 +4,7 @@ import { theme } from "@munet/ui";
 import { useI18n } from "vue-i18n";
 import api from "@/client/api";
 import { selectedADir, selectMusicId, updateAll } from "@/store/refs";
+import { refreshSystemStatus } from "@/store/systemStatus";
 
 export default defineComponent({
   setup() {
@@ -36,6 +37,7 @@ export default defineComponent({
         selectMusicId.value = 0;
         await api.InitializeGameData();
         await updateAll();
+        void refreshSystemStatus();
         gamePath.value = res.data;
         if (!historyPaths.value.includes(res.data)) {
           historyPaths.value.push(res.data);
@@ -57,6 +59,7 @@ export default defineComponent({
         selectMusicId.value = 0;
         await api.InitializeGameData();
         await updateAll();
+        void refreshSystemStatus();
         gamePath.value = path;
       } catch {
         error.value = t('settings.changeDirectoryFailed');

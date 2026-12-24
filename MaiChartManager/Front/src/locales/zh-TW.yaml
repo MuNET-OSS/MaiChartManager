@@ -734,3 +734,36 @@ oobe:
   openMainUI: 開啟主介面
   initializingData: 正在初始化遊戲資料...
   startupOnBoot: 開機自動啟動
+statusBar:
+  running: 執行中
+  stopped: 未執行
+  killProcess: 結束處理程序
+  killConfirmTitle: 結束遊戲處理程序
+  killConfirmContent: 確定要結束目前執行中的 Sinmai.exe 處理程序嗎？
+  killSuccess: 已結束 Sinmai.exe 處理程序
+  killFailed: 結束遊戲處理程序失敗
+  warnSinmaiDirMismatch: 處理程序目錄與目前載入目錄不一致
+  switchGameDir: 切換目錄
+  noMod: 未安裝 Mod
+  modConflictShort: Mod 衝突
+  installed: 已安裝
+  notInstalled: 未安裝
+  warnBothMods: 同時存在 AquaMai 與 MuMod
+  warnNoMelonLoader: 未安裝 MelonLoader
+  warnMelonVersion: MelonLoader 非推薦版本
+  warnHidConflict: 偵測到衝突的 HID Mod
+  warnAdxHidIoMod: 未刪除 ADXHIDIOMod.dll
+  openModManager: 開啟 Mod 管理
+  openModSettings: Mod 硬體設定
+  playerHardware: "{player} 硬體"
+  disconnected: 未連線
+  notDetected: 未偵測到
+  slotButton: 按鍵
+  slotTouch: 觸控
+  slotLed: 燈光
+  slotButtonShort: 鍵
+  slotTouchShort: 觸
+  slotLedShort: 燈
+  warnPdxDriver: PDX 裝置未使用 WinUSB 驅動程式
+  warnPdxDriverShort: 未使用 WinUSB 驅動
+  clickToOpenTouchTestHint: 點擊狀態列硬體區域也可直接開啟硬體測試
