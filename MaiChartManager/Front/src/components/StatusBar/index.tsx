@@ -268,7 +268,7 @@ export default defineComponent({
                   ))}
                 </div>
                 {player?.warningCodes && player.warningCodes.length > 0 && (
-                  <div class="flex flex-col gap-1 text-xs text-amber-600 pt-1 border-t border-t-solid border-t-black/8">
+                  <div class="flex flex-col gap-1 text-xs text-amber-600 pt-1">
                     {player.warningCodes.map((code) => (
                       <div key={code} class="flex items-center gap-1">
                         <span class="i-mdi-alert-outline shrink-0" />
@@ -278,15 +278,15 @@ export default defineComponent({
                   </div>
                 )}
                 <div class="text-11px op-50">{t('statusBar.clickToOpenTouchTestHint')}</div>
-                <div class="flex items-center gap-1.5 pt-1 border-t border-t-solid border-t-black/8">
-                  <Button variant="secondary" onClick={handleOpenTouchTest}>
+                <div class="flex items-center gap-1.5 pt-1">
+                  <Button variant="ghost" onClick={handleOpenTouchTest}>
                     {t('tools.touchTest.label')}
                   </Button>
-                  <Button variant="secondary" onClick={() => (sidebarActive.value = 'mods')}>
+                  <Button variant="ghost" onClick={() => (sidebarActive.value = 'mods')}>
                     {t('statusBar.openModSettings')}
                   </Button>
                   <Button
-                    variant="secondary"
+                    variant="ghost"
                     ing={systemStatusLoading.value}
                     onClick={() => void refreshSystemStatus()}
                   >
@@ -342,8 +342,8 @@ export default defineComponent({
                       <span class="op-60 shrink-0">{t('settings.gameDirectory')}</span>
                       <span class="break-all">{status?.gamePath || '—'}</span>
                     </div>
-                    <div class="flex items-center gap-1.5 pt-1 border-t border-t-solid border-t-black/8">
-                      <Button variant="secondary" onClick={() => (sidebarActive.value = 'settings')}>
+                    <div class="flex items-center gap-1.5 pt-1">
+                      <Button variant="ghost" onClick={() => (sidebarActive.value = 'settings')}>
                         {t('statusBar.switchGameDir')}
                       </Button>
                     </div>
@@ -389,8 +389,8 @@ export default defineComponent({
                       </div>
                     )}
                     {sinmaiRunning && (
-                      <div class="flex items-center gap-1.5 pt-1 border-t border-t-solid border-t-black/8">
-                        <Button variant="secondary" onClick={handleKillSinmai}>
+                      <div class="flex items-center gap-1.5 pt-1">
+                        <Button variant="ghost" onClick={handleKillSinmai}>
                           {t('statusBar.killProcess')}
                         </Button>
                       </div>
@@ -446,7 +446,7 @@ export default defineComponent({
                           </span>
                         </div>
                         {modWarnings.value.length > 0 && (
-                          <div class="flex flex-col gap-1 text-amber-600 pt-1 border-t border-t-solid border-t-black/8">
+                          <div class="flex flex-col gap-1 text-amber-600 pt-1">
                             {modWarnings.value.map((msg) => (
                               <div key={msg} class="flex items-center gap-1">
                                 <span class="i-mdi-alert-outline shrink-0" />
@@ -455,11 +455,6 @@ export default defineComponent({
                             ))}
                           </div>
                         )}
-                        <div class="flex items-center gap-1.5 pt-1 border-t border-t-solid border-t-black/8">
-                          <Button variant="secondary" onClick={() => (sidebarActive.value = 'mods')}>
-                            {t('statusBar.openModManager')}
-                          </Button>
-                        </div>
                       </div>
                     ),
                   }}
