@@ -36,7 +36,9 @@ public sealed class PracticeSongsTests
             var songDir = Path.Combine(StaticSettings.StreamingAssets, result.OptName, "music", $"music{id:D6}");
             var text = File.ReadAllText(Path.Combine(songDir, memo));
             Assert.Contains("A000 / #10123 / MASTER", text);
-            Assert.Contains("tick ", text);
+            Assert.Contains(
+                i == 0 ? "tick 0–384" : "tick 384–481",
+                text);
             Assert.Contains($"前保留 {preBeats} 拍", text);
             Assert.Contains($"#{id}", text);
         }
