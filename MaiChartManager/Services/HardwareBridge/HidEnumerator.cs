@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using HidSharp;
 
 namespace MaiChartManager.Services.HardwareBridge;
@@ -10,7 +11,11 @@ public static class HidEnumerator
     private const int MmlVid = 0x0E8F;
     private const int MmlPid = 0x1224;
 
-    public static List<HidDeviceCandidate> EnumerateKnownDevices(ILogger logger)
+    private readonly record struct MmlProbeCacheEntry(bool Probed, string? PlayerSide);
+    private static readonly ConcurrentDictionary<string, MmlProbeCacheEntry> MmlSideCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public static List<HidDeviceCandidate> EnumerateKnownDevices(ILogger logger, bool useCache = false)
     {
         var result = new List<HidDeviceCandidate>();
         IEnumerable<HidDevice> devices;
@@ -24,6 +29,8 @@ public static class HidEnumerator
             logger.LogError(ex, "HidSharp 枚举 HID 设备失败");
             return result;
         }
+
+        var presentMmlPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var dev in devices)
         {
@@ -63,7 +70,24 @@ public static class HidEnumerator
 
                 if (vid == MmlVid && pid == MmlPid)
                 {
-                    var playerSide = ProbeMaimollerFeatureReport(dev, logger);
+                    presentMmlPaths.Add(dev.DevicePath);
+
+                    string? playerSide;
+                    if (useCache && MmlSideCache.TryGetValue(dev.DevicePath, out var cached) && cached.Probed)
+                    {
+                        playerSide = cached.PlayerSide;
+                    }
+                    else
+                    {
+                        var (probed, side) = ProbeMaimollerFeatureReport(dev, logger);
+                        playerSide = side;
+                        // 仅缓存确定探测结果（成功读到 1P/2P 或明确是非控制接口），被占用失败时不写入以免误判
+                        if (probed)
+                        {
+                            MmlSideCache[dev.DevicePath] = new MmlProbeCacheEntry(true, side);
+                        }
+                    }
+
                     if (playerSide != null)
                     {
                         result.Add(new HidDeviceCandidate(
@@ -81,6 +105,15 @@ public static class HidEnumerator
             catch (Exception ex)
             {
                 logger.LogDebug(ex, "读取 HID 设备信息时跳过: {Path}", dev.DevicePath);
+            }
+        }
+
+        // 清理已拔出设备的缓存条目，确保重新插拔后会重新探测 1P/2P
+        foreach (var cachedPath in MmlSideCache.Keys)
+        {
+            if (!presentMmlPaths.Contains(cachedPath))
+            {
+                MmlSideCache.TryRemove(cachedPath, out _);
             }
         }
 
@@ -106,27 +139,27 @@ public static class HidEnumerator
         return false;
     }
 
-    private static string? ProbeMaimollerFeatureReport(HidDevice dev, ILogger logger)
+    private static (bool Probed, string? PlayerSide) ProbeMaimollerFeatureReport(HidDevice dev, ILogger logger)
     {
         try
         {
             var featureLen = dev.GetMaxFeatureReportLength();
-            if (featureLen <= 4) return null;
+            if (featureLen <= 4) return (true, null);
 
-            if (!dev.TryOpen(out var stream)) return null;
+            if (!dev.TryOpen(out var stream)) return (false, null);
             using (stream)
             {
                 var buf = new byte[featureLen];
                 buf[0] = 1; // Report ID 1
                 stream.GetFeature(buf);
                 // buf[0] is Report ID, payload starts at buf[1]; payload[3] == 2 -> 2P (buf[4])
-                return buf[4] == 2 ? "2P" : "1P";
+                return (true, buf[4] == 2 ? "2P" : "1P");
             }
         }
         catch (Exception ex)
         {
-            logger.LogDebug(ex, "跳过非控制接口 Maimoller HID: {Path}", dev.DevicePath);
-            return null;
+            logger.LogDebug(ex, "跳过非控制接口或被占用的 Maimoller HID: {Path}", dev.DevicePath);
+            return (false, null);
         }
     }
 

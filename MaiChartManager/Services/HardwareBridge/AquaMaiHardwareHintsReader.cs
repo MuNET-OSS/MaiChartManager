@@ -13,14 +13,60 @@ public class AquaMaiHardwareHintsReader(ILogger<AquaMaiHardwareHintsReader> logg
             if (string.IsNullOrWhiteSpace(StaticSettings.GamePath))
                 return null;
 
+            var modInstalled = File.Exists(ModPaths.AquaMaiDllInstalledPath)
+                               || File.Exists(ModPaths.MuModDllInstalledPath);
+            if (!modInstalled)
+            {
+                // 未安装 Mod 时按纯原版运行，忽略残留的 AquaMai.toml
+                return new AquaMaiHints(
+                    TouchPort1p: null,
+                    TouchPort2p: null,
+                    TouchBaudRate: null,
+                    LedPort1p: null,
+                    LedPort2p: null,
+                    AdxHidEnabled: false,
+                    MaimollerEnabled: false,
+                    PdxTouchEnabled: false,
+                    PdxPath1p: null,
+                    PdxPath2p: null,
+                    ModInstalled: false);
+            }
+
             var configPath = ModPaths.AquaMaiConfigPath;
             if (!File.Exists(configPath))
-                return null;
+            {
+                // 已安装 Mod 但尚无配置文件时，遵循 AquaMai 默认值（AdxHidInput defaultOn: true）
+                return new AquaMaiHints(
+                    TouchPort1p: null,
+                    TouchPort2p: null,
+                    TouchBaudRate: null,
+                    LedPort1p: null,
+                    LedPort2p: null,
+                    AdxHidEnabled: true,
+                    MaimollerEnabled: false,
+                    PdxTouchEnabled: false,
+                    PdxPath1p: null,
+                    PdxPath2p: null,
+                    ModInstalled: true);
+            }
 
             var tomlText = File.ReadAllText(configPath);
             var root = Toml.ToModel(tomlText);
             if (!TryGetTable(root, "GameSystem", out var gameSystem) || gameSystem == null)
-                return null;
+            {
+                return new AquaMaiHints(
+                    TouchPort1p: null,
+                    TouchPort2p: null,
+                    TouchBaudRate: null,
+                    LedPort1p: null,
+                    LedPort2p: null,
+                    AdxHidEnabled: true,
+                    MaimollerEnabled: false,
+                    PdxTouchEnabled: false,
+                    PdxPath1p: null,
+                    PdxPath2p: null,
+                    ModInstalled: true);
+            }
 
             string? touchPort1p = null;
             string? touchPort2p = null;
@@ -44,17 +90,35 @@ public class AquaMaiHardwareHintsReader(ILogger<AquaMaiHardwareHintsReader> logg
                 ledPort2p = GetString(ledSection, "portName_2PLED") ?? "COM23";
             }
 
-            var adxEnabled = IsSectionEnabled(gameSystem, "AdxHidInput", out _);
-            var mmlEnabled = IsSectionEnabled(gameSystem, "MaimollerIO", out _);
+            // AdxHidInput 在 AquaMai 中为 defaultOn: true
+            var adxSectionEnabled = IsSectionEnabled(gameSystem, "AdxHidInput", out var adxSection);
+            var adxEnabled = adxSectionEnabled ?? true;
+            var adxDisableButtons1p = adxSection != null && GetBool(adxSection, "p1DisableButtons", false);
+            var adxDisableButtons2p = adxSection != null && GetBool(adxSection, "p2DisableButtons", false);
+
+            var mmlEnabled = IsSectionEnabled(gameSystem, "MaimollerIO", out var mmlSection) ?? false;
+            var mmlTouch1p = mmlSection == null || GetBool(mmlSection, "touch1p", true);
+            var mmlButton1p = mmlSection == null || GetBool(mmlSection, "button1p", true);
+            var mmlLed1p = mmlSection == null || GetBool(mmlSection, "led1p", true);
+            var mmlTouch2p = mmlSection == null || GetBool(mmlSection, "touch2p", true);
+            var mmlButton2p = mmlSection == null || GetBool(mmlSection, "button2p", true);
+            var mmlLed2p = mmlSection == null || GetBool(mmlSection, "led2p", true);
 
             string? pdxPath1p = null;
             string? pdxPath2p = null;
-            var pdxEnabled = IsSectionEnabled(gameSystem, "PdxTouch", out var pdxSection);
-            if (pdxEnabled == true && pdxSection != null)
+            var pdxEnabled = IsSectionEnabled(gameSystem, "PdxTouch", out var pdxSection) ?? false;
+            if (pdxEnabled && pdxSection != null)
             {
                 pdxPath1p = GetString(pdxSection, "path1p");
                 pdxPath2p = GetString(pdxSection, "path2p");
             }
+
+            // KeyMap 在 AquaMai 中为 defaultOn: true
+            var keyMapEnabled = IsSectionEnabled(gameSystem, "KeyMap", out var keyMapSection) ?? true;
+            var disableIo4_1p = keyMapEnabled && keyMapSection != null && GetBool(keyMapSection, "disableIO4_1P", false);
+            var disableIo4_2p = keyMapEnabled && keyMapSection != null && GetBool(keyMapSection, "disableIO4_2P", false);
+
+            var singlePlayerEnabled = IsSectionEnabled(gameSystem, "SinglePlayer", out _) == true;
 
             return new AquaMaiHints(
                 TouchPort1p: touchPort1p,
@@ -66,7 +130,19 @@ public class AquaMaiHardwareHintsReader(ILogger<AquaMaiHardwareHintsReader> logg
                 MaimollerEnabled: mmlEnabled,
                 PdxTouchEnabled: pdxEnabled,
                 PdxPath1p: pdxPath1p,
-                PdxPath2p: pdxPath2p);
+                PdxPath2p: pdxPath2p,
+                ModInstalled: true,
+                AdxDisableButtons1p: adxDisableButtons1p,
+                AdxDisableButtons2p: adxDisableButtons2p,
+                MaimollerTouch1p: mmlTouch1p,
+                MaimollerButton1p: mmlButton1p,
+                MaimollerLed1p: mmlLed1p,
+                MaimollerTouch2p: mmlTouch2p,
+                MaimollerButton2p: mmlButton2p,
+                MaimollerLed2p: mmlLed2p,
+                DisableIo4_1p: disableIo4_1p,
+                DisableIo4_2p: disableIo4_2p,
+                SinglePlayerEnabled: singlePlayerEnabled);
         }
         catch (Exception ex)
         {
@@ -158,5 +234,12 @@ public class AquaMaiHardwareHintsReader(ILogger<AquaMaiHardwareHintsReader> logg
             string s when int.TryParse(s, out var parsed) && parsed > 0 => parsed,
             _ => null,
         };
+    }
+
+    private static bool GetBool(TomlTable table, string key, bool defaultValue)
+    {
+        if (TryGetValue(table, key, out var val) && TryParseBool(val, out var parsed))
+            return parsed;
+        return defaultValue;
     }
 }
