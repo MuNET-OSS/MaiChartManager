@@ -15,12 +15,20 @@ export default defineComponent({
     });
 
     return () => <Transition
-      duration={{ enter: 0, leave: 500 }}
+      duration={{ enter: 200, leave: 500 }}
+      enterActiveClass="transition-opacity duration-200 transition-ease-in-out"
+      enterFromClass="opacity-0"
+      enterToClass="opacity-100"
       leaveActiveClass="transition-opacity duration-500 transition-ease-in-out"
       leaveFromClass="opacity-100"
       leaveToClass="opacity-0"
     >
-      {show.value && <div class="fixed inset-0 bg-[oklch(0.95_0.01_var(--hue))] flex flex-col items-center justify-center gap-14 z-40">
+      {/* z-55：覆盖窄屏底部导航栏（z-50），同时低于 @munet/ui Modal（z-58 起）以免遮挡错误弹窗；并拦截拖拽防止穿透到 DragDropDispatcher */}
+      {show.value && <div
+        class="fixed inset-0 bg-[oklch(0.95_0.01_var(--hue))] flex flex-col items-center justify-center gap-14 z-55"
+        onDragover={(e: DragEvent) => { e.preventDefault(); e.stopPropagation(); }}
+        onDrop={(e: DragEvent) => { e.preventDefault(); e.stopPropagation(); }}
+      >
         <img src={rei} alt="Rei" class="h-65" />
         <div class="flex items-center gap-3 op-90">
           <span class="i-mdi-loading animate-spin text-2xl" />
