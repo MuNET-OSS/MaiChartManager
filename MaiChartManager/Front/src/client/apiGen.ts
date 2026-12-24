@@ -290,6 +290,8 @@ export interface GameModInfo {
   melonLoaderInstalled?: boolean;
   melonLoaderVersion?: string | null;
   isMelonLoaderRecommendedVersion?: boolean;
+  melonLoaderProxy?: string | null;
+  canRenameMelonLoaderToWinHttp?: boolean;
   aquaMaiInstalled?: boolean;
   aquaMaiVersion?: string | null;
   isJudgeDisplay4BInstalled?: boolean;
@@ -2375,6 +2377,20 @@ export class Api<
     ReinstallMelonLoader: (params: RequestParams = {}) =>
       this.request<void, any>({
         path: `/MaiChartManagerServlet/ReinstallMelonLoaderApi`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Installation
+     * @name RenameMelonLoaderToWinHttp
+     * @request POST:/MaiChartManagerServlet/RenameMelonLoaderToWinHttpApi
+     */
+    RenameMelonLoaderToWinHttp: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/RenameMelonLoaderToWinHttpApi`,
         method: "POST",
         ...params,
       }),

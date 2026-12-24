@@ -15,5 +15,6 @@ public static class ModPaths
     public static string MelonLoaderDllPath => Path.Combine(StaticSettings.GamePath, "MelonLoader", "net35", "MelonLoader.dll");
     public static string MelonLoaderLegacyDllPath => Path.Combine(StaticSettings.GamePath, "MelonLoader", "MelonLoader.dll");
     public static string MelonLoaderVersionDllPath => Path.Combine(StaticSettings.GamePath, "version.dll");
+    public static string MelonLoaderWinHttpDllPath => Path.Combine(StaticSettings.GamePath, "winhttp.dll");
     public static string MelonLoaderDobbyDllPath => Path.Combine(StaticSettings.GamePath, "dobby.dll");
 }

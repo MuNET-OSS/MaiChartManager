@@ -325,6 +325,15 @@ mod:
   installMelonLoaderFailed: 安裝 MelonLoader 失敗
   reinstallMelonLoaderSuccess: MelonLoader 重新安裝成功
   notRecommendedVersion: 非建議版本
+  exclusiveFullscreenProxy:
+    renameTitle: 建議將 version.dll 重新命名為 winhttp.dll
+    renameMessage: 開啟獨占全螢幕會自動關閉「全螢幕最佳化」，在部分 Windows 系統上會導致 version.dll 無法載入，所有 Mod 將不會生效。將遊戲目錄下的 version.dll 重新命名為 winhttp.dll 可避免此問題。
+    renameConfirm: 立即重新命名
+    renameSuccess: 已將 version.dll 重新命名為 winhttp.dll
+    renameFailed: 重新命名 version.dll 失敗
+    reinstallTitle: 建議重新安裝 MelonLoader
+    reinstallMessage: 開啟獨占全螢幕會自動關閉「全螢幕最佳化」，在部分 Windows 系統上會導致 version.dll 無法載入，所有 Mod 將不會生效。目前 MelonLoader 並非建議版本或無法直接改名，建議重新安裝建議版本。
+    reinstallConfirm: 重新安裝
   saveConfigFailed: 儲存 AquaMai 設定失敗
   reinstallUpdate: 重新安裝 / 更新
   versionTooLow: AquaMai 版本過低，請更新到 1.6.0 以上
