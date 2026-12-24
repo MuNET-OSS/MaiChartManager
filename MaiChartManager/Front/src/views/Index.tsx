@@ -1,7 +1,7 @@
 import { computed, defineComponent, onMounted, ref, Transition, watch, type Component } from 'vue';
 import { showTransactionalDialog } from '@munet/ui';
 import GenreVersionManager from './GenreVersionManager';
-import { globalCapture, updateAll, updateVersion, version, assetDirs, selectedADir, sidebarActive } from '@/store/refs';
+import { globalCapture, updateAll, updateVersion, version, assetDirs, selectedADir, sidebarActive, splashLoading } from '@/store/refs';
 import ModManager from '@/views/ModManager';
 import { captureException } from '@sentry/vue';
 import { HardwareAccelerationStatus, LicenseStatus } from '@/client/apiGen';
@@ -33,7 +33,6 @@ const tabViews = {
 export default defineComponent({
   setup() {
     const { t } = useI18n();
-    const loaded = ref(false);
     const transitionName = ref('tab-forward');
     const activeView = computed(() => tabViews[sidebarActive.value]);
 
@@ -44,6 +43,7 @@ export default defineComponent({
     });
 
     onMounted(async () => {
+      splashLoading.value = true;
       document.title = `MaiChartManager (${location.host})`;
       addEventListener('unhandledrejection', (event) => {
         console.log(event);
@@ -83,10 +83,10 @@ export default defineComponent({
             selectedADir.value = assetDirs.value[assetDirs.value.length - 1].dirName!
           }
         }
-        loaded.value = true;
       } catch (err) {
-        loaded.value = true;
         globalCapture(err, t('error.initFailed'));
+      } finally {
+        splashLoading.value = false;
       }
     });
 
@@ -94,21 +94,23 @@ export default defineComponent({
     return () => (
       <div class="md:h-100dvh md:flex md:flex-col md:of-hidden" ref={mainDivRef as any}>
         <DragDropDispatcher />
-        <Splash show={!loaded.value} />
-        <ChangelogModal ready={loaded.value} />
-        <div class={['grid cols-1 pb-14 md:pb-0 md:cols-[auto_1fr] md:flex-1 md:min-h-0']}>
-          <Sidebar v-model:active={sidebarActive.value} />
-          {/* 窄屏下底部导航是 fixed 的 3.5rem（grid 的 pb-14 正好让出这块），
-              内容区必须去掉它，否则页面底部 3.5rem 永远被导航条盖住 */}
-          <div class="h-[calc(100dvh-3.5rem)] md:h-full min-w-0 of-hidden">
-            <Transition name={transitionName.value} mode="out-in">
-              <div key={sidebarActive.value} class={styles.page}>
-                <activeView.value />
-              </div>
-            </Transition>
+        <Splash show={splashLoading.value} />
+        <ChangelogModal ready={!splashLoading.value} />
+        <div class="md:flex-1 md:min-h-0 md:flex md:flex-col" inert={splashLoading.value}>
+          <div class={['grid cols-1 pb-14 md:pb-0 md:cols-[auto_1fr] md:flex-1 md:min-h-0']}>
+            <Sidebar v-model:active={sidebarActive.value} />
+            {/* 窄屏下底部导航是 fixed 的 3.5rem（grid 的 pb-14 正好让出这块），
+                内容区必须去掉它，否则页面底部 3.5rem 永远被导航条盖住 */}
+            <div class="h-[calc(100dvh-3.5rem)] md:h-full min-w-0 of-hidden">
+              <Transition name={transitionName.value} mode="out-in">
+                <div key={sidebarActive.value} class={styles.page}>
+                  <activeView.value />
+                </div>
+              </Transition>
+            </div>
           </div>
+          <StatusBar />
         </div>
-        <StatusBar />
       </div>
     );
   },

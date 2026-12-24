@@ -8,6 +8,7 @@ import { KeyCodeID } from '../types/KeyCodeID';
 import { KeyCodeName } from '../types/KeyCodeName';
 import { VKCode } from '../types/VKCode';
 import { getNameForPath } from '../utils';
+import { KeyCodeSelect } from './KeyCodeSelect';
 import { ProblemsDisplay } from './ProblemsDisplay';
 
 export function optionsIoKeyMap(t: (key: string) => string): { label: string; value: string }[] {
@@ -146,19 +147,32 @@ export const ConfigEntry = defineComponent({
         case 'System.Single':
           return <NumberInput innerClass="h-42px!" v-model:value={props.entryState.value} step={0.1} decimal={4} />;
         case 'AquaMai.Config.Types.KeyCodeOrName':
-          return <Select v-model:value={props.entryState.value} options={optionsKeyCodeOrName(t)} />;
+          return (
+            <KeyCodeSelect
+              v-model:value={props.entryState.value}
+              options={optionsKeyCodeOrName(t)}
+              kind="KeyCodeOrName"
+            />
+          );
         case 'AquaMai.Config.Types.KeyCodeID':
           return (
-            <Select
+            <KeyCodeSelect
               v-model:value={props.entryState.value}
               options={Object.entries(KeyCodeID).map(([label, value]) => ({ label, value }))}
+              kind="KeyCodeID"
             />
           );
         case 'AquaMai.Config.Types.IOKeyMap':
         case 'AquaMai.Config.Types.AdxKeyMap':
           return <Select v-model:value={props.entryState.value} options={optionsIoKeyMap(t)} />;
         case 'AquaMai.Config.Types.VKCode':
-          return <Select v-model:value={props.entryState.value} options={optionsVKCode(t)} />;
+          return (
+            <KeyCodeSelect
+              v-model:value={props.entryState.value}
+              options={optionsVKCode(t)}
+              kind="VKCode"
+            />
+          );
         case 'AquaMai.Config.Types.SoundChannel':
           return <Select v-model:value={props.entryState.value} options={soundChannelOptions} />;
         default:

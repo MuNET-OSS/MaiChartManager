@@ -40,6 +40,13 @@ mod:
     enableSystem: Enable System Buttons
     select1P: 1P Select
     select2P: 2P Select
+  keyRecord:
+    pressKey: Press a key…
+    record: Record key
+    sequence1P: Record 1P (1-8)
+    sequence2P: Record 2P (1-8)
+    stopSequence: Stop ({current}/{total})
+    unsupportedKey: 'Key not supported: {key}'
   mmlIo:
     P1: Enable 1P
     P2: Enable 2P

@@ -8,6 +8,8 @@ export {
   optionsVKCode,
 } from './components/ConfigEntry';
 export { ConfigSection } from './components/ConfigSection';
+export { KeyCodeSelect } from './components/KeyCodeSelect';
+export type { KeyBindingKind } from './keyRecording';
 export {
   downloadAquaMaiDll,
   fetchAquaMaiVersions,
