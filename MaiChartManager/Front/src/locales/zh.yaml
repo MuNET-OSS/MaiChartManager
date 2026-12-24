@@ -498,6 +498,8 @@ tools:
   title: 工具
   touchTest:
     label: 手台 / 机台测试
+  presentMonitor:
+    label: 性能监控
   audioConvert: 音频转换（ACB + AWB）
   videoConvert: 视频转换（DAT）
   converting: 正在转换…
@@ -761,3 +763,58 @@ statusBar:
   warnPdxDriver: PDX 设备未使用 WinUSB 驱动
   warnPdxDriverShort: 未使用 WinUSB 驱动
   clickToOpenTouchTestHint: 点击状态栏硬件区域也可直接打开硬件测试
+presentMonitor:
+  title: 性能监控
+  enable: 启用监控
+  stop: 停止监控
+  openWindow: 打开监控窗口
+  clearEvents: 清空日志
+  clickToEnableHint: 点击状态栏入口将请求所需权限并启动监控（无需等待 Sinmai 启动）
+  startFailed: "启动性能监控失败：{error}"
+  statusLabel: 当前状态
+  processLabel: Sinmai 进程
+  currentMode: 当前呈现模式
+  foregroundDirectRatio: 前台直出占比
+  frameRate: 帧率 / 帧时间
+  display: 显示器
+  recentEvents: 最近事件
+  none: 暂无
+  unknown: 未知
+  stateStopped: 未启用
+  stateStarting: 启动中
+  stateWaiting: 等待 Sinmai
+  stateBackground: Sinmai 在后台
+  stateHardwareDirect: 硬件直出
+  stateDwmComposed: DWM 合成
+  inForeground: 前台
+  inBackground: 后台
+  sinmaiNotRunning: Sinmai 未运行
+  noForegroundData: 尚无前台采样数据
+  displayLabel: "显示器 {index}"
+  orientationLandscape: "横屏 {deg}°"
+  orientationPortrait: "竖屏 {deg}°"
+  windowModeFullscreen: 无边框全屏
+  windowModeWindowed: 窗口模式
+  windowModeMinimized: 已最小化
+  windowModeUnknown: 未知窗口形态
+  categoryDirect: 硬件直出
+  categoryComposed: DWM 合成
+  filterAll: 全部
+  kindMonitor: 监控
+  kindProcess: 进程
+  kindWindow: 窗口
+  kindDisplay: 显示
+  kindPresentMode: 呈现
+  emptyRunning: 监控已启动，等待事件
+  emptyStopped: 尚未启用性能监控
+  evMonitorStarted: 性能监控已启动，等待 Sinmai.exe
+  evMonitorStopped: 性能监控已停止
+  evMonitorError: "采集异常：{message}"
+  evProcessStarted: "检测到 Sinmai.exe 启动（PID {pid}）"
+  evProcessExited: "Sinmai.exe 已退出（PID {pid}）"
+  evWindowForeground: "Sinmai 进入前台（{display} · {windowMode}）"
+  evWindowBackground: Sinmai 离开前台
+  evWindowBackgroundWithProc: "Sinmai 离开前台（当前前台：{proc}）"
+  evDisplayChanged: "显示器变更：{display}"
+  evPresentModeChanged: "切换为 {mode}（{category}）"
+  evPresentModeGlitch: "短暂回退为 {mode}（{frames} 帧，约 {durationMs} ms）"

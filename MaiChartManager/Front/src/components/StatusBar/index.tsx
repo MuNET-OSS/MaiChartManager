@@ -1,12 +1,14 @@
-import { computed, defineComponent, onMounted, ref, watch } from 'vue';
+import { computed, defineComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useIntervalFn, useMediaQuery, useWindowFocus } from '@vueuse/core';
 import { modInfo } from '@/store/refs';
+import { presentMonitorStatus, startPresentMonitorStream, stopPresentMonitorStream } from '@/store/presentMonitor';
 import { refreshSystemStatus } from '@/store/systemStatus';
 import { ensureBackendUrl } from '@/utils/ensureBackendUrl';
 import GameStatus from './GameStatus';
 import GameVersion from './GameVersion';
 import HardwareStatus from './HardwareStatus';
 import ModInfo from './ModInfo';
+import PresentMonitorStatus from './PresentMonitorStatus';
 import styles from './style.module.sass';
 
 const POLL_INTERVAL_MS = 4000;
@@ -30,9 +32,15 @@ export default defineComponent({
     onMounted(async () => {
       await ensureBackendUrl();
       backendReady.value = true;
+      // 性能监控流独立于窗口焦点，确保双屏副屏观察时实时刷新
+      startPresentMonitorStream();
       if (isVisible.value && !focused.value) {
         void refreshSystemStatus();
       }
+    });
+
+    onUnmounted(() => {
+      stopPresentMonitorStream();
     });
 
     watch(shouldPoll, (active) => {
@@ -60,6 +68,12 @@ export default defineComponent({
           <GameVersion />
           {divider()}
           <GameStatus />
+          {presentMonitorStatus.value?.available && (
+            <>
+              {divider()}
+              <PresentMonitorStatus />
+            </>
+          )}
           {modInfo.value && (
             <>
               {divider()}

@@ -12,8 +12,11 @@ public static partial class Program
     ///  The main entry point for the application.
     /// </summary>
     [STAThread]
-    public static void Main()
+    public static int Main(string[] args)
     {
+        if (Services.PresentMonitor.PresentMonitorWorker.TryRunIfRequested(args, out var workerExitCode))
+            return workerExitCode;
+
         SetConsoleOutputCP(65001);
 
         var app = new AppMain();
@@ -27,8 +30,18 @@ public static partial class Program
             }
             finally
             {
+                try
+                {
+                    ServerManager.StopAsync().GetAwaiter().GetResult();
+                }
+                catch
+                {
+                    // 退出清理阶段避免覆盖原始异常
+                }
                 SingleInstance.Cleanup();
             }
         }
+
+        return 0;
     }
 }

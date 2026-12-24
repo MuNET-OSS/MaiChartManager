@@ -9,6 +9,7 @@ public sealed partial class Browser : Form
 {
     private Uri? loopbackUrl;
     private double _currentZoomFactor = 1.0;
+    private readonly Dictionary<string, Form> _singletonWindows = new(StringComparer.OrdinalIgnoreCase);
     private static ILogger logger = AppMain.GetLogger<Browser>();
 
     private static bool IsRunningAsUwp()
@@ -123,10 +124,23 @@ public sealed partial class Browser : Form
             Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true });
             return;
         }
+        var query = QueryHelpers.ParseQuery(targetUri.Query);
+        var singletonKey = query.TryGetValue("_mcmSingleton", out var singletonVal) && !string.IsNullOrWhiteSpace(singletonVal.ToString())
+            ? singletonVal.ToString()
+            : null;
+        if (singletonKey != null && _singletonWindows.TryGetValue(singletonKey, out var existingWin) && !existingWin.IsDisposed)
+        {
+            // 同类工具窗口保持单实例，重复打开时直接恢复并置顶已有窗口
+            e.Handled = true;
+            if (existingWin.WindowState == FormWindowState.Minimized)
+                existingWin.WindowState = FormWindowState.Normal;
+            existingWin.Activate();
+            return;
+        }
+
         var deferral = e.GetDeferral();
         try
         {
-            var query = QueryHelpers.ParseQuery(targetUri.Query);
             var customTitle = query.TryGetValue("_mcmTitle", out var titleVal) && !string.IsNullOrWhiteSpace(titleVal.ToString())
                 ? titleVal.ToString()
                 : null;
@@ -192,7 +206,18 @@ public sealed partial class Browser : Form
                 }
             };
 
-            form.FormClosed += (_, _) => webView.Dispose();
+            if (singletonKey != null)
+            {
+                _singletonWindows[singletonKey] = form;
+            }
+            form.FormClosed += (_, _) =>
+            {
+                if (singletonKey != null && _singletonWindows.TryGetValue(singletonKey, out var tracked) && ReferenceEquals(tracked, form))
+                {
+                    _singletonWindows.Remove(singletonKey);
+                }
+                webView.Dispose();
+            };
             webView.ZoomFactor = isTouchTest
                 ? 1.0
                 : _currentZoomFactor;

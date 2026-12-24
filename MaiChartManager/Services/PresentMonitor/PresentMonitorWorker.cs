@@ -1,0 +1,361 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Pipes;
+using System.Text;
+
+namespace MaiChartManager.Services.PresentMonitor;
+
+internal readonly record struct PresentFrameSample(
+    int Pid,
+    string PresentMode,
+    string PresentRuntime,
+    bool? AllowsTearing,
+    double? MsBetweenPresents
+);
+
+/// <summary>
+/// 共享的 PresentMon.exe 启动、Job Object 绑定与 CSV stdout 解析逻辑，
+/// 供免 UAC 直启模式和提权 worker 模式复用。
+/// </summary>
+internal static class PresentMonRunner
+{
+    public const string EtwSessionName = "MaiChartManagerPresentMon";
+
+    public static async Task RunAsync(
+        string presentMonExePath,
+        Action onReady,
+        Action<PresentFrameSample> onFrame,
+        Action<string> onError,
+        CancellationToken ct)
+    {
+        // 启动前清理可能因极端强杀残留的同名 ETW session
+        Win32JobObject.StopEtwSession(EtwSessionName);
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = presentMonExePath,
+            Arguments = $"--process_name Sinmai.exe --output_stdout --no_console_stats --no_track_gpu --no_track_input --session_name {EtwSessionName} --stop_existing_session",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+
+        using var job = new Win32JobObject();
+        using var proc = Process.Start(psi)
+            ?? throw new InvalidOperationException("无法启动 PresentMon.exe");
+
+        // 同权限绑定 Job Object：当前进程一旦退出，内核会立即终止 PresentMon.exe
+        job.AssignProcess(proc);
+
+        var stderrTask = Task.Run(async () =>
+        {
+            try
+            {
+                while (await proc.StandardError.ReadLineAsync(ct) is { } errLine)
+                {
+                    if (!string.IsNullOrWhiteSpace(errLine))
+                        onError(errLine.Trim());
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+        }, CancellationToken.None);
+
+        try
+        {
+            onReady();
+
+            int idxPid = -1;
+            int idxMode = -1;
+            int idxRuntime = -1;
+            int idxTearing = -1;
+            int idxMsBetween = -1;
+            var headerParsed = false;
+
+            while (!ct.IsCancellationRequested)
+            {
+                var line = await proc.StandardOutput.ReadLineAsync(ct);
+                if (line == null)
+                    break;
+
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                var fields = SplitCsvLine(line);
+                if (!headerParsed)
+                {
+                    // 按表头名称动态定位列索引，避免 PresentMon 小版本升级调整列顺序导致解析错位
+                    var headerMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    for (var i = 0; i < fields.Count; i++)
+                        headerMap[fields[i].Trim()] = i;
+
+                    if (!headerMap.TryGetValue("PresentMode", out idxMode))
+                        continue;
+
+                    headerMap.TryGetValue("ProcessID", out idxPid);
+                    if (!headerMap.TryGetValue("PresentRuntime", out idxRuntime))
+                        idxRuntime = -1;
+                    if (!headerMap.TryGetValue("AllowsTearing", out idxTearing))
+                        idxTearing = -1;
+                    if (!headerMap.TryGetValue("MsBetweenPresents", out idxMsBetween) &&
+                        !headerMap.TryGetValue("FrameTime", out idxMsBetween))
+                    {
+                        idxMsBetween = -1;
+                    }
+
+                    headerParsed = true;
+                    continue;
+                }
+
+                if (idxMode < 0 || idxMode >= fields.Count)
+                    continue;
+
+                var mode = fields[idxMode].Trim();
+                if (string.IsNullOrEmpty(mode))
+                    continue;
+
+                var pid = 0;
+                if (idxPid >= 0 && idxPid < fields.Count)
+                    int.TryParse(fields[idxPid].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out pid);
+
+                var runtime = idxRuntime >= 0 && idxRuntime < fields.Count ? fields[idxRuntime].Trim() : "";
+
+                bool? allowsTearing = null;
+                if (idxTearing >= 0 && idxTearing < fields.Count)
+                {
+                    var t = fields[idxTearing].Trim();
+                    if (t == "1") allowsTearing = true;
+                    else if (t == "0") allowsTearing = false;
+                }
+
+                double? msBetween = null;
+                if (idxMsBetween >= 0 && idxMsBetween < fields.Count &&
+                    double.TryParse(fields[idxMsBetween].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) &&
+                    double.IsFinite(ms))
+                {
+                    msBetween = ms;
+                }
+
+                onFrame(new PresentFrameSample(pid, mode, runtime, allowsTearing, msBetween));
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            // 先优雅停止 ETW session，让 PresentMon.exe 有机会自行收尾退出
+            Win32JobObject.StopEtwSession(EtwSessionName);
+            try
+            {
+                if (!proc.HasExited)
+                    proc.WaitForExit(400);
+            }
+            catch { }
+
+            // 若仍未退出，job.Dispose() 会触发内核强杀，确保零残留
+            job.Dispose();
+
+            try { await stderrTask.WaitAsync(TimeSpan.FromMilliseconds(300)); } catch { }
+        }
+    }
+
+    private static List<string> SplitCsvLine(string line)
+    {
+        var result = new List<string>(24);
+        var current = new StringBuilder(32);
+        var inQuotes = false;
+
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (ch == '"')
+            {
+                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
+                {
+                    current.Append('"');
+                    i++;
+                }
+                else
+                {
+                    inQuotes = !inQuotes;
+                }
+            }
+            else if (ch == ',' && !inQuotes)
+            {
+                result.Add(current.ToString());
+                current.Clear();
+            }
+            else
+            {
+                current.Append(ch);
+            }
+        }
+
+        result.Add(current.ToString());
+        return result;
+    }
+}
+
+/// <summary>
+/// 提权 worker 入口：在 Main 极早期拦截 --present-monitor-worker，不启动 WinForms/Kestrel/单实例锁。
+/// 通过连接普通权限 MCM 建好的 Named Pipe 规避高权限向低权限暴露 IPC 时的 ACL 阻力。
+/// </summary>
+internal static class PresentMonitorWorker
+{
+    public const string WorkerArg = "--present-monitor-worker";
+
+    public static bool TryRunIfRequested(string[] args, out int exitCode)
+    {
+        exitCode = 0;
+        if (!args.Contains(WorkerArg, StringComparer.OrdinalIgnoreCase))
+            return false;
+
+        string? pipeName = null;
+        int? parentPid = null;
+
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--pipe", StringComparison.OrdinalIgnoreCase))
+                pipeName = args[i + 1];
+            else if (string.Equals(args[i], "--parent-pid", StringComparison.OrdinalIgnoreCase) &&
+                     int.TryParse(args[i + 1], out var pid))
+                parentPid = pid;
+        }
+
+        if (string.IsNullOrWhiteSpace(pipeName) || parentPid is null or <= 0)
+        {
+            exitCode = 2;
+            return true;
+        }
+
+        try
+        {
+            RunAsync(pipeName, parentPid.Value).GetAwaiter().GetResult();
+            exitCode = 0;
+        }
+        catch
+        {
+            exitCode = 1;
+        }
+        finally
+        {
+            Win32JobObject.StopEtwSession(PresentMonRunner.EtwSessionName);
+        }
+
+        return true;
+    }
+
+    private static async Task RunAsync(string pipeName, int parentPid)
+    {
+        using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await pipe.ConnectAsync(5000);
+
+        using var writer = new StreamWriter(pipe, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = false };
+        using var reader = new StreamReader(pipe, new UTF8Encoding(false), leaveOpen: true);
+        var writeLock = new object();
+
+        using var cts = new CancellationTokenSource();
+
+        // 监视 1：普通权限父进程退出（高权限打开 SYNCHRONIZE 句柄一定成功）
+        var parentWaitHandle = Win32JobObject.OpenProcessForSynchronize(parentPid);
+        if (parentWaitHandle == null)
+        {
+            // 打开失败意味着父进程大概率已经退出
+            return;
+        }
+
+        var parentWatchTask = Task.Run(() =>
+        {
+            try
+            {
+                using var waitEvent = new ManualResetEvent(false) { SafeWaitHandle = parentWaitHandle };
+                waitEvent.WaitOne();
+            }
+            catch { }
+            finally
+            {
+                cts.Cancel();
+            }
+        });
+
+        // 监视 2：管道收到 STOP 指令或断连（MCM 崩溃/强杀时内核会立刻关闭管道）
+        var pipeReadTask = Task.Run(async () =>
+        {
+            try
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    var cmd = await reader.ReadLineAsync();
+                    if (cmd == null || string.Equals(cmd.Trim(), "STOP", StringComparison.OrdinalIgnoreCase))
+                        break;
+                }
+            }
+            catch { }
+            finally
+            {
+                cts.Cancel();
+            }
+        });
+
+        var presentMonExe = Path.Combine(AppContext.BaseDirectory, "PresentMon.exe");
+        if (!File.Exists(presentMonExe))
+        {
+            WritePipeLine(writer, writeLock, "ERROR\tPresentMon.exe not found", forceFlush: true);
+            return;
+        }
+
+        string? lastMode = null;
+        var lastFlushTick = Environment.TickCount64;
+
+        await PresentMonRunner.RunAsync(
+            presentMonExe,
+            onReady: () => WritePipeLine(writer, writeLock, "READY", forceFlush: true),
+            onFrame: sample =>
+            {
+                var tearing = sample.AllowsTearing switch { true => "1", false => "0", _ => "" };
+                var ms = sample.MsBetweenPresents?.ToString("F3", CultureInfo.InvariantCulture) ?? "";
+                var line = string.Create(CultureInfo.InvariantCulture,
+                    $"FRAME\t{sample.Pid}\t{Sanitize(sample.PresentMode)}\t{Sanitize(sample.PresentRuntime)}\t{tearing}\t{ms}");
+
+                var now = Environment.TickCount64;
+                var modeChanged = !string.Equals(lastMode, sample.PresentMode, StringComparison.Ordinal);
+                lastMode = sample.PresentMode;
+                var flush = modeChanged || now - lastFlushTick >= 50;
+                if (flush) lastFlushTick = now;
+
+                if (!WritePipeLine(writer, writeLock, line, flush))
+                    cts.Cancel();
+            },
+            onError: err =>
+            {
+                if (!WritePipeLine(writer, writeLock, $"ERROR\t{Sanitize(err)}", forceFlush: true))
+                    cts.Cancel();
+            },
+            ct: cts.Token);
+
+        cts.Cancel();
+        try { await Task.WhenAll(parentWatchTask, pipeReadTask).WaitAsync(TimeSpan.FromMilliseconds(300)); } catch { }
+    }
+
+    private static string Sanitize(string text) => text.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+
+    private static bool WritePipeLine(StreamWriter writer, object writeLock, string line, bool forceFlush)
+    {
+        try
+        {
+            lock (writeLock)
+            {
+                writer.WriteLine(line);
+                if (forceFlush)
+                    writer.Flush();
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}

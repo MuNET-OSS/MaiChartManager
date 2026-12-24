@@ -140,6 +140,7 @@ public static class ServerManager
         builder.Services.AddSingleton<MaiChartManager.Services.HardwareBridge.AquaMaiHardwareHintsReader>();
         builder.Services.AddSingleton<MaiChartManager.Services.HardwareBridge.HardwareDiscoveryService>();
         builder.Services.AddSingleton<MaiChartManager.Services.HardwareBridge.HardwareStatusCollector>();
+        builder.Services.AddSingleton<MaiChartManager.Services.IPresentMonitorService, MaiChartManager.Services.PresentMonitor.PresentMonitorService>();
 #else
         // 使用 Photino 原生对话框（替换原 HeadlessDialogService 占位实现），让 OOBE 选目录可用。
         builder.Services.AddSingleton<MaiChartManager.Platform.IDesktopDialogService, MaiChartManager.Platform.Linux.PhotinoDialogService>();
@@ -147,6 +148,7 @@ public static class ServerManager
         builder.Services.AddSingleton<MaiChartManager.Platform.IShellService, MaiChartManager.Platform.Linux.LinuxShellService>();
         builder.Services.AddSingleton<MaiChartManager.Platform.IAppShell, MaiChartManager.Platform.Linux.PhotinoAppShell>();
         builder.Services.AddSingleton<MaiChartManager.Platform.IProgressController, MaiChartManager.Platform.Linux.HeadlessProgressController>();
+        builder.Services.AddSingleton<MaiChartManager.Services.IPresentMonitorService, MaiChartManager.Services.UnsupportedPresentMonitorService>();
 #endif
 
         if (StaticSettings.Config.UseAuth)
@@ -197,6 +199,18 @@ public static class ServerManager
         }
 
         app.Lifetime.ApplicationStarted.Register(() => { app.Services.GetService<StaticSettings>(); });
+        app.Lifetime.ApplicationStopping.Register(() =>
+        {
+            try
+            {
+                app.Services.GetRequiredService<MaiChartManager.Services.IPresentMonitorService>()
+                    .StopAsync().GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // 停机阶段忽略清理异常，避免阻塞退出
+            }
+        });
 
         if (onStart != null)
             app.Lifetime.ApplicationStarted.Register(() =>
