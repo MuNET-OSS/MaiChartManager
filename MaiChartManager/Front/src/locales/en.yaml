@@ -365,7 +365,7 @@ mod:
     renameSuccess: Renamed version.dll to winhttp.dll
     renameFailed: Failed to rename version.dll
     reinstallTitle: Reinstall MelonLoader
-    reinstallMessage: Enabling Exclusive Fullscreen disables Fullscreen Optimizations, which prevents version.dll from loading on some Windows systems and stops all mods from working. Your current MelonLoader cannot be renamed directly; reinstalling the recommended version is advised.
+    reinstallMessage: Enabling Exclusive Fullscreen disables Fullscreen Optimizations, which prevents version.dll from loading on some Windows systems and stops all mods from working. Your current MelonLoader is not the recommended version or cannot be renamed directly; reinstalling the recommended version is advised.
     reinstallConfirm: Reinstall
   saveConfigFailed: Failed to save AquaMai config
   reinstallUpdate: Reinstall / Update

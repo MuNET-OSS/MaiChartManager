@@ -332,7 +332,7 @@ mod:
     renameSuccess: 已将 version.dll 重命名为 winhttp.dll
     renameFailed: 重命名 version.dll 失败
     reinstallTitle: 建议重新安装 MelonLoader
-    reinstallMessage: 开启独占全屏会自动关闭“全屏优化”，在部分 Windows 系统上会导致 version.dll 无法加载，所有 Mod 将不会生效。当前 MelonLoader 无法直接改名，建议重新安装推荐版本。
+    reinstallMessage: 开启独占全屏会自动关闭“全屏优化”，在部分 Windows 系统上会导致 version.dll 无法加载，所有 Mod 将不会生效。当前 MelonLoader 并非推荐版本或无法直接改名，建议重新安装推荐版本。
     reinstallConfirm: 重新安装
   saveConfigFailed: 保存 AquaMai 配置失败
   reinstallUpdate: 重新安装 / 更新
