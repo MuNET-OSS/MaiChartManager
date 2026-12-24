@@ -365,6 +365,16 @@ export interface HardwareBridgeStatusDto {
   platform?: string | null;
 }
 
+export interface HardwareSlotStatusDto {
+  connected?: boolean;
+  warning?: boolean;
+  source?: string | null;
+  portOrId?: string | null;
+  deviceName?: string | null;
+  vidPid?: string | null;
+  warningCode?: string | null;
+}
+
 export interface HidCollectionInfo {
   /** @format int32 */
   usagePage?: number;
@@ -506,6 +516,18 @@ export interface PdxDriverStatusDto {
   devicePaths?: string[] | null;
 }
 
+export interface PlayerHardwareStatusDto {
+  connected?: boolean;
+  merged?: boolean;
+  mergedSource?: string | null;
+  mergedDeviceName?: string | null;
+  mergedVidPid?: string | null;
+  button?: HardwareSlotStatusDto;
+  touch?: HardwareSlotStatusDto;
+  led?: HardwareSlotStatusDto;
+  warningCodes?: string[] | null;
+}
+
 export interface PutAssetDirTxtValueRequest {
   dirName?: string | null;
   fileName?: string | null;
@@ -635,6 +657,17 @@ export interface SettingsDto {
   uiZoom?: number;
   /** @format double */
   targetDpiScale?: number;
+}
+
+export interface SystemStatusDto {
+  sinmaiRunning?: boolean;
+  /** @format int32 */
+  sinmaiPid?: number | null;
+  sinmaiPathMatchesCurrent?: boolean | null;
+  gamePath?: string | null;
+  hardwareAvailable?: boolean;
+  player1?: PlayerHardwareStatusDto;
+  player2?: PlayerHardwareStatusDto;
 }
 
 export interface UploadAssetDirResult {
@@ -1075,6 +1108,21 @@ export class Api<
     GetAppStartupErrors: (params: RequestParams = {}) =>
       this.request<string[], any>({
         path: `/MaiChartManagerServlet/GetAppStartupErrorsApi`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags AppStatus
+     * @name GetSystemStatus
+     * @request GET:/MaiChartManagerServlet/GetSystemStatusApi
+     */
+    GetSystemStatus: (params: RequestParams = {}) =>
+      this.request<SystemStatusDto, any>({
+        path: `/MaiChartManagerServlet/GetSystemStatusApi`,
         method: "GET",
         format: "json",
         ...params,
