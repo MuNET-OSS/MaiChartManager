@@ -10,7 +10,8 @@ namespace MaiChartManager.Controllers.Charts.Services;
 
 public static class PracticeSongs
 {
-    public sealed record Request(long[] Cuts, string OptName, string BaseTitle, double PreBeats = 2, double PostBeats = 2, double FadeInBeats = 1, double FadeOutBeats = 1, string[]? SegmentTitles = null);
+    public sealed record Request(long[] Cuts, string OptName, string BaseTitle, double PreBeats = 2, double PostBeats = 2, double FadeInBeats = 1, double FadeOutBeats = 1, string[]? SegmentTitles = null, int? GenreId = null, int? AddVersionId = null);
+    private sealed record Category(int GenreId, int VersionId, int VersionCode, string GenreName, string VersionName);
     internal sealed record Result(string OptName, int[] Ids, string[] Titles);
     internal sealed record Update(string Stage, int Part, int Parts, string Message);
     private const string Group = PracticeOpt.Group;
@@ -31,11 +32,41 @@ public static class PracticeSongs
         return (music, PracticeChart.Parse(File.ReadAllText(file.FullName)), cue);
     }
 
+    private static Category SelectedCategory(MusicXml music, Request request)
+    {
+        var genreId = request.GenreId ?? music.GenreId;
+        var versionId = request.AddVersionId ?? music.AddVersionId;
+        var genre = StaticSettings.GenreList.FirstOrDefault(item => item.Id == genreId);
+        var version = StaticSettings.VersionList.FirstOrDefault(item => item.Id == versionId);
+        Require(genre != null && version != null, "请选择有效的流派和版本分类。");
+        return new(genreId, versionId, music.Version, genre.GenreName, version.GenreName);
+    }
+
+    private static Category CreateDefaultCategory(string gameRoot, string? stage, StaticSettings settings)
+    {
+        var music = settings.GetMusicList().ToArray();
+        var (genreId, versionId, versionCode) = PracticeOpt.WriteResources(
+            gameRoot,
+            stage,
+            music.Select(item => item.GenreId),
+            music.Select(item => item.AddVersionId),
+            music.Select(item => item.Version));
+        return new(genreId, versionId, versionCode, Group, Group);
+    }
+
+    internal static (int GenreId, int VersionId, int VersionCode) GetDefaultCategory(StaticSettings settings)
+    {
+        var category = CreateDefaultCategory(StaticSettings.GamePath, null, settings);
+        return (category.GenreId, category.VersionId, category.VersionCode);
+    }
+
     internal static async Task<Result> Generate(StaticSettings settings, string assetDir, int id, int level, Request request, Func<Update, Task>? progress, CancellationToken token)
     {
         var game = StaticSettings.GamePath;
         Require(Path.IsPathFullyQualified(game) && File.Exists(Path.Combine(StaticSettings.StreamingAssets, "A000", "DataConfig.xml")), "没有确认待写入的游戏曲库。");
         var (music, chart, cue) = Read(settings, assetDir, id, level);
+        Require((request.GenreId is null) == (request.AddVersionId is null), "流派和版本分类需要同时选择。");
+        var selected = request.GenreId is null ? null : SelectedCategory(music, request);
         Require(request.Cuts is { Length: > 0 and <= 31 } && new[] { request.PreBeats, request.PostBeats, request.FadeInBeats, request.FadeOutBeats }.All(n => n is >= 0 and <= 32), "切点或留音设置不正确。");
         long[] bounds = [0, ..request.Cuts, chart.EndTick];
         var count = bounds.Length - 1;
@@ -71,18 +102,13 @@ public static class PracticeSongs
         var opt = await settings.PublishPracticeAssetDir(request.OptName, async stage =>
         {
             PracticeOpt.CheckName(game, request.OptName);
-            var existing = settings.GetMusicList().ToArray();
             var (used, names) = PracticeOpt.ReadOccupancy(game, token);
             Require(titles.All(t => names.Add(t.Normalize(NormalizationForm.FormKC))), "曲名重复或已经存在。");
             used.Add(Slot(id)); used.Add(Slot(cue));
             ids = Enumerable.Range(PracticeOpt.FirstSlot, PracticeOpt.SlotCount).Where(n => !used.Contains(n))
                 .Take(count).Select(n => id / 10000 * 10000 + n).ToArray();
             Require(ids.Length == count, "练习曲号段没有足够的空位。");
-            var genres = existing.Select(x => x.GenreId);
-            var versions = existing.Select(x => x.AddVersionId);
-            var versionCodes = existing.Select(x => x.Version);
-            var category = PracticeOpt.WriteResources(game, stage, genres, versions, versionCodes);
-            var (g, v, code) = category;
+            var category = selected ?? CreateDefaultCategory(game, stage, settings);
             var sound = Directory.CreateDirectory(Path.Combine(stage, "SoundData"));
             for (int i = 0; i < count; i++)
             {
@@ -91,7 +117,7 @@ public static class PracticeSongs
                 var dir = Directory.CreateDirectory(Path.Combine(stage, "music", $"music{ids[i]:D6}"));
                 var part = parts[i]; var key = Slot(ids[i]);
                 File.WriteAllText(Path.Combine(dir.FullName, $"{ids[i]:D6}_{level:D2}.ma2"), part.Ma2);
-                WriteMusic(music.CopyForEdit(Path.Combine(dir.FullName, "Music.xml")), ids[i], level, titles[i], part.Notes, g, v, code);
+                WriteMusic(music.CopyForEdit(Path.Combine(dir.FullName, "Music.xml")), ids[i], level, titles[i], part.Notes, category);
                 using var clip = Crop(reader, part.Start, part.End, part.In, part.Out, token);
                 await Task.Run(() => Audio.ConvertToMai("clip.wav", Path.Combine(sound.FullName, $"music{key:D6}.acb"), (float)part.CountIn, clip), token);
                 if (jacket != null) AssetBundleCreator.CreateMusicJacketAssetBundles(jacket, Path.Combine(stage, "AssetBundleImages"), key);
@@ -119,12 +145,12 @@ public static class PracticeSongs
         return new(opt, ids, titles);
     }
 
-    private static void WriteMusic(MusicXml music, int id, int level, string title, int count, int genre, int version, int code)
+    private static void WriteMusic(MusicXml music, int id, int level, string title, int count, Category category)
     {
         music.Id = id;
         music.SetNameAndSortKey(title, $"{music.SortName}{id:D6}");
-        music.SetCategoryReferences(genre, version, Group);
-        music.Version = code;
+        music.SetCategoryReferences(category.GenreId, category.VersionId, category.GenreName, category.VersionName);
+        music.Version = category.VersionCode;
         music.ClearArtworkReferences();
         for (int i = 0; i < music.Charts.Length; i++)
         {

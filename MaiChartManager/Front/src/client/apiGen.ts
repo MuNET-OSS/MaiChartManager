@@ -537,6 +537,10 @@ export interface PracticeTimeline {
   baseTitle?: string | null;
   /** @format int32 */
   audioId?: number;
+  /** @format int32 */
+  genreId?: number;
+  /** @format int32 */
+  addVersionId?: number;
 }
 
 export interface PutAssetDirTxtValueRequest {
@@ -572,6 +576,10 @@ export interface Request {
   /** @format double */
   fadeOutBeats?: number;
   segmentTitles?: string[] | null;
+  /** @format int32 */
+  genreId?: number | null;
+  /** @format int32 */
+  addVersionId?: number | null;
 }
 
 export interface RequestCopyToRequest {
@@ -991,7 +999,7 @@ export class HttpClient<SecurityDataType = unknown> {
 }
 
 /**
- * @title MaiChartManager.GenClient
+ * @title MaiChartManager
  * @version 1.0
  */
 export class Api<

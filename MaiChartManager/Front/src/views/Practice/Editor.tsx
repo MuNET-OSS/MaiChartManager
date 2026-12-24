@@ -3,13 +3,15 @@ import {useElementSize} from '@vueuse/core';
 import {createPractice, getPracticeAudio, getPracticeChart} from '@/client/api';
 import {t} from '@/locales';
 import {ensureBackendUrl} from '@/utils/ensureBackendUrl';
+import {addVersionList, genreList} from '@/store/refs';
+import GenreInput from '@/components/GenreInput';
 import {parseDraft} from './draft';
 import {headFill, rollNotes, starPoints} from './rollNotes';
 import {cutIssue, formatTime, timing, type Margins, type Timeline} from './timing';
 import {installUnityClock} from './unityClock';
 import {createUnityControls} from './unityControls';
 
-type PracticeInfo = Timeline & {optName: string; baseTitle: string; audioId: number};
+type PracticeInfo = Timeline & {optName: string; baseTitle: string; audioId: number; genreId: number; addVersionId: number};
 type Update = {stage: string; message?: string; optName?: string; ids?: number[]; part?: number};
 type Send = (object: string, method: string, value?: number) => void;
 const defaults: Margins = {preBeats: 2, postBeats: 2, fadeInBeats: 1, fadeOutBeats: 1};
@@ -50,6 +52,7 @@ export default defineComponent({
     const loading = ref(false), busy = ref(false), error = ref(''), progress = shallowRef<Update>();
     const uncertain = ref(false), generated = ref(false), position = ref(0), playing = ref(false), known = ref(true);
     const drag = ref<number>(), grid = ref(1), cuts = ref<number[]>([]), opt = ref(''), title = ref('');
+    const genreId = ref<number>(), addVersionId = ref<number>();
     const margins = reactive({...defaults}), titles = reactive(new Map<string, string>()), auditioning = ref<string>();
     const fileInput = ref<HTMLInputElement>(), roll = ref<SVGSVGElement>();
     const {width} = useElementSize(roll);
@@ -61,7 +64,7 @@ export default defineComponent({
         empty: !info.value?.notes.some(note => note.tick >= start && note.tick < end)};
     }) : []);
     const canGenerate = computed(() => !busy.value && !generated.value && !uncertain.value && cuts.value.length > 0 &&
-      /^A(?!000)\d{3}$/.test(opt.value) && !!title.value.trim() && parts.value.every(p => !p.empty && !!p.name.trim() && p.name.length <= 128));
+      /^A(?!000)\d{3}$/.test(opt.value) && genreId.value !== undefined && addVersionId.value !== undefined && !!title.value.trim() && parts.value.every(p => !p.empty && !!p.name.trim() && p.name.length <= 128));
     const abort = new AbortController();
     let context: AudioContext | undefined, source: AudioBufferSourceNode | undefined, gain: GainNode | undefined;
     let stopObserving: (() => void) | undefined, auditionToken = 0;
@@ -110,6 +113,7 @@ export default defineComponent({
           if (state.playing) known.value = true;
         });
         audio.value = decoded; info.value = chart; opt.value = chart.optName; title.value = chart.baseTitle;
+        genreId.value = chart.genreId; addVersionId.value = chart.addVersionId;
         emit('audioId', chart.audioId);
       } catch (e) { if (!abort.signal.aborted) showError(e); }
       finally { loading.value = false; if (!abort.signal.aborted) emit('preparing', false); }
@@ -193,7 +197,8 @@ export default defineComponent({
       let accepted = false;
       try {
         const response = await createPractice(props.assetDir, id, level, {
-          cuts: cuts.value, optName: opt.value, baseTitle: title.value.trim(), segmentTitles: parts.value.map(p => p.name.trim()), ...margins,
+          cuts: cuts.value, optName: opt.value, baseTitle: title.value.trim(), segmentTitles: parts.value.map(p => p.name.trim()),
+          genreId: genreId.value, addVersionId: addVersionId.value, ...margins,
         });
         accepted = response.ok || response.status >= 500;
         const final = await updates(response, update => {
@@ -260,6 +265,8 @@ export default defineComponent({
         </div>
         <fieldset disabled={busy.value} class="mt-3 flex flex-wrap gap-3">
           <label>Opt <input class={`w-16 ${input}`} maxlength={4} value={opt.value} onInput={e => opt.value = (e.target as HTMLInputElement).value.toUpperCase()}/></label>
+          <label class="min-w-48">{t('music.edit.genre')} <GenreInput options={genreList.value} value={genreId.value} onUpdate:value={value => genreId.value = value}/></label>
+          <label class="min-w-48">{t('music.edit.versionCategory')} <GenreInput options={addVersionList.value} value={addVersionId.value} onUpdate:value={value => addVersionId.value = value}/></label>
           <label>{t('practice.base')} <input class={input} maxlength={100} v-model={title.value}/></label>
           {marginKeys.map(key => <label key={key}>{t(`practice.${key}`)} <input class={`w-16 ${input}`} type="number" min="0" max="32" step="0.25" value={margins[key]} onChange={e => { const el = e.target as HTMLInputElement; margins[key] = Math.min(32, Math.max(0, el.valueAsNumber || 0)); el.value = String(margins[key]); }}/></label>)}
         </fieldset>

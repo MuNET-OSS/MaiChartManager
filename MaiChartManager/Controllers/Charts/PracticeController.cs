@@ -10,7 +10,8 @@ namespace MaiChartManager.Controllers.Charts;
 public sealed class PracticeController(StaticSettings settings, ILogger<PracticeController> logger) : ControllerBase
 {
     public sealed record PracticeTimeline(int Resolution, long EndTick, IReadOnlyList<PracticeChart.Tempo> Tempos,
-        IReadOnlyList<PracticeChart.Meter> Meters, IReadOnlyList<PracticeChart.NoteRange> Notes, string OptName, string BaseTitle, int AudioId);
+        IReadOnlyList<PracticeChart.Meter> Meters, IReadOnlyList<PracticeChart.NoteRange> Notes, string OptName, string BaseTitle,
+        int AudioId, int GenreId, int AddVersionId);
 
     public sealed record PracticeProgress(string Stage, int Part, int Parts, string Message, string? OptName = null, int[]? Ids = null, string[]? Titles = null);
 
@@ -20,8 +21,10 @@ public sealed class PracticeController(StaticSettings settings, ILogger<Practice
         try
         {
             var (music, chart, cue) = PracticeSongs.Read(settings, assetDir, id, level);
+            var category = PracticeSongs.GetDefaultCategory(settings);
             return new PracticeTimeline(chart.Resolution, chart.EndTick, chart.Tempos, chart.Meters, chart.Notes,
-                PracticeOpt.SuggestName(StaticSettings.GamePath), music.Name, cue);
+                PracticeOpt.SuggestName(StaticSettings.GamePath), music.Name, cue,
+                category.GenreId, category.VersionId);
         }
         catch (InvalidDataException e) { return BadRequest(e.Message); }
         catch (FileNotFoundException) { return NotFound("谱面或音频不存在。"); }

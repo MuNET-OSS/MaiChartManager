@@ -40,10 +40,10 @@ public partial class MusicXml
         SelectSingleNodeOrCreate(RootNode, "sortName").InnerText = sortKey;
     }
 
-    internal void SetCategoryReferences(int genreId, int versionId, string label)
+    internal void SetCategoryReferences(int genreId, int versionId, string genreName, string versionName)
     {
-        SetReference("genreName", genreId, label);
-        SetReference("AddVersion", versionId, label);
+        SetReference("genreName", genreId, genreName);
+        SetReference("AddVersion", versionId, versionName);
     }
 
     private void SetReference(string field, int id, string label)
