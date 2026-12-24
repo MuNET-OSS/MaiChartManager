@@ -59,7 +59,7 @@ export default defineComponent({
     return () => (
       <>
         {/* Desktop sidebar */}
-        <div class="hidden md:flex w-16 flex-col items-center py-2 gap-1 h-100dvh shrink-0 border-r border-r-[oklch(0.9_0.02_var(--hue))] border-r-solid bg-[oklch(0.98_0.01_var(--hue))] z-20 relative cst">
+        <div class="hidden md:flex w-16 flex-col items-center py-2 gap-1 h-full shrink-0 border-r border-r-[oklch(0.9_0.02_var(--hue))] border-r-solid bg-[oklch(0.98_0.01_var(--hue))] z-20 relative cst">
           {items.map((item) => renderItem(item.key, item.icon, item.labelKey, true, item.badge?.()))}
           <div class="mt-auto" />
           {renderItem('settings', 'i-mdi-cog', 'sidebar.settings', true)}

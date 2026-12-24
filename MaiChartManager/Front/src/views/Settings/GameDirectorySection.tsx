@@ -4,6 +4,7 @@ import { theme } from "@munet/ui";
 import { useI18n } from "vue-i18n";
 import api from "@/client/api";
 import { assetDirs, selectedADir, selectMusicId, splashLoading, updateAll } from "@/store/refs";
+import { refreshSystemStatus } from "@/store/systemStatus";
 
 export default defineComponent({
   setup() {
@@ -37,6 +38,7 @@ export default defineComponent({
         selectMusicId.value = 0;
         await api.InitializeGameData();
         await updateAll();
+        await refreshSystemStatus();
         if (assetDirs.value.length > 0 && !assetDirs.value.some(d => d.dirName === selectedADir.value)) {
           selectedADir.value = assetDirs.value[assetDirs.value.length - 1].dirName!;
         }

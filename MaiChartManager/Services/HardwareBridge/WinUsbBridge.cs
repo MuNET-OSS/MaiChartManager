@@ -49,6 +49,7 @@ public static class WinUsbBridge
         new(0x2E3C, 0x5751, 0, "npro", "1P", "NoronDX GAME", NproGameInterfaceGuid, "NPro GAME (1P)"),
         new(0x2E3C, 0x5752, 0, "npro", "2P", "NoronDX GAME", NproGameInterfaceGuid, "NPro GAME (2P)"),
         new(0x3356, 0x3003, null, "pdx", null, null, null, "PDX Touch"),
+        new(0x227D, 0x0103, 0, "pdx", null, null, null, "FL Touch"),
     ];
 
     #region P/Invoke
@@ -297,6 +298,94 @@ public static class WinUsbBridge
         }
 
         return result;
+    }
+
+    private sealed class PdxGroupState
+    {
+        public bool HasWinUsb { get; set; }
+        public string? SerialNumber { get; set; }
+        public string? Location { get; set; }
+    }
+
+    /// <summary>
+    /// 枚举当前插入但没有任何接口绑定 WinUSB 驱动的 PDX / FLTouch 设备。
+    /// 仅读取 SetupAPI 属性，不打开设备句柄，避免干扰运行中的游戏。
+    /// </summary>
+    public static List<NonWinUsbPdxDevice> EnumerateNonWinUsbPdxDevices(ILogger logger)
+    {
+        var groups = new Dictionary<string, PdxGroupState>(StringComparer.OrdinalIgnoreCase);
+
+        var set = SetupDiGetClassDevsW(IntPtr.Zero, "USB", IntPtr.Zero, DIGCF_PRESENT | DIGCF_ALLCLASSES);
+        if (set == IntPtr.Zero || set == new IntPtr(-1))
+        {
+            logger.LogWarning("WinUsbBridge EnumerateNonWinUsbPdxDevices SetupDiGetClassDevs failed: {Err}", Marshal.GetLastWin32Error());
+            return [];
+        }
+
+        try
+        {
+            var info = new SP_DEVINFO_DATA { cbSize = Marshal.SizeOf<SP_DEVINFO_DATA>() };
+            for (var index = 0; SetupDiEnumDeviceInfo(set, index, ref info); index++)
+            {
+                var hardwareIds = ReadStringArrayProperty(set, ref info, SPDRP_HARDWAREID);
+                if (hardwareIds == null || hardwareIds.Length == 0) continue;
+
+                var matched = false;
+                foreach (var target in KnownTargets)
+                {
+                    if (target.DeviceKind != "pdx") continue;
+                    if (TryGetInterfaceNumber(hardwareIds, target.Vid, target.Pid, out _))
+                    {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) continue;
+
+                var instanceId = ReadDeviceInstanceId(set, ref info);
+                var locationPaths = ReadStringArrayProperty(set, ref info, SPDRP_LOCATION_PATHS);
+                var location = ExtractPortChain(locationPaths);
+                var serialNumber = string.IsNullOrEmpty(instanceId) ? null : ExtractSerialFromInstanceId(instanceId);
+                var service = ReadStringProperty(set, ref info, SPDRP_SERVICE);
+                var isWinUsb = string.Equals(service, "WINUSB", StringComparison.OrdinalIgnoreCase);
+
+                var groupKey = !string.IsNullOrEmpty(location) ? location : instanceId;
+                if (string.IsNullOrEmpty(groupKey)) continue;
+
+                if (!groups.TryGetValue(groupKey, out var state))
+                {
+                    state = new PdxGroupState
+                    {
+                        SerialNumber = serialNumber,
+                        Location = location,
+                    };
+                    groups[groupKey] = state;
+                }
+                else if (string.IsNullOrEmpty(state.SerialNumber) && !string.IsNullOrEmpty(serialNumber))
+                {
+                    state.SerialNumber = serialNumber;
+                }
+
+                // 复合设备会先枚举到非 WinUSB 的父节点，只要同一端口链下有任意接口是 WinUSB 就不告警
+                if (isWinUsb)
+                {
+                    state.HasWinUsb = true;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "枚举非 WinUSB PDX 设备失败");
+        }
+        finally
+        {
+            SetupDiDestroyDeviceInfoList(set);
+        }
+
+        return groups.Values
+            .Where(g => !g.HasWinUsb)
+            .Select(g => new NonWinUsbPdxDevice(g.SerialNumber, g.Location))
+            .ToList();
     }
 
     private static bool MatchesPdxIdentifier(string? configured, string? serial, string? location)

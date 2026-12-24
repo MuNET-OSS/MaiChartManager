@@ -775,3 +775,36 @@ oobe:
   openMainUI: Open Main UI
   initializingData: Initializing game data...
   startupOnBoot: Start on boot
+statusBar:
+  running: Running
+  stopped: Stopped
+  killProcess: Kill Process
+  killConfirmTitle: Kill Game Process
+  killConfirmContent: Are you sure you want to terminate the running Sinmai.exe process?
+  killSuccess: Terminated Sinmai.exe
+  killFailed: Failed to kill game process
+  warnSinmaiDirMismatch: Running game directory differs from the loaded directory
+  switchGameDir: Switch Directory
+  noMod: No Mod
+  modConflictShort: Mod Conflict
+  installed: Installed
+  notInstalled: Not Installed
+  warnBothMods: Both AquaMai and MuMod are present
+  warnNoMelonLoader: MelonLoader is not installed
+  warnMelonVersion: MelonLoader version is not recommended
+  warnHidConflict: Conflicting HID mod detected
+  warnAdxHidIoMod: ADXHIDIOMod.dll has not been removed
+  openModManager: Open Mod Manager
+  openModSettings: Mod Hardware Settings
+  playerHardware: "{player} Hardware"
+  disconnected: Disconnected
+  notDetected: Not Detected
+  slotButton: Button
+  slotTouch: Touch
+  slotLed: LED
+  slotButtonShort: B
+  slotTouchShort: T
+  slotLedShort: L
+  warnPdxDriver: PDX device is not using the WinUSB driver
+  warnPdxDriverShort: Not using WinUSB
+  clickToOpenTouchTestHint: Click the hardware area on the status bar to open Touch Test directly

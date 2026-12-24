@@ -1,5 +1,6 @@
 import { defineComponent, ref } from "vue";
 import { globalCapture, updateAll } from "@/store/refs";
+import { refreshSystemStatus } from "@/store/systemStatus";
 import api from "@/client/api";
 import { useI18n } from 'vue-i18n';
 
@@ -14,6 +15,7 @@ export default defineComponent({
       try {
         await api.ReloadAll();
         await updateAll();
+        void refreshSystemStatus();
       } catch (err) {
         globalCapture(err, t('error.refreshFailed'))
       } finally {

@@ -1,4 +1,4 @@
-import api, { isPhotino } from '@/client/api';
+import api from '@/client/api';
 import { LicenseStatus } from '@/client/apiGen';
 import { addToast } from '@munet/ui';
 import { defineComponent, ref } from 'vue';
@@ -7,6 +7,7 @@ import PvConvertDropMenu from '@/views/Tools/PvConvertDropMenu';
 import ResourceJunctionModal from '@/views/Tools/ResourceJunctionModal';
 import { showNeedPurchaseDialog, version } from '@/store/refs';
 import { openWindow } from '@/utils/openWindow';
+import { openTouchTest } from '@/utils/openTouchTest';
 import { useI18n } from 'vue-i18n';
 
 interface ToolCard {
@@ -74,19 +75,7 @@ export default defineComponent({
       {
         icon: 'i-mdi-gesture-tap-button',
         labelKey: 'tools.touchTest.label',
-        action: () => {
-          if (isPhotino) {
-            void api.OpenExternalUrl({ url: new URL('/touch-test/', location.origin).toString() });
-            return;
-          }
-          openWindow({
-            urlPath: '/touch-test/index.html',
-            title: t('tools.touchTest.label'),
-            width: 1120,
-            height: 820,
-            maximized: true,
-          });
-        },
+        action: () => openTouchTest(t('tools.touchTest.label')),
       },
     ];
 

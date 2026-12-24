@@ -2,6 +2,7 @@ import { computed, defineComponent, nextTick, ref, Transition, watch } from "vue
 
 import api from "@/client/api";
 import { globalCapture, modInfo, updateModInfo, updateMusicList } from "@/store/refs";
+import { refreshSystemStatus } from "@/store/systemStatus";
 import { AquaMaiConfigurator } from '@aquamai/config-editor';
 import type { ConfigDto as EditorConfigDto } from '@aquamai/config-editor';
 import { toEditorConfig, toSaveDto } from './editorAdapter';
@@ -73,6 +74,7 @@ export default defineComponent({
             try {
               await api.SetAquaMaiConfig(toSaveDto(editorConfig.value))
               await updateMusicList()
+              void refreshSystemStatus()
               addToast({ message: t('music.save.saveSuccess'), type: 'success' })
             } catch (e) {
               globalCapture(e, t('mod.saveConfigFailed'))

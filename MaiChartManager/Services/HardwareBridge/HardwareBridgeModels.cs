@@ -56,7 +56,21 @@ public record AquaMaiHints(
     bool? MaimollerEnabled,
     bool? PdxTouchEnabled,
     string? PdxPath1p,
-    string? PdxPath2p);
+    string? PdxPath2p,
+    bool ModInstalled = false,
+    bool AdxDisableButtons1p = false,
+    bool AdxDisableButtons2p = false,
+    bool MaimollerTouch1p = true,
+    bool MaimollerButton1p = true,
+    bool MaimollerLed1p = true,
+    bool MaimollerTouch2p = true,
+    bool MaimollerButton2p = true,
+    bool MaimollerLed2p = true,
+    bool DisableIo4_1p = false,
+    bool DisableIo4_2p = false,
+    bool SinglePlayerEnabled = false);
+
+public record NonWinUsbPdxDevice(string? SerialNumber, string? Location);
 
 public record DiscoveryResult(
     SerialDeviceCandidate[] SerialPorts,
