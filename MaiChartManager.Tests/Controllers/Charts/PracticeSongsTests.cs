@@ -29,16 +29,17 @@ public sealed class PracticeSongsTests
         Assert.Equal("A001", result.OptName);
         Assert.Equal(2, result.Ids.Distinct().Count());
         Assert.Equal(3, fixture.Settings.GetMusicList().Count);
-        var opt = new MaiChartManager.Controllers.AssetDir.AssetDirController(fixture.Settings,
-            NullLogger<MaiChartManager.Controllers.AssetDir.AssetDirController>.Instance, null!);
-        var entry = Assert.Single(opt.GetAssetsDirs().Where(d => d.DirName == result.OptName));
         const string memo = "练习曲生成记录.txt";
-        Assert.Contains(memo, entry.SubFiles);
-        var text = opt.GetAssetDirTxtValue(new(result.OptName, memo));
-        Assert.Contains("A000 / #10123 / MASTER", text);
-        Assert.Contains("tick 0–384", text);
-        Assert.Contains($"前保留 {preBeats} 拍", text);
-        foreach (int id in result.Ids) Assert.Contains($"#{id}", text);
+        for (var i = 0; i < result.Ids.Length; i++)
+        {
+            var id = result.Ids[i];
+            var songDir = Path.Combine(StaticSettings.StreamingAssets, result.OptName, "music", $"music{id:D6}");
+            var text = File.ReadAllText(Path.Combine(songDir, memo));
+            Assert.Contains("A000 / #10123 / MASTER", text);
+            Assert.Contains("tick ", text);
+            Assert.Contains($"前保留 {preBeats} 拍", text);
+            Assert.Contains($"#{id}", text);
+        }
         for (int i = 0; i < 2; ++i)
         {
             var song = fixture.Settings.GetMusic(result.Ids[i], "A001");

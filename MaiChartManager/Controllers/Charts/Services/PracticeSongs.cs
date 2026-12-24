@@ -121,28 +121,33 @@ public static class PracticeSongs
                 using var clip = Crop(reader, part.Start, part.End, part.In, part.Out, token);
                 await Task.Run(() => Audio.ConvertToMai("clip.wav", Path.Combine(sound.FullName, $"music{key:D6}.acb"), (float)part.CountIn, clip), token);
                 if (jacket != null) AssetBundleCreator.CreateMusicJacketAssetBundles(jacket, Path.Combine(stage, "AssetBundleImages"), key);
+                File.WriteAllText(
+                    Path.Combine(dir.FullName, "练习曲生成记录.txt"),
+                    BuildMemo(music, assetDir, id, level, request, titles[i], ids[i], parts[i], bounds[i], bounds[i + 1], chart));
             }
-            // Opt Manager already exposes top-level TXT files as memos. Keep the record with its batch.
-            var memo = new StringBuilder()
-                .AppendLine("练习曲生成记录")
-                .AppendLine($"生成时间：{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}")
-                .AppendLine($"源曲：{music.Name}（{assetDir} / #{id} / {new[] { "BASIC", "ADVANCED", "EXPERT", "MASTER", "Re:MASTER" }[level]}）")
-                .AppendLine($"生成 Opt：{request.OptName}")
-                .AppendLine(FormattableString.Invariant($"前保留 {request.PreBeats:G} 拍，后保留 {request.PostBeats:G} 拍；淡入 {request.FadeInBeats:G} 拍，淡出 {request.FadeOutBeats:G} 拍"))
-                .AppendLine();
-            for (int i = 0; i < count; i++)
-            {
-                var part = parts[i];
-                memo.AppendLine($"{i + 1:D2}. {titles[i]}（#{ids[i]}，{part.Notes} 音符）")
-                    .AppendLine(FormattableString.Invariant($"    谱面：{chart.SecondsAt(bounds[i]):F3}–{chart.SecondsAt(bounds[i + 1]):F3} 秒（tick {bounds[i]}–{bounds[i + 1]}）"))
-                    .AppendLine(FormattableString.Invariant($"    原曲音频截取：{part.Start:F3}–{part.End:F3} 秒；额外倒数留白：{part.CountIn:F3} 秒"));
-            }
-            File.WriteAllText(Path.Combine(stage, "练习曲生成记录.txt"), memo.ToString());
             await Step("publishing", count, "正在加入曲库…");
         }, token);
         if (ids.Any(n => settings.GetMusic(n, opt) == null))
             throw new StaticSettings.AssetDirPublishedException(opt);
         return new(opt, ids, titles);
+    }
+
+    private static string BuildMemo(MusicXml music, string assetDir, int sourceId, int level, Request request,
+        string title, int id, (double Start, double End, double CountIn, double In, double Out, string Ma2, int Notes) part,
+        long startTick, long endTick, PracticeChart chart)
+    {
+        var difficulty = new[] { "BASIC", "ADVANCED", "EXPERT", "MASTER", "Re:MASTER" }[level];
+        return new StringBuilder()
+            .AppendLine("练习曲生成记录")
+            .AppendLine($"生成时间：{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}")
+            .AppendLine($"源曲：{music.Name}（{assetDir} / #{sourceId} / {difficulty}）")
+            .AppendLine($"生成 Opt：{request.OptName}")
+            .AppendLine(FormattableString.Invariant($"前保留 {request.PreBeats:G} 拍，后保留 {request.PostBeats:G} 拍；淡入 {request.FadeInBeats:G} 拍，淡出 {request.FadeOutBeats:G} 拍"))
+            .AppendLine()
+            .AppendLine($"曲名：{title}（#{id}，{part.Notes} 音符）")
+            .AppendLine(FormattableString.Invariant($"谱面：{chart.SecondsAt(startTick):F3}–{chart.SecondsAt(endTick):F3} 秒（tick {startTick}–{endTick}）"))
+            .AppendLine(FormattableString.Invariant($"原曲音频截取：{part.Start:F3}–{part.End:F3} 秒；额外倒数留白：{part.CountIn:F3} 秒"))
+            .ToString();
     }
 
     private static void WriteMusic(MusicXml music, int id, int level, string title, int count, Category category)
