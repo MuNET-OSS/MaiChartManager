@@ -36,7 +36,7 @@ export default defineComponent({
     };
 
     const getMergedShortLabel = (source?: string | null) => {
-      if (source === 'npro') return 'NPro';
+      if (source === 'npro') return 'NPRO';
       if (source === 'maimoller') return 'MML';
       return source || '';
     };
@@ -44,7 +44,7 @@ export default defineComponent({
     const getSlotLabel = (slot: HardwareSlotStatusDto | undefined, kind: SlotKind) => {
       if (!slot) return getSlotName(kind);
       switch (slot.source) {
-        case 'npro': return 'NPro';
+        case 'npro': return 'NPRO';
         case 'maimoller': return 'MML';
         case 'adx': return 'ADX';
         case 'io4': return 'IO4';
