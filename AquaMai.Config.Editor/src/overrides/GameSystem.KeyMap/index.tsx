@@ -42,7 +42,6 @@ export default defineComponent({
         return;
       }
 
-      sequenceState.value = { side, index: 0 };
       sequenceToken = startKeyRecording({
         kind: 'KeyCodeID',
         onKey(value) {
@@ -72,6 +71,8 @@ export default defineComponent({
           clearSequence();
         },
       });
+      // startKeyRecording 会同步触发旧会话的 onCancel（clearSequence），必须在启动后再写入新状态
+      sequenceState.value = { side, index: 0 };
     };
 
     const isSlotRecording = (side: '1P' | '2P', index: number) =>

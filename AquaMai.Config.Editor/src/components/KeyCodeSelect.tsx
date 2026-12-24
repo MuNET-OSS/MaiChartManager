@@ -45,7 +45,6 @@ export const KeyCodeSelect = defineComponent({
         return;
       }
 
-      selfRecording.value = true;
       sessionToken = startKeyRecording({
         kind: props.kind,
         onKey(mappedValue) {
@@ -67,6 +66,7 @@ export const KeyCodeSelect = defineComponent({
           selfRecording.value = false;
         },
       });
+      selfRecording.value = true;
     };
 
     onUnmounted(() => {

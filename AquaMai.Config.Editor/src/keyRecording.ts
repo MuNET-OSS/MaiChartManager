@@ -180,43 +180,45 @@ interface ActiveKeyRecordingSession extends KeyRecordingSessionOptions {
 
 let activeSession: ActiveKeyRecordingSession | null = null;
 let sessionListenersAttached = false;
-let keyupListenerAttached = false;
-// 记录已被 keydown 消费的物理键码，用来吞掉紧随其后的 keyup，防止录制结束后误触发点击或热键
+let keyListenersAttached = false;
+// 记录已被 keydown 消费的物理键码，用来吞掉紧随其后的 repeat keydown 和 keyup，防止录制结束后误触发点击或热键
 const swallowedKeyupCodes = new Set<string>();
 
 function detachSessionListeners() {
   if (!sessionListenersAttached) {
     return;
   }
-  window.removeEventListener('keydown', onKeyDown, true);
-  window.removeEventListener('blur', onWindowBlur);
   window.removeEventListener('pointerdown', onPointerDown, true);
   sessionListenersAttached = false;
 }
 
-function maybeDetachKeyupListener() {
-  if (!keyupListenerAttached) {
+function maybeDetachKeyListeners() {
+  if (!keyListenersAttached) {
     return;
   }
   if (!activeSession && swallowedKeyupCodes.size === 0) {
+    window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
-    keyupListenerAttached = false;
+    window.removeEventListener('blur', onWindowBlur);
+    keyListenersAttached = false;
   }
 }
 
-function ensureKeyupListener() {
-  if (keyupListenerAttached) {
+function ensureKeyListeners() {
+  if (keyListenersAttached) {
     return;
   }
+  window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
-  keyupListenerAttached = true;
+  window.addEventListener('blur', onWindowBlur);
+  keyListenersAttached = true;
 }
 
 function endActiveSession(): ActiveKeyRecordingSession | null {
   const session = activeSession;
   activeSession = null;
   detachSessionListeners();
-  maybeDetachKeyupListener();
+  maybeDetachKeyListeners();
   return session;
 }
 
@@ -243,6 +245,16 @@ function handleCapturedKey(session: ActiveKeyRecordingSession, event: KeyboardEv
 function onKeyDown(event: KeyboardEvent) {
   const session = activeSession;
   if (!session) {
+    if (event.code && swallowedKeyupCodes.has(event.code)) {
+      if (event.repeat) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      // 非重复的新按下说明此前可能丢失了 keyup，清理残留记录并放行
+      swallowedKeyupCodes.delete(event.code);
+      maybeDetachKeyListeners();
+    }
     return;
   }
   event.preventDefault();
@@ -255,7 +267,7 @@ function onKeyDown(event: KeyboardEvent) {
 
   if (event.code) {
     swallowedKeyupCodes.add(event.code);
-    ensureKeyupListener();
+    ensureKeyListeners();
   }
   handleCapturedKey(session, event);
 }
@@ -265,7 +277,7 @@ function onKeyUp(event: KeyboardEvent) {
     swallowedKeyupCodes.delete(event.code);
     event.preventDefault();
     event.stopImmediatePropagation();
-    maybeDetachKeyupListener();
+    maybeDetachKeyListeners();
     return;
   }
 
@@ -295,7 +307,6 @@ function onPointerDown(event: PointerEvent) {
 export function startKeyRecording(options: KeyRecordingSessionOptions): symbol {
   const previous = endActiveSession();
   previous?.onCancel();
-  swallowedKeyupCodes.clear();
 
   // 清除按钮焦点，避免后续按下 Space/Enter 在异常路径上触发点击
   if (document.activeElement instanceof HTMLElement) {
@@ -305,11 +316,9 @@ export function startKeyRecording(options: KeyRecordingSessionOptions): symbol {
   const token = Symbol('key-recording');
   activeSession = { ...options, token };
 
-  window.addEventListener('keydown', onKeyDown, true);
-  window.addEventListener('blur', onWindowBlur);
   window.addEventListener('pointerdown', onPointerDown, true);
   sessionListenersAttached = true;
-  ensureKeyupListener();
+  ensureKeyListeners();
 
   return token;
 }
@@ -321,5 +330,6 @@ export function stopKeyRecording(token?: symbol) {
   if (token !== undefined && activeSession.token !== token) {
     return;
   }
-  endActiveSession();
+  const session = endActiveSession();
+  session?.onCancel();
 }
