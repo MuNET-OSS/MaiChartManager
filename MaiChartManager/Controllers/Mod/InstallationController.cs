@@ -460,18 +460,48 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     }
 
     [HttpPost]
-    public void KillGameProcess()
+    public IActionResult KillGameProcess()
     {
-        foreach (var process in Process.GetProcessesByName("Sinmai"))
+        var processes = Process.GetProcessesByName("Sinmai");
+        try
         {
-            try
+            foreach (var process in processes)
             {
-                process.Kill();
-            }
-            catch (Exception e)
-            {
-                logger.LogError(e, "Failed to kill Sinmai process with id {Id}", process.Id);
+                try
+                {
+                    process.Kill();
+                    process.WaitForExit(3000);
+                }
+                catch (Exception e)
+                {
+                    logger.LogError(e, "Failed to kill Sinmai process with id {Id}", process.Id);
+                }
             }
         }
+        finally
+        {
+            foreach (var process in processes)
+            {
+                process.Dispose();
+            }
+        }
+
+        var remaining = Process.GetProcessesByName("Sinmai");
+        try
+        {
+            if (remaining.Length > 0)
+            {
+                return StatusCode(500, "Failed to kill Sinmai process");
+            }
+        }
+        finally
+        {
+            foreach (var process in remaining)
+            {
+                process.Dispose();
+            }
+        }
+
+        return Ok();
     }
 }

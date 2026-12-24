@@ -38,7 +38,7 @@ export default defineComponent({
         selectMusicId.value = 0;
         await api.InitializeGameData();
         await updateAll();
-        void refreshSystemStatus();
+        await refreshSystemStatus();
         if (assetDirs.value.length > 0 && !assetDirs.value.some(d => d.dirName === selectedADir.value)) {
           selectedADir.value = assetDirs.value[assetDirs.value.length - 1].dirName!;
         }

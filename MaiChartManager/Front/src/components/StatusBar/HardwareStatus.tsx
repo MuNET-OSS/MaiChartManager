@@ -211,8 +211,12 @@ export default defineComponent({
       return (
         <div class="flex items-center gap-1 shrink-0">
           {renderPlayerStatus('1P', status.player1)}
-          <div class="w-px h-3 bg-black/12 shrink-0" />
-          {renderPlayerStatus('2P', status.player2)}
+          {status.player2 && (
+            <>
+              <div class="w-px h-3 bg-black/12 shrink-0" />
+              {renderPlayerStatus('2P', status.player2)}
+            </>
+          )}
         </div>
       );
     };

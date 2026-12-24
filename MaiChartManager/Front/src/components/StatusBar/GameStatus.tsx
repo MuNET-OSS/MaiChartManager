@@ -21,9 +21,14 @@ export default defineComponent({
       if (!confirmed) return;
       try {
         await api.KillGameProcess();
-        addToast({ message: t('statusBar.killSuccess'), type: 'success' });
         await refreshSystemStatus();
+        if (systemStatus.value?.sinmaiRunning) {
+          addToast({ message: t('statusBar.killFailed'), type: 'error' });
+          return;
+        }
+        addToast({ message: t('statusBar.killSuccess'), type: 'success' });
       } catch {
+        await refreshSystemStatus();
         addToast({ message: t('statusBar.killFailed'), type: 'error' });
       }
     };
@@ -31,18 +36,16 @@ export default defineComponent({
     return () => {
       const status = systemStatus.value;
       const sinmaiRunning = !!status?.sinmaiRunning;
+      const dotColor = sinmaiRunning
+        ? (status?.sinmaiPathMatchesCurrent === false ? 'bg-amber-500' : 'bg-emerald-500')
+        : 'bg-gray-400/70';
 
       return (
         <Popover trigger="hover" offset={6}>
           {{
             trigger: () => (
               <div class="inline-flex items-center gap-1.5 px-1.5 h-5 rounded cursor-pointer hover:bg-black/5 transition-colors shrink-0">
-                <span class={[
-                  'w-1.5 h-1.5 rounded-full shrink-0',
-                  sinmaiRunning
-                    ? (status?.sinmaiPathMatchesCurrent === false ? 'bg-amber-500' : 'bg-emerald-500')
-                    : 'bg-gray-400/70',
-                ]} />
+                <span class={['w-1.5 h-1.5 rounded-full shrink-0', dotColor]} />
                 <span>Sinmai</span>
                 <span class={[styles.wideOnly, sinmaiRunning ? '' : 'op-55']}>
                   {sinmaiRunning ? t('statusBar.running') : t('statusBar.stopped')}
@@ -52,7 +55,7 @@ export default defineComponent({
             default: () => (
               <div class="flex flex-col gap-2 min-w-60 p-1 text-xs">
                 <div class="flex items-center gap-2">
-                  <span class={['w-2 h-2 rounded-full shrink-0', sinmaiRunning ? 'bg-emerald-500' : 'bg-gray-400/70']} />
+                  <span class={['w-2 h-2 rounded-full shrink-0', dotColor]} />
                   <span class="font-medium">
                     Sinmai.exe {sinmaiRunning ? t('statusBar.running') : t('statusBar.stopped')}
                   </span>

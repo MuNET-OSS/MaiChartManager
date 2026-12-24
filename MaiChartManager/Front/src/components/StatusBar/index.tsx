@@ -1,5 +1,5 @@
-import { defineComponent, onMounted, ref, watch } from 'vue';
-import { useIntervalFn, useWindowFocus } from '@vueuse/core';
+import { computed, defineComponent, onMounted, ref, watch } from 'vue';
+import { useIntervalFn, useMediaQuery, useWindowFocus } from '@vueuse/core';
 import { modInfo } from '@/store/refs';
 import { refreshSystemStatus } from '@/store/systemStatus';
 import { ensureBackendUrl } from '@/utils/ensureBackendUrl';
@@ -14,11 +14,13 @@ const POLL_INTERVAL_MS = 4000;
 export default defineComponent({
   setup() {
     const focused = useWindowFocus();
+    const isVisible = useMediaQuery('(min-width: 768px)');
     const backendReady = ref(false);
+    const shouldPoll = computed(() => backendReady.value && focused.value && isVisible.value);
 
     const { pause, resume } = useIntervalFn(
       () => {
-        if (!backendReady.value) return;
+        if (!shouldPoll.value) return;
         void refreshSystemStatus();
       },
       POLL_INTERVAL_MS,
@@ -28,13 +30,13 @@ export default defineComponent({
     onMounted(async () => {
       await ensureBackendUrl();
       backendReady.value = true;
-      void refreshSystemStatus();
-      if (focused.value) resume();
+      if (isVisible.value && !focused.value) {
+        void refreshSystemStatus();
+      }
     });
 
-    watch(focused, (isFocused) => {
-      if (!backendReady.value) return;
-      if (isFocused) {
+    watch(shouldPoll, (active) => {
+      if (active) {
         void refreshSystemStatus();
         resume();
       } else {

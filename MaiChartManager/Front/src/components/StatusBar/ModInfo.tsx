@@ -25,8 +25,7 @@ export default defineComponent({
       if (!info) return '';
       if (info.isBothModsPresent) return t('statusBar.modConflictShort');
       if (info.muModInstalled) {
-        const ver = info.muModVersion || info.muModCacheVersion;
-        return ver ? `MuMod ${ver}` : 'MuMod';
+        return info.muModVersion ? `MuMod ${info.muModVersion}` : 'MuMod';
       }
       if (info.aquaMaiInstalled) {
         return info.aquaMaiVersion && info.aquaMaiVersion !== 'N/A'
@@ -41,8 +40,7 @@ export default defineComponent({
       if (!info) return '';
       if (info.isBothModsPresent) return t('statusBar.modConflictShort');
       if (info.muModInstalled) {
-        const ver = info.muModVersion || info.muModCacheVersion;
-        return ver ? `MM ${ver}` : 'MM';
+        return info.muModVersion ? `MM ${info.muModVersion}` : 'MM';
       }
       if (info.aquaMaiInstalled) {
         return info.aquaMaiVersion && info.aquaMaiVersion !== 'N/A'
@@ -51,6 +49,12 @@ export default defineComponent({
       }
       return t('statusBar.noMod');
     });
+
+    const formatMuModChannel = (channel: string) => {
+      if (channel === 'slow') return t('mod.mumodChannelSlow');
+      if (channel === 'fast') return t('mod.mumodChannelFast');
+      return channel;
+    };
 
     return () => {
       if (!modInfo.value) return null;
@@ -87,7 +91,7 @@ export default defineComponent({
                 {modInfo.value?.muModInstalled && modInfo.value?.muModChannel && (
                   <div class="flex items-center gap-2">
                     <span class="op-60 shrink-0">{t('settings.updateChannel')}</span>
-                    <span>{modInfo.value.muModChannel}</span>
+                    <span>{formatMuModChannel(modInfo.value.muModChannel)}</span>
                   </div>
                 )}
                 <div class="flex items-center gap-2">

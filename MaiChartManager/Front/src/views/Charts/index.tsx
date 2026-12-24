@@ -26,12 +26,11 @@ export default defineComponent({
     // 抽屉布局用 max-[1439px]：抽屉与下面的 min-[1440px]:hidden（汉堡按钮）必须以 1440 为界、
     // 不能互相重叠。之前两边都写 1440，窗口宽度正好 1440（例如 1440 宽的屏幕最大化）时
     // 左侧既被推出屏幕、汉堡按钮又被隐藏，谱面管理页直接没法用。
-    return () => <div class="grid cols-[40em_1fr] max-[1439px]:cols-1">
+    return () => <div class="relative h-full grid cols-[40em_1fr] max-[1439px]:cols-1">
       <div class={[
-        'h-100dvh',
-        'max-[1439px]:absolute max-[1439px]:left-16 max-[1439px]:w-40em max-[1439px]:max-w-[calc(100dvw-64px)] max-[1439px]:z-10 transition-transform duration-300',
+        'h-full min-h-0 of-hidden',
+        'max-[1439px]:absolute max-[1439px]:top-0 max-[1439px]:left-0 max-[1439px]:w-40em max-[1439px]:max-w-full max-[1439px]:z-10 transition-transform duration-300',
         'max-[1439px]:bg-white max-[1439px]:border-r-solid max-[1439px]:border-r-1 max-[1439px]:border-r-gray-200',
-        'max-[767px]:left-0 max-[767px]:max-w-100dvw',
         musicDrawerOpen.value ? 'max-[1439px]:translate-x-0' : 'max-[1439px]:translate-x-[-100%]',
       ]}>
         <div class="relative h-full of-hidden">
@@ -57,7 +56,7 @@ export default defineComponent({
         )}
       </TransitionOpacity>
       <div
-        class="flex flex-col h-100dvh of-hidden"
+        class="flex flex-col h-full min-h-0 of-hidden"
         style={{ background: 'linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.1) 16px, rgba(255, 255, 255, 0.1) calc(100% - 16px), transparent 100%)' }}
       >
         {rightPanel.value === 'memoEdit' ? (

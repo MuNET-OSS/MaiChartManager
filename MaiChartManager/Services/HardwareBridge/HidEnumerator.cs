@@ -11,7 +11,9 @@ public static class HidEnumerator
     private const int MmlVid = 0x0E8F;
     private const int MmlPid = 0x1224;
 
-    private readonly record struct MmlProbeCacheEntry(bool Probed, string? PlayerSide);
+    private static readonly TimeSpan MmlFailureRetryInterval = TimeSpan.FromSeconds(30);
+
+    private readonly record struct MmlProbeCacheEntry(bool Probed, string? PlayerSide, long RetryAfterTickMs = 0);
     private static readonly ConcurrentDictionary<string, MmlProbeCacheEntry> MmlSideCache =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -73,7 +75,9 @@ public static class HidEnumerator
                     presentMmlPaths.Add(dev.DevicePath);
 
                     string? playerSide;
-                    if (useCache && MmlSideCache.TryGetValue(dev.DevicePath, out var cached) && cached.Probed)
+                    var now = Environment.TickCount64;
+                    if (useCache && MmlSideCache.TryGetValue(dev.DevicePath, out var cached)
+                        && (cached.Probed || now < cached.RetryAfterTickMs))
                     {
                         playerSide = cached.PlayerSide;
                     }
@@ -81,10 +85,18 @@ public static class HidEnumerator
                     {
                         var (probed, side) = ProbeMaimollerFeatureReport(dev, logger);
                         playerSide = side;
-                        // 仅缓存确定探测结果（成功读到 1P/2P 或明确是非控制接口），被占用失败时不写入以免误判
                         if (probed)
                         {
                             MmlSideCache[dev.DevicePath] = new MmlProbeCacheEntry(true, side);
+                        }
+                        else if (!MmlSideCache.TryGetValue(dev.DevicePath, out var existing) || !existing.Probed)
+                        {
+                            // 探测失败（如游戏运行中占用设备）时短时退避，避免每次轮询反复 TryOpen；
+                            // 但不覆盖此前已探测到的有效 1P/2P 结果
+                            MmlSideCache[dev.DevicePath] = new MmlProbeCacheEntry(
+                                false,
+                                null,
+                                now + (long)MmlFailureRetryInterval.TotalMilliseconds);
                         }
                     }
 

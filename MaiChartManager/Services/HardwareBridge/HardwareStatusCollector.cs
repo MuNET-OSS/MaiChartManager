@@ -7,7 +7,7 @@ public class HardwareStatusCollector(
     HardwareStatusResolver resolver,
     ILogger<HardwareStatusCollector> logger)
 {
-    public (PlayerHardwareStatusDto Player1, PlayerHardwareStatusDto Player2) Collect()
+    public (PlayerHardwareStatusDto Player1, PlayerHardwareStatusDto? Player2) Collect()
     {
         var hints = hintsReader.ReadHints();
         var ports = SerialPortEnumerator.EnumeratePorts(logger);

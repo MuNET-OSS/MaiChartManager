@@ -27,6 +27,7 @@ public class HardwareStatusResolverTests
         Assert.Equal("npro", p1.MergedSource);
         Assert.Equal("2E3C:5751", p1.MergedVidPid);
 
+        Assert.NotNull(p2);
         Assert.True(p2.Connected);
         Assert.True(p2.Merged);
         Assert.Equal("npro", p2.MergedSource);
@@ -52,6 +53,7 @@ public class HardwareStatusResolverTests
         Assert.Equal("npro", p1.Led.Source);
 
         // 2P 没有独立触摸/灯光设备，不应被共享 IO4 展开
+        Assert.NotNull(p2);
         Assert.False(p2.Connected);
         Assert.False(p2.Button.Connected);
     }
@@ -71,6 +73,7 @@ public class HardwareStatusResolverTests
         Assert.True(p1.Connected);
         Assert.True(p1.Merged);
         Assert.Equal("maimoller", p1.MergedSource);
+        Assert.NotNull(p2);
         Assert.False(p2.Connected);
     }
 
@@ -131,6 +134,7 @@ public class HardwareStatusResolverTests
         Assert.Equal("COM21", p1.Led.PortOrId);
 
         // 0x5768 仅扩展键，不当作主按键
+        Assert.NotNull(p2);
         Assert.False(p2.Connected);
         Assert.False(p2.Button.Connected);
     }
@@ -151,6 +155,7 @@ public class HardwareStatusResolverTests
         Assert.Equal("pdx", p1.Touch.Source);
         Assert.Equal("PDX-SN", p1.Touch.PortOrId);
 
+        Assert.NotNull(p2);
         Assert.True(p2.Touch.Connected);
         Assert.Equal("serial", p2.Touch.Source);
         Assert.Equal("COM4", p2.Touch.PortOrId);
@@ -176,6 +181,7 @@ public class HardwareStatusResolverTests
         Assert.Equal("pdx", p1.Touch.Source);
         Assert.Empty(p1.WarningCodes);
 
+        Assert.NotNull(p2);
         Assert.False(p2.Touch.Connected);
         Assert.True(p2.Touch.Warning);
         Assert.Equal("pdx", p2.Touch.Source);
@@ -202,6 +208,7 @@ public class HardwareStatusResolverTests
         Assert.True(p1.Connected);
         Assert.True(p1.Button.Connected);
         Assert.Equal("io4", p1.Button.Source);
+        Assert.NotNull(p2);
         Assert.False(p2.Connected);
         Assert.False(p2.Button.Connected);
     }
@@ -224,6 +231,7 @@ public class HardwareStatusResolverTests
 
         var (_, p2) = _resolver.Resolve(snapshot);
 
+        Assert.NotNull(p2);
         Assert.True(p2.Connected);
         Assert.True(p2.Button.Connected);
         Assert.Equal("io4", p2.Button.Source);
@@ -256,6 +264,7 @@ public class HardwareStatusResolverTests
         Assert.Equal("COM3", p1.Touch.PortOrId);
         Assert.Equal("COM21", p1.Led.PortOrId);
         Assert.False(p1.Led.Connected);
+        Assert.NotNull(p2);
         Assert.False(p2.Connected);
     }
 
@@ -272,8 +281,63 @@ public class HardwareStatusResolverTests
         var (p1, p2) = _resolver.Resolve(snapshot);
 
         Assert.False(p1.Connected);
+        Assert.NotNull(p2);
         Assert.False(p2.Connected);
         Assert.Empty(p1.WarningCodes);
         Assert.Empty(p2.WarningCodes);
+    }
+
+    [Fact]
+    public void SinglePlayerEnabled_Hides2PWhenDisconnected()
+    {
+        var snapshot = new HardwareStatusSnapshot(
+            SerialPorts: [new("COM3", "Touch 1P", null, null)],
+            HidDevices: [new("io4", null, 0x0CA3, 0x0021, "SEGA IO4")],
+            UsbDevices: [],
+            NonWinUsbPdxDevices: [],
+            Config: new AquaMaiHardwareConfig(ModInstalled: true, SinglePlayerEnabled: true));
+
+        var (p1, p2) = _resolver.Resolve(snapshot);
+
+        Assert.True(p1.Connected);
+        Assert.Null(p2);
+    }
+
+    [Fact]
+    public void SinglePlayerEnabled_Shows2PWhenConnected()
+    {
+        var snapshot = new HardwareStatusSnapshot(
+            SerialPorts: [new("COM4", "Touch 2P", null, null)],
+            HidDevices: [],
+            UsbDevices: [],
+            NonWinUsbPdxDevices: [],
+            Config: new AquaMaiHardwareConfig(ModInstalled: true, SinglePlayerEnabled: true));
+
+        var (_, p2) = _resolver.Resolve(snapshot);
+
+        Assert.NotNull(p2);
+        Assert.True(p2.Connected);
+    }
+
+    [Fact]
+    public void SinglePlayerEnabled_Shows2PWhenHasWarning()
+    {
+        var snapshot = new HardwareStatusSnapshot(
+            SerialPorts: [],
+            HidDevices: [],
+            UsbDevices: [],
+            NonWinUsbPdxDevices: [new("SN-2P", "2.2")],
+            Config: new AquaMaiHardwareConfig(
+                ModInstalled: true,
+                SinglePlayerEnabled: true,
+                PdxTouchEnabled: true,
+                PdxPath1p: "SN-1P",
+                PdxPath2p: "2.2"));
+
+        var (_, p2) = _resolver.Resolve(snapshot);
+
+        Assert.NotNull(p2);
+        Assert.False(p2.Connected);
+        Assert.Contains(HardwareStatusResolver.WarningPdxDriverNotWinUsb, p2.WarningCodes);
     }
 }

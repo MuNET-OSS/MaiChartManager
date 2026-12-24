@@ -66,7 +66,7 @@ public class HardwareStatusResolver
 {
     public const string WarningPdxDriverNotWinUsb = "pdx_driver_not_winusb";
 
-    public (PlayerHardwareStatusDto Player1, PlayerHardwareStatusDto Player2) Resolve(HardwareStatusSnapshot snapshot)
+    public (PlayerHardwareStatusDto Player1, PlayerHardwareStatusDto? Player2) Resolve(HardwareStatusSnapshot snapshot)
     {
         var rawConfig = snapshot.Config;
         // 未安装 Mod 时忽略任何残留的 AquaMai 配置，按纯原版（IO4 + 默认串口）解析
@@ -74,7 +74,11 @@ public class HardwareStatusResolver
 
         var p1 = ResolvePlayer(snapshot, config, is1P: true);
         var p2 = ResolvePlayer(snapshot, config, is1P: false);
-        return (p1, p2);
+        // 单人模式下若 2P 未连接且无警告则隐藏，避免状态栏出现无意义的 2P 占位
+        var effectiveP2 = config.SinglePlayerEnabled && !p2.Connected && p2.WarningCodes.Length == 0
+            ? null
+            : p2;
+        return (p1, effectiveP2);
     }
 
     private static PlayerHardwareStatusDto ResolvePlayer(
