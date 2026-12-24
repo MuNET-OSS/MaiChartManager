@@ -668,7 +668,8 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                 if (_pendingFrames >= DebounceMinFrames || nowTick - _pendingStartTickMs >= DebounceMinMs)
                 {
                     var prevMode = _committedMode;
-                    _committedMode = _pendingMode;
+                    var nextMode = _pendingMode ?? sample.PresentMode;
+                    _committedMode = nextMode;
                     _committedCategory = _pendingCategory;
                     _pendingMode = null;
                     _pendingFrames = 0;
@@ -679,7 +680,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                         "present_mode_changed",
                         new Dictionary<string, string>
                         {
-                            ["mode"] = _committedMode,
+                            ["mode"] = nextMode,
                             ["category"] = _committedCategory.ToString(),
                             ["prevMode"] = prevMode,
                         });

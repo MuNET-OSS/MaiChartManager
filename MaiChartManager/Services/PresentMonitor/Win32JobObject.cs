@@ -30,11 +30,14 @@ internal sealed class Win32JobObject : IDisposable
             },
         };
 
-        if (!SetInformationJobObject(_handle, JOBOBJECTINFOCLASS.JobObjectExtendedLimitInformation, info))
+        try
         {
-            var err = Marshal.GetLastWin32Error();
+            SetInformationJobObject(_handle, JOBOBJECTINFOCLASS.JobObjectExtendedLimitInformation, info);
+        }
+        catch
+        {
             _handle.Dispose();
-            throw new Win32Exception(err, "配置 Job Object KILL_ON_JOB_CLOSE 失败");
+            throw;
         }
     }
 

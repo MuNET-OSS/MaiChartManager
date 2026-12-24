@@ -341,7 +341,7 @@ internal sealed class WindowsWindowEventWatcher : IDisposable
         targetRect = default;
         var allMonitors = new List<(HMONITOR Handle, User32.MONITORINFOEX Info)>();
 
-        User32.EnumDisplayMonitors(HDC.NULL, null, (HMONITOR hMon, HDC _, in RECT _, IntPtr _) =>
+        User32.EnumDisplayMonitors(HDC.NULL, null, (hMon, _, _, _) =>
         {
             var mi = new User32.MONITORINFOEX { cbSize = (uint)Marshal.SizeOf<User32.MONITORINFOEX>() };
             if (User32.GetMonitorInfo(hMon, ref mi))
