@@ -66,6 +66,19 @@ public class MelonLoaderProxyDetectorTests : IDisposable
     }
 
     [Fact]
+    public void IsMelonLoaderMultiProxy_OversizedFile_ReturnsFalse()
+    {
+        Directory.CreateDirectory(_tempDir);
+        var path = Path.Combine(_tempDir, "oversized.dll");
+        using (var fs = File.Create(path))
+        {
+            fs.SetLength(33L * 1024 * 1024);
+        }
+
+        Assert.False(MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(path));
+    }
+
+    [Fact]
     public void Detect_WithoutMelonLoaderDir_ReturnsDefault()
     {
         var gameDir = CreateGameDir(withMelonLoaderDir: false);

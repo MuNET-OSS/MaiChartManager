@@ -16,18 +16,21 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     private static string judgeDisplay4BPath = Path.Combine(StaticSettings.exeDir, "Resources", "JudgeDisplay4B");
 
     [NonAction]
-    private static void EnsureGamePathConfigured()
+    private static string EnsureGamePathConfigured()
     {
-        if (string.IsNullOrWhiteSpace(StaticSettings.GamePath))
+        var gamePath = StaticSettings.GamePath;
+        if (string.IsNullOrWhiteSpace(gamePath))
         {
             throw new InvalidOperationException("未配置游戏目录");
         }
+
+        return gamePath;
     }
 
     [NonAction]
-    private static bool IsMelonInstalledCore()
+    private static bool IsMelonInstalledCore(string? gamePath = null)
     {
-        return MelonLoaderProxyDetector.Detect(StaticSettings.GamePath).HasAnyProxy;
+        return MelonLoaderProxyDetector.Detect(gamePath ?? StaticSettings.GamePath).HasAnyProxy;
     }
 
     [HttpGet]
@@ -44,13 +47,16 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     {
         lock (MelonLoaderLock)
         {
-            var proxy = MelonLoaderProxyDetector.Detect(StaticSettings.GamePath);
+            var gamePath = StaticSettings.GamePath;
+            var proxy = MelonLoaderProxyDetector.Detect(gamePath);
             if (!proxy.HasAnyProxy) return (false, null, false, null, false);
 
-            var dllPath = System.IO.File.Exists(ModPaths.MelonLoaderDllPath)
-                ? ModPaths.MelonLoaderDllPath
-                : System.IO.File.Exists(ModPaths.MelonLoaderLegacyDllPath)
-                    ? ModPaths.MelonLoaderLegacyDllPath
+            var melonLoaderDllPath = Path.Combine(gamePath, "MelonLoader", "net35", "MelonLoader.dll");
+            var legacyDllPath = Path.Combine(gamePath, "MelonLoader", "MelonLoader.dll");
+            var dllPath = System.IO.File.Exists(melonLoaderDllPath)
+                ? melonLoaderDllPath
+                : System.IO.File.Exists(legacyDllPath)
+                    ? legacyDllPath
                     : null;
             if (dllPath is null) return (true, null, false, proxy.ProxyName, proxy.CanRenameToWinHttp);
 
@@ -60,7 +66,7 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
                 // Linux 上 .NET 的 FileVersionInfo 会把 MelonLoader 的 ProductVersion 读成四段 "0.6.4.0"，
                 // 而 FileVersion 在双平台均为 "0.6.4"，因此优先取 FileVersion 保持比对一致。
                 var version = (!string.IsNullOrWhiteSpace(info.FileVersion) ? info.FileVersion : info.ProductVersion)?.Trim();
-                var isRecommended = dllPath == ModPaths.MelonLoaderDllPath
+                var isRecommended = dllPath == melonLoaderDllPath
                     && string.Equals(version, RecommendedMelonLoaderVersion, StringComparison.Ordinal)
                     && info.ProductVersion?.Contains('-') != true;
                 return (true, version, isRecommended, proxy.ProxyName, proxy.CanRenameToWinHttp);
@@ -255,10 +261,10 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     }
 
     [NonAction]
-    private static void EnsureWinHttpPathAvailableForMelonLoader()
+    private static void EnsureWinHttpPathAvailableForMelonLoader(string winHttpPath)
     {
-        if (System.IO.File.Exists(ModPaths.MelonLoaderWinHttpDllPath)
-            && !MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(ModPaths.MelonLoaderWinHttpDllPath))
+        if (System.IO.File.Exists(winHttpPath)
+            && !MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(winHttpPath))
         {
             throw new InvalidOperationException("游戏目录已存在非 MelonLoader 的 winhttp.dll，无法覆盖");
         }
@@ -290,20 +296,79 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
         }
     }
 
+    [NonAction]
+    private void InstallOrReplaceMelonLoader(string gamePath)
+    {
+        var versionPath = Path.Combine(gamePath, "version.dll");
+        var winHttpPath = Path.Combine(gamePath, "winhttp.dll");
+        var dobbyPath = Path.Combine(gamePath, "dobby.dll");
+        var melonLoaderDirPath = Path.Combine(gamePath, "MelonLoader");
+
+        EnsureWinHttpPathAvailableForMelonLoader(winHttpPath);
+
+        // 同盘暂存目录：先完整解压校验 ZIP，再删除旧安装并移入，避免包缺失或损坏时留下半截安装或误删旧安装
+        var stagingDir = Path.Combine(gamePath, $".melonloader-install-{Guid.NewGuid():N}");
+        try
+        {
+            ExtractMelonLoaderTo(stagingDir);
+
+            // 先删 DLL 再删目录：若游戏正在运行占用 DLL，可在删除 MelonLoader 目录前尽早失败
+            if (System.IO.File.Exists(versionPath))
+            {
+                System.IO.File.Delete(versionPath);
+            }
+            if (System.IO.File.Exists(winHttpPath)
+                && MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(winHttpPath))
+            {
+                System.IO.File.Delete(winHttpPath);
+            }
+            if (System.IO.File.Exists(dobbyPath))
+            {
+                System.IO.File.Delete(dobbyPath);
+            }
+            if (Directory.Exists(melonLoaderDirPath))
+            {
+                Directory.Delete(melonLoaderDirPath, true);
+            }
+
+            foreach (var dir in Directory.EnumerateDirectories(stagingDir))
+            {
+                Directory.Move(dir, Path.Combine(gamePath, Path.GetFileName(dir)));
+            }
+            foreach (var file in Directory.EnumerateFiles(stagingDir))
+            {
+                System.IO.File.Move(file, Path.Combine(gamePath, Path.GetFileName(file)), true);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(stagingDir))
+            {
+                try
+                {
+                    Directory.Delete(stagingDir, true);
+                }
+                catch (Exception e)
+                {
+                    logger.LogWarning(e, "清理 MelonLoader 暂存目录失败：{Path}", stagingDir);
+                }
+            }
+        }
+    }
+
     [HttpPost]
     public void InstallMelonLoader()
     {
         lock (MelonLoaderLock)
         {
-            EnsureGamePathConfigured();
-            if (IsMelonInstalledCore())
+            var gamePath = EnsureGamePathConfigured();
+            if (IsMelonInstalledCore(gamePath))
             {
                 logger.LogInformation("MelonLoader 已安装，跳过。");
                 return;
             }
 
-            EnsureWinHttpPathAvailableForMelonLoader();
-            ExtractMelonLoaderTo(StaticSettings.GamePath);
+            InstallOrReplaceMelonLoader(gamePath);
         }
     }
 
@@ -312,57 +377,8 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     {
         lock (MelonLoaderLock)
         {
-            EnsureGamePathConfigured();
-            EnsureWinHttpPathAvailableForMelonLoader();
-
-            // 同盘暂存目录：先完整解压校验 ZIP，再删除旧安装并移入，避免包缺失或损坏时误删旧安装
-            var stagingDir = Path.Combine(StaticSettings.GamePath, $".melonloader-reinstall-{Guid.NewGuid():N}");
-            try
-            {
-                ExtractMelonLoaderTo(stagingDir);
-
-                // 先删 DLL 再删目录：若游戏正在运行占用 DLL，可在删除 MelonLoader 目录前尽早失败
-                if (System.IO.File.Exists(ModPaths.MelonLoaderVersionDllPath))
-                {
-                    System.IO.File.Delete(ModPaths.MelonLoaderVersionDllPath);
-                }
-                if (System.IO.File.Exists(ModPaths.MelonLoaderWinHttpDllPath)
-                    && MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(ModPaths.MelonLoaderWinHttpDllPath))
-                {
-                    System.IO.File.Delete(ModPaths.MelonLoaderWinHttpDllPath);
-                }
-                if (System.IO.File.Exists(ModPaths.MelonLoaderDobbyDllPath))
-                {
-                    System.IO.File.Delete(ModPaths.MelonLoaderDobbyDllPath);
-                }
-                if (Directory.Exists(ModPaths.MelonLoaderDirPath))
-                {
-                    Directory.Delete(ModPaths.MelonLoaderDirPath, true);
-                }
-
-                foreach (var dir in Directory.EnumerateDirectories(stagingDir))
-                {
-                    Directory.Move(dir, Path.Combine(StaticSettings.GamePath, Path.GetFileName(dir)));
-                }
-                foreach (var file in Directory.EnumerateFiles(stagingDir))
-                {
-                    System.IO.File.Move(file, Path.Combine(StaticSettings.GamePath, Path.GetFileName(file)), true);
-                }
-            }
-            finally
-            {
-                if (Directory.Exists(stagingDir))
-                {
-                    try
-                    {
-                        Directory.Delete(stagingDir, true);
-                    }
-                    catch (Exception e)
-                    {
-                        logger.LogWarning(e, "清理 MelonLoader 暂存目录失败：{Path}", stagingDir);
-                    }
-                }
-            }
+            var gamePath = EnsureGamePathConfigured();
+            InstallOrReplaceMelonLoader(gamePath);
         }
     }
 
@@ -371,37 +387,39 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     {
         lock (MelonLoaderLock)
         {
-            EnsureGamePathConfigured();
+            var gamePath = EnsureGamePathConfigured();
+            var versionPath = Path.Combine(gamePath, "version.dll");
+            var winHttpPath = Path.Combine(gamePath, "winhttp.dll");
 
-            if (!System.IO.File.Exists(ModPaths.MelonLoaderVersionDllPath))
+            if (!System.IO.File.Exists(versionPath))
             {
-                if (System.IO.File.Exists(ModPaths.MelonLoaderWinHttpDllPath)
-                    && MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(ModPaths.MelonLoaderWinHttpDllPath))
+                if (System.IO.File.Exists(winHttpPath)
+                    && MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(winHttpPath))
                 {
                     return;
                 }
 
-                throw new FileNotFoundException("未找到 MelonLoader 的 version.dll", ModPaths.MelonLoaderVersionDllPath);
+                throw new FileNotFoundException("未找到 MelonLoader 的 version.dll", versionPath);
             }
 
-            if (!MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(ModPaths.MelonLoaderVersionDllPath))
+            if (!MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(versionPath))
             {
                 throw new InvalidOperationException("当前 version.dll 不支持直接重命名为 winhttp.dll，请重新安装 MelonLoader");
             }
 
-            if (System.IO.File.Exists(ModPaths.MelonLoaderWinHttpDllPath))
+            if (System.IO.File.Exists(winHttpPath))
             {
-                if (MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(ModPaths.MelonLoaderWinHttpDllPath))
+                if (MelonLoaderProxyDetector.IsMelonLoaderMultiProxy(winHttpPath))
                 {
                     // 已存在合法的 MelonLoader winhttp.dll，删掉冗余的 version.dll 避免双份代理冲突。
-                    System.IO.File.Delete(ModPaths.MelonLoaderVersionDllPath);
+                    System.IO.File.Delete(versionPath);
                     return;
                 }
 
                 throw new InvalidOperationException("游戏目录已存在非 MelonLoader 的 winhttp.dll，无法覆盖");
             }
 
-            System.IO.File.Move(ModPaths.MelonLoaderVersionDllPath, ModPaths.MelonLoaderWinHttpDllPath);
+            System.IO.File.Move(versionPath, winHttpPath);
         }
     }
 

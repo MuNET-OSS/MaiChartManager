@@ -27,11 +27,15 @@ public readonly record struct MelonLoaderProxySnapshot(
 /// </summary>
 public static class MelonLoaderProxyDetector
 {
+    // 代理 DLL 通常仅数百 KB，限制解析上限以避免异常超大文件导致高内存分配。
+    private const long MaxProxyFileSizeBytes = 32 * 1024 * 1024;
+
     public static bool IsMelonLoaderMultiProxy(string dllPath)
     {
         try
         {
             using var stream = new FileStream(dllPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (stream.Length is <= 0 or > MaxProxyFileSizeBytes) return false;
             using var ms = new MemoryStream();
             stream.CopyTo(ms);
             return IsMelonLoaderMultiProxy(ms.ToArray());
