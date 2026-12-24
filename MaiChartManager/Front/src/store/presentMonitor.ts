@@ -1,6 +1,6 @@
 import { ref } from 'vue';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
-import { addToast } from '@munet/ui';
+import { addToast, showTransactionalDialog } from '@munet/ui';
 import api, { getUrl } from '@/client/api';
 import {
   PresentModeCategory,
@@ -12,6 +12,8 @@ import { handleSseOpen } from '@/utils/sseOpen';
 import { openWindow } from '@/utils/openWindow';
 
 export type TranslateFn = (key: string, params?: Record<string, unknown>) => string;
+
+const WIN11_26H2_BUILD = 26300;
 
 export const presentMonitorStatus = ref<PresentMonitorSnapshotDto | null>(null);
 export const presentMonitorBusy = ref(false);
@@ -85,6 +87,24 @@ export const enablePresentMonitor = async (t?: TranslateFn) => {
   if (presentMonitorBusy.value || presentMonitorStatus.value?.running) return false;
   presentMonitorBusy.value = true;
   try {
+    if (presentMonitorStatus.value == null) {
+      await refreshPresentMonitorStatus();
+    }
+    const osBuild = presentMonitorStatus.value?.osBuild;
+    if (osBuild != null && osBuild >= WIN11_26H2_BUILD) {
+      const proceed = await showTransactionalDialog(
+        t ? t('presentMonitor.win26h2Title') : 'Windows 11 26H2 兼容性提示',
+        t
+          ? t('presentMonitor.win26h2Content', { build: osBuild })
+          : `当前系统为 Windows 11 26H2（Build ${osBuild}），PresentMon 在该版本下可能无法正常采集呈现方式数据。`,
+        [
+          { text: t ? t('presentMonitor.tryAnyway') : '仍要尝试', action: true },
+          { text: t ? t('common.cancel') : '取消', action: false },
+        ],
+      );
+      if (!proceed) return false;
+    }
+
     const res = await api.StartPresentMonitor();
     const result = res.data;
     if (result.cancelled) {

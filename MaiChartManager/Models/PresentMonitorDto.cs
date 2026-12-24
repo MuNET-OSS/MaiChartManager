@@ -73,6 +73,7 @@ public record PresentMonitorEventDto(
 
 public record PresentMonitorSnapshotDto(
     bool Available,
+    int? OsBuild,
     bool Running,
     bool Starting,
     PresentMonitorState State,

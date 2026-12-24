@@ -21,6 +21,10 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
     private const long GlitchThrottleMs = 3000;
     private const long FpsStaleTimeoutMs = 2000;
 
+    private static readonly int? CurrentWindowsBuild = OperatingSystem.IsWindows()
+        ? Environment.OSVersion.Version.Build
+        : null;
+
     private readonly object _stateLock = new();
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private readonly List<Channel<PresentMonitorSnapshotDto>> _subscribers = [];
@@ -837,6 +841,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
 
         return new PresentMonitorSnapshotDto(
             Available: true,
+            OsBuild: CurrentWindowsBuild,
             Running: _running,
             Starting: _starting,
             State: state,

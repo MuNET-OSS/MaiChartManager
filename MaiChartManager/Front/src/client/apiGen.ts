@@ -598,6 +598,8 @@ export interface PresentMonitorEventDto {
 
 export interface PresentMonitorSnapshotDto {
   available?: boolean;
+  /** @format int32 */
+  osBuild?: number | null;
   running?: boolean;
   starting?: boolean;
   state?: PresentMonitorState;

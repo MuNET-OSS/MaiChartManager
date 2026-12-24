@@ -35,9 +35,10 @@ export default defineComponent({
       }
     });
 
-    const openPresentMonitor = () => {
+    const openPresentMonitor = async () => {
       if (!presentMonitorStatus.value?.running) {
-        void enablePresentMonitor(t);
+        const started = await enablePresentMonitor(t);
+        if (!started) return;
       }
       openPresentMonitorWindow(t('presentMonitor.title'));
     };

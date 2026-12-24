@@ -817,6 +817,9 @@ presentMonitor:
   stop: Stop Monitor
   clearEvents: Clear Log
   startFailed: "Failed to start monitor: {error}"
+  win26h2Title: Windows 11 26H2 Compatibility Notice
+  win26h2Content: "Your system is running Windows 11 26H2 (Build {build}). PresentMon may not capture presentation mode data on this build."
+  tryAnyway: Try Anyway
   statusLabel: Status
   processLabel: Sinmai Process
   currentMode: Present Mode

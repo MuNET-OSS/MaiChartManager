@@ -776,6 +776,9 @@ presentMonitor:
   stop: 停止監控
   clearEvents: 清空日誌
   startFailed: "啟動效能監控失敗：{error}"
+  win26h2Title: Windows 11 26H2 相容性提示
+  win26h2Content: "目前系統為 Windows 11 26H2（Build {build}），PresentMon 在此版本下可能無法正常擷取呈現方式資料。"
+  tryAnyway: 仍要嘗試
   statusLabel: 目前狀態
   processLabel: Sinmai 程序
   currentMode: 目前呈現模式

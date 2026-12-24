@@ -7,6 +7,7 @@ public sealed class UnsupportedPresentMonitorService : IPresentMonitorService
 {
     private static readonly PresentMonitorSnapshotDto Snapshot = new(
         Available: false,
+        OsBuild: null,
         Running: false,
         Starting: false,
         State: PresentMonitorState.Stopped,
