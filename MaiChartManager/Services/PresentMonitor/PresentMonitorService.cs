@@ -35,6 +35,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
     private long _nextEventId = 1;
     private bool _running;
     private bool _starting;
+    private bool _stopRequested;
     private string? _lastError;
 
     private bool _sinmaiRunning;
@@ -107,6 +108,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             CancellationToken sessionCt;
             lock (_stateLock)
             {
+                _stopRequested = false;
                 _sessionCts = new CancellationTokenSource();
                 sessionCt = _sessionCts.Token;
             }
@@ -137,7 +139,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                     }
                 }
             }
-            catch (OperationCanceledException) when (sessionCt.IsCancellationRequested)
+            catch (OperationCanceledException) when (IsStopRequested())
             {
                 // 主动调用 StopAsync 取消启动时静默结束，不写入误导性的采集错误
                 await CleanupSessionInternalAsync();
@@ -180,6 +182,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
     private async Task StartDirectAsync(string presentMonExe, CancellationToken sessionCt)
     {
         var readyTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = false;
 
         _directRunnerTask = Task.Run(async () =>
         {
@@ -187,7 +190,11 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             {
                 await PresentMonRunner.RunAsync(
                     presentMonExe,
-                    onReady: () => readyTcs.TrySetResult(),
+                    onReady: () =>
+                    {
+                        ready = true;
+                        readyTcs.TrySetResult();
+                    },
                     onFrame: HandleFrameSample,
                     onError: HandleCollectorError,
                     ct: sessionCt);
@@ -199,9 +206,10 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             }
             finally
             {
-                if (!sessionCt.IsCancellationRequested)
+                // 未达成 ready 前的失败由 readyTcs 回传给 StartAsync 统一清理，避免误触发取消标记
+                if (ready && !sessionCt.IsCancellationRequested)
                 {
-                    _ = Task.Run(StopAsync);
+                    _ = Task.Run(StopAfterUnexpectedExitAsync);
                 }
             }
         }, CancellationToken.None);
@@ -247,6 +255,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             return new PresentMonitorStartResultDto(false, false, false, "Failed to start elevated worker");
 
         var waitReadyTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = false;
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(sessionCt);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(8));
@@ -257,7 +266,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         }
         catch (OperationCanceledException)
         {
-            if (sessionCt.IsCancellationRequested)
+            if (IsStopRequested())
                 return new PresentMonitorStartResultDto(Started: false, AlreadyRunning: false, Cancelled: true, Error: null);
             return new PresentMonitorStartResultDto(false, false, false, "Timed out waiting for elevated worker connection");
         }
@@ -277,6 +286,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
 
                     if (string.Equals(line, "READY", StringComparison.Ordinal))
                     {
+                        ready = true;
                         waitReadyTcs.TrySetResult(null);
                         continue;
                     }
@@ -306,9 +316,10 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             finally
             {
                 waitReadyTcs.TrySetResult("Worker pipe closed before ready");
-                if (!sessionCt.IsCancellationRequested)
+                // 未达成 ready 前的断连交由 waitReadyTcs 回传错误，避免触发内部停机误标为用户取消
+                if (ready && !sessionCt.IsCancellationRequested)
                 {
-                    _ = Task.Run(StopAsync);
+                    _ = Task.Run(StopAfterUnexpectedExitAsync);
                 }
             }
         }, CancellationToken.None);
@@ -316,14 +327,14 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         try
         {
             var err = await waitReadyTcs.Task.WaitAsync(timeoutCts.Token);
-            if (sessionCt.IsCancellationRequested)
+            if (IsStopRequested())
                 return new PresentMonitorStartResultDto(Started: false, AlreadyRunning: false, Cancelled: true, Error: null);
             if (err != null)
                 return new PresentMonitorStartResultDto(false, false, false, err);
         }
         catch (OperationCanceledException)
         {
-            if (sessionCt.IsCancellationRequested)
+            if (IsStopRequested())
                 return new PresentMonitorStartResultDto(Started: false, AlreadyRunning: false, Cancelled: true, Error: null);
             return new PresentMonitorStartResultDto(false, false, false, "Timed out waiting for PresentMon initialization");
         }
@@ -354,6 +365,10 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
 
     public async Task StopAsync()
     {
+        lock (_stateLock)
+        {
+            _stopRequested = true;
+        }
         // 先取消活跃会话令牌，让处于管道连接/就绪等待中的 StartAsync 尽快释放生命周期锁
         CancelActiveSession();
         await _lifecycleLock.WaitAsync().ConfigureAwait(false);
@@ -364,6 +379,35 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         finally
         {
             _lifecycleLock.Release();
+        }
+    }
+
+    private async Task StopAfterUnexpectedExitAsync()
+    {
+        // 采集器异常退出触发的内部停机不设置 _stopRequested，也不提前取消启动阶段的令牌
+        await _lifecycleLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            bool shouldStop;
+            lock (_stateLock)
+            {
+                shouldStop = _running;
+            }
+            if (!shouldStop)
+                return;
+            await StopCoreLockedAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
+    }
+
+    private bool IsStopRequested()
+    {
+        lock (_stateLock)
+        {
+            return _stopRequested;
         }
     }
 
@@ -935,6 +979,10 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
 
     public async ValueTask DisposeAsync()
     {
+        lock (_stateLock)
+        {
+            _stopRequested = true;
+        }
         CancelActiveSession();
         // 若 StartAsync 正阻塞在 UAC 弹窗上无法及时放锁，直接放弃清理且不释放锁，
         // 避免停机卡死以及 StartAsync 后续 Release 抛出 ObjectDisposedException
