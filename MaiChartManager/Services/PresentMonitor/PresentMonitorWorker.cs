@@ -233,7 +233,7 @@ internal static class PresentMonRunner
 /// 提权 worker 入口：在 Main 极早期拦截 --present-monitor-worker，不启动 WinForms/Kestrel/单实例锁。
 /// 通过连接普通权限 MCM 建好的 Named Pipe 规避高权限向低权限暴露 IPC 时的 ACL 阻力。
 /// </summary>
-internal static class PresentMonitorWorker
+public static class PresentMonitorWorker
 {
     public const string WorkerArg = "--present-monitor-worker";
 

@@ -4,6 +4,13 @@ using MaiChartManager.CLI.Commands;
 using MaiChartManager.CLI.Utils;
 using Spectre.Console.Cli;
 
+#if WINDOWS
+// mcm debug 启动主程序后，性能监控提权 worker 会通过 Environment.ProcessPath 拉起 mcm 自身，
+// 需在 CLI 初始化与参数解析前拦截 --present-monitor-worker
+if (MaiChartManager.Services.PresentMonitor.PresentMonitorWorker.TryRunIfRequested(args, out var workerExitCode))
+    return workerExitCode;
+#endif
+
 Console.OutputEncoding = Encoding.UTF8;
 Console.CancelKeyPress += (_, _) => TerminalProgress.Clear();
 
