@@ -820,3 +820,5 @@ presentMonitor:
   evDisplayChanged: "显示器变更：{display}"
   evPresentModeChanged: "切换为 {mode}（{category}）"
   evPresentModeGlitch: "短暂回退为 {mode}（{frames} 帧，约 {durationMs} ms）"
+  tearingOn: "允许撕裂：开"
+  tearingOff: "允许撕裂：关"

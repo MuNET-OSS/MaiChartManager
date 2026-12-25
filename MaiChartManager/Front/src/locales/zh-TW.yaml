@@ -780,7 +780,7 @@ presentMonitor:
   win26h2Content: "目前系統為 Windows 11 26H2（Build {build}），PresentMon 在此版本下可能無法正常擷取呈現方式資料。"
   tryAnyway: 仍要嘗試
   statusLabel: 目前狀態
-  processLabel: Sinmai 程序
+  processLabel: Sinmai 處理程序
   currentMode: 目前呈現模式
   foregroundDirectRatio: 前景直出佔比
   frameRate: 影格率 / 影格時間
@@ -809,7 +809,7 @@ presentMonitor:
   categoryComposed: DWM 合成
   filterAll: 全部
   kindMonitor: 監控
-  kindProcess: 程序
+  kindProcess: 處理程序
   kindWindow: 視窗
   kindDisplay: 顯示
   kindPresentMode: 呈現
@@ -826,3 +826,5 @@ presentMonitor:
   evDisplayChanged: "顯示器變更：{display}"
   evPresentModeChanged: "切換為 {mode}（{category}）"
   evPresentModeGlitch: "短暫回退為 {mode}（{frames} 幀，約 {durationMs} ms）"
+  tearingOn: "允許撕裂：開"
+  tearingOff: "允許撕裂：關"

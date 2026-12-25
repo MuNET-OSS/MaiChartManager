@@ -62,6 +62,7 @@ export default defineComponent({
         { key: PresentMonitorEventKind.Window, label: t('presentMonitor.kindWindow'), count: countKind(PresentMonitorEventKind.Window) },
         { key: PresentMonitorEventKind.Display, label: t('presentMonitor.kindDisplay'), count: countKind(PresentMonitorEventKind.Display) },
         { key: PresentMonitorEventKind.Process, label: t('presentMonitor.kindProcess'), count: countKind(PresentMonitorEventKind.Process) },
+        { key: PresentMonitorEventKind.Monitor, label: t('presentMonitor.kindMonitor'), count: countKind(PresentMonitorEventKind.Monitor) },
       ];
     });
 
@@ -168,7 +169,7 @@ export default defineComponent({
                   ? `${status.avgFrameTimeMs.toFixed(2)} ms`
                   : t('presentMonitor.none')}
                 {status?.presentRuntime ? ` · ${status.presentRuntime}` : ''}
-                {status?.allowsTearing != null ? ` · Tearing: ${status.allowsTearing ? 'On' : 'Off'}` : ''}
+                {status?.allowsTearing != null ? ` · ${t(status.allowsTearing ? 'presentMonitor.tearingOn' : 'presentMonitor.tearingOff')}` : ''}
               </div>
             </div>
           </div>

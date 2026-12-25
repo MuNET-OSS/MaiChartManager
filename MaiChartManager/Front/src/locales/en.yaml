@@ -867,3 +867,5 @@ presentMonitor:
   evDisplayChanged: "Display changed: {display}"
   evPresentModeChanged: "Switched to {mode} ({category})"
   evPresentModeGlitch: "Brief fallback to {mode} ({frames} frames, ~{durationMs} ms)"
+  tearingOn: "Tearing: On"
+  tearingOff: "Tearing: Off"
