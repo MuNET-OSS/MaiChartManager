@@ -29,13 +29,21 @@ export default defineComponent({
 
     const filter = ref<EventFilter>('all');
 
+    let disposed = false;
+    let streamStarted = false;
+
     onMounted(async () => {
       await ensureBackendUrl();
+      if (disposed) return;
       startPresentMonitorStream();
+      streamStarted = true;
     });
 
     onUnmounted(() => {
-      stopPresentMonitorStream();
+      disposed = true;
+      if (streamStarted) {
+        stopPresentMonitorStream();
+      }
     });
 
     const events = computed(() => presentMonitorStatus.value?.recentEvents ?? []);

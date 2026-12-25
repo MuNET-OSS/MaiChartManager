@@ -64,9 +64,14 @@ export const startPresentMonitorStream = () => {
       console.debug('Present monitor SSE error, retrying', err);
     },
     onclose() {
-      if (streamController === controller) {
-        streamController = null;
+      if (controller.signal.aborted) {
+        if (streamController === controller) {
+          streamController = null;
+        }
+        return;
       }
+      // 非主动关闭时抛出错误，交由 fetchEventSource 的 onerror 重试逻辑自动重连
+      throw new Error('Present monitor SSE closed unexpectedly');
     },
   }).catch(() => {
     if (streamController === controller) {
@@ -108,6 +113,7 @@ export const enablePresentMonitor = async (t?: TranslateFn) => {
     const res = await api.StartPresentMonitor();
     const result = res.data;
     if (result.cancelled) {
+      await refreshPresentMonitorStatus();
       return false;
     }
     if (result.error) {

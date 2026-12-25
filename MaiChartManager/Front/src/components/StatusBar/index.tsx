@@ -29,18 +29,26 @@ export default defineComponent({
       { immediate: false },
     );
 
+    let disposed = false;
+    let streamStarted = false;
+
     onMounted(async () => {
       await ensureBackendUrl();
+      if (disposed) return;
       backendReady.value = true;
       // 性能监控流独立于窗口焦点，确保双屏副屏观察时实时刷新
       startPresentMonitorStream();
+      streamStarted = true;
       if (isVisible.value && !focused.value) {
         void refreshSystemStatus();
       }
     });
 
     onUnmounted(() => {
-      stopPresentMonitorStream();
+      disposed = true;
+      if (streamStarted) {
+        stopPresentMonitorStream();
+      }
     });
 
     watch(shouldPoll, (active) => {
