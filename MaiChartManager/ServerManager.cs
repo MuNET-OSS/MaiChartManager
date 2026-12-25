@@ -22,10 +22,18 @@ public static class ServerManager
 
     public static async Task StopAsync()
     {
-        if (app == null) return;
-        await app.StopAsync();
-        await app.DisposeAsync();
-        app = null;
+        var current = app;
+        if (current == null) return;
+        try
+        {
+            await current.StopAsync().ConfigureAwait(false);
+            await current.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (ReferenceEquals(app, current))
+                app = null;
+        }
     }
 
     public static bool IsRunning => app != null;
@@ -190,21 +198,23 @@ public static class ServerManager
         });
 # endif
 
-        app = builder.Build();
+        var builtApp = builder.Build();
+        app = builtApp;
         if (StaticSettings.Config.UseAuth)
         {
-            app.UseAuthentication();
-            app.UseAuthorization();
-            app.UseMiddleware<AuthenticationMiddleware>();
+            builtApp.UseAuthentication();
+            builtApp.UseAuthorization();
+            builtApp.UseMiddleware<AuthenticationMiddleware>();
         }
 
-        app.Lifetime.ApplicationStarted.Register(() => { app.Services.GetService<StaticSettings>(); });
-        app.Lifetime.ApplicationStopping.Register(() =>
+        builtApp.Lifetime.ApplicationStarted.Register(() => { builtApp.Services.GetService<StaticSettings>(); });
+        builtApp.Lifetime.ApplicationStopping.Register(() =>
         {
             try
             {
-                app.Services.GetRequiredService<MaiChartManager.Services.IPresentMonitorService>()
-                    .StopAsync().GetAwaiter().GetResult();
+                // 用户未处理 UAC 弹窗时 StartAsync 可能长时间持有锁，使用线程池与有界等待避免阻止应用退出
+                var monitor = builtApp.Services.GetRequiredService<MaiChartManager.Services.IPresentMonitorService>();
+                Task.Run(monitor.StopAsync).Wait(TimeSpan.FromSeconds(2));
             }
             catch
             {
@@ -213,12 +223,12 @@ public static class ServerManager
         });
 
         if (onStart != null)
-            app.Lifetime.ApplicationStarted.Register(() =>
+            builtApp.Lifetime.ApplicationStarted.Register(() =>
             {
                 onStart(GetLoopbackUrl() ?? throw new InvalidOperationException("Loopback URL is null"));
             });
 
-        app
+        builtApp
             .UseExceptionHandler()
             .UseStatusCodePages()
             .UseSwagger()
@@ -226,16 +236,16 @@ public static class ServerManager
             .UseCors("qwq");
         // 当 export 或 serveSpa 时都伺服 SPA：export 是导出场景，serveSpa 是 Photino 桌面宿主场景
         if (export || serveSpa)
-            app.UseFileServer(new FileServerOptions
+            builtApp.UseFileServer(new FileServerOptions
             {
                 FileProvider = new PhysicalFileProvider(StaticSettings.wwwroot),
             });
-        app.UseWebSockets(new WebSocketOptions
+        builtApp.UseWebSockets(new WebSocketOptions
         {
             KeepAliveInterval = TimeSpan.FromSeconds(30)
         });
-        app.MapControllers();
-        return Task.Run(app.Run);
+        builtApp.MapControllers();
+        return Task.Run(builtApp.Run);
     }
 
     public static string? GetLoopbackUrl()

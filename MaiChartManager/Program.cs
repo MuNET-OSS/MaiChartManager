@@ -32,7 +32,9 @@ public static partial class Program
             {
                 try
                 {
-                    ServerManager.StopAsync().GetAwaiter().GetResult();
+                    // Application.Run() 返回后主线程仍挂着已停泵的 WinForms 同步上下文，
+                    // 直接同步等待会把 await 延续投递回当前线程导致死锁，因此切到线程池并限制等待时间
+                    Task.Run(ServerManager.StopAsync).Wait(TimeSpan.FromSeconds(5));
                 }
                 catch
                 {

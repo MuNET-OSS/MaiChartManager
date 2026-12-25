@@ -104,8 +104,12 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             }
 
             ResetRuntimeState();
-            _sessionCts = new CancellationTokenSource();
-            var sessionCt = _sessionCts.Token;
+            CancellationToken sessionCt;
+            lock (_stateLock)
+            {
+                _sessionCts = new CancellationTokenSource();
+                sessionCt = _sessionCts.Token;
+            }
 
             try
             {
@@ -335,38 +339,63 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
 
     public async Task StopAsync()
     {
-        await _lifecycleLock.WaitAsync();
+        // 先取消活跃会话令牌，让处于管道连接/就绪等待中的 StartAsync 尽快释放生命周期锁
+        CancelActiveSession();
+        await _lifecycleLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            var wasRunning = false;
-            lock (_stateLock)
-            {
-                wasRunning = _running;
-                _running = false;
-                _starting = false;
-            }
-
-            await CleanupSessionInternalAsync();
-
-            lock (_stateLock)
-            {
-                _committedMode = null;
-                _committedCategory = PresentModeCategory.Unknown;
-                _presentRuntime = null;
-                _allowsTearing = null;
-                _pendingMode = null;
-                _pendingFrames = 0;
-                _fpsWindow.Clear();
-                _lastFrameTickMs = 0;
-
-                if (wasRunning)
-                    AppendEventLocked(PresentMonitorEventKind.Monitor, PresentMonitorEventLevel.Neutral, "monitor_stopped");
-                BroadcastLocked();
-            }
+            await StopCoreLockedAsync().ConfigureAwait(false);
         }
         finally
         {
             _lifecycleLock.Release();
+        }
+    }
+
+    private async Task StopCoreLockedAsync()
+    {
+        var wasRunning = false;
+        lock (_stateLock)
+        {
+            wasRunning = _running;
+            _running = false;
+            _starting = false;
+        }
+
+        await CleanupSessionInternalAsync().ConfigureAwait(false);
+
+        lock (_stateLock)
+        {
+            _committedMode = null;
+            _committedCategory = PresentModeCategory.Unknown;
+            _presentRuntime = null;
+            _allowsTearing = null;
+            _pendingMode = null;
+            _pendingFrames = 0;
+            _fpsWindow.Clear();
+            _lastFrameTickMs = 0;
+
+            if (wasRunning)
+                AppendEventLocked(PresentMonitorEventKind.Monitor, PresentMonitorEventLevel.Neutral, "monitor_stopped");
+            BroadcastLocked();
+        }
+    }
+
+    private void CancelActiveSession()
+    {
+        CancellationTokenSource? cts;
+        lock (_stateLock)
+        {
+            cts = _sessionCts;
+        }
+
+        try
+        {
+            cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 并发清理可能已释放令牌源
         }
     }
 
@@ -382,8 +411,12 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         }
         catch { }
 
-        var cts = _sessionCts;
-        _sessionCts = null;
+        CancellationTokenSource? cts;
+        lock (_stateLock)
+        {
+            cts = _sessionCts;
+            _sessionCts = null;
+        }
         if (cts != null)
         {
             try { await cts.CancelAsync(); } catch { }
@@ -879,7 +912,20 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
 
     public async ValueTask DisposeAsync()
     {
-        await StopAsync();
+        CancelActiveSession();
+        // 若 StartAsync 正阻塞在 UAC 弹窗上无法及时放锁，直接放弃清理且不释放锁，
+        // 避免停机卡死以及 StartAsync 后续 Release 抛出 ObjectDisposedException
+        if (!await _lifecycleLock.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false))
+            return;
+
+        try
+        {
+            await StopCoreLockedAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleLock.Release();
+        }
         _lifecycleLock.Dispose();
     }
 }
