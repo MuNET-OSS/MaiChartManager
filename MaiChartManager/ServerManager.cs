@@ -26,8 +26,14 @@ public static class ServerManager
         if (current == null) return;
         try
         {
-            await current.StopAsync().ConfigureAwait(false);
-            await current.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await current.StopAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                await current.DisposeAsync().ConfigureAwait(false);
+            }
         }
         finally
         {
