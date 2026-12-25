@@ -322,15 +322,19 @@ internal sealed class WindowsWindowEventWatcher : IDisposable
 
     private static bool DisplayEquals(DisplayContextDto a, DisplayContextDto b) =>
         string.Equals(a.DeviceName, b.DeviceName, StringComparison.OrdinalIgnoreCase) &&
+        a.DisplayIndex == b.DisplayIndex &&
         a.Width == b.Width &&
         a.Height == b.Height &&
         a.RefreshRateHz == b.RefreshRateHz &&
-        a.OrientationDegrees == b.OrientationDegrees;
+        a.OrientationDegrees == b.OrientationDegrees &&
+        a.IsPortrait == b.IsPortrait &&
+        a.IsPrimary == b.IsPrimary;
 
     private static bool WindowStateChangedSignificantly(WindowContextDto prev, WindowContextDto next)
     {
         if (prev.IsForeground != next.IsForeground) return true;
         if (!string.Equals(prev.WindowMode, next.WindowMode, StringComparison.Ordinal)) return true;
+        if (prev.Width != next.Width || prev.Height != next.Height) return true;
         if (prev.Display != null && next.Display != null && !DisplayEquals(prev.Display, next.Display)) return true;
         if ((prev.Display == null) != (next.Display == null)) return true;
         return false;
