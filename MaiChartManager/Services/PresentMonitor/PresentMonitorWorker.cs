@@ -45,7 +45,21 @@ internal static class PresentMonRunner
             ?? throw new InvalidOperationException("无法启动 PresentMon.exe");
 
         // 同权限绑定 Job Object：当前进程一旦退出，内核会立即终止 PresentMon.exe
-        job.AssignProcess(proc);
+        try
+        {
+            job.AssignProcess(proc);
+        }
+        catch
+        {
+            try
+            {
+                if (!proc.HasExited)
+                    proc.Kill(entireProcessTree: true);
+            }
+            catch { }
+
+            throw;
+        }
 
         var stderrTask = Task.Run(async () =>
         {
@@ -142,14 +156,12 @@ internal static class PresentMonRunner
         catch (OperationCanceledException) { }
         finally
         {
-            // 通过 PresentMon 自身优雅停止 ETW session，免去手写 ControlTraceW P/Invoke
+            // 通过 PresentMon 自身优雅停止 ETW session；即使进程已异常退出也需执行，避免残留会话
             try
             {
+                TerminateSessionViaPresentMon(presentMonExePath);
                 if (!proc.HasExited)
-                {
-                    TerminateSessionViaPresentMon(presentMonExePath);
                     proc.WaitForExit(400);
-                }
             }
             catch { }
 

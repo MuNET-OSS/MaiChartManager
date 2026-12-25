@@ -162,7 +162,10 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         {
             lock (_stateLock)
             {
+                var wasStarting = _starting;
                 _starting = false;
+                if (wasStarting)
+                    BroadcastLocked();
             }
             _lifecycleLock.Release();
         }
@@ -366,6 +369,9 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
 
         lock (_stateLock)
         {
+            _sinmaiRunning = false;
+            _sinmaiPid = null;
+            _windowContext = null;
             _committedMode = null;
             _committedCategory = PresentModeCategory.Unknown;
             _presentRuntime = null;
@@ -451,8 +457,9 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         {
             try
             {
+                // 提权 worker 无法被普通权限进程跨权限 Kill，仅放宽等待时间以匹配其优雅清理耗时
                 if (!_workerProcess.HasExited)
-                    _workerProcess.WaitForExit(500);
+                    _workerProcess.WaitForExit(1500);
             }
             catch { }
             _workerProcess.Dispose();
@@ -527,6 +534,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                 {
                     _sinmaiRunning = false;
                     _sinmaiPid = null;
+                    _windowContext = null;
                     _committedMode = null;
                     _committedCategory = PresentModeCategory.Unknown;
                     _presentRuntime = null;
@@ -644,8 +652,8 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                     acc.DurationSeconds += dtSeconds;
                     acc.FrameCount++;
                 }
+                _lastFrameTickMs = nowTick;
             }
-            _lastFrameTickMs = nowTick;
 
             // 呈现模式去抖与瞬时毛刺合并
             if (_committedMode == null)
@@ -758,6 +766,9 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
     {
         lock (_stateLock)
         {
+            _sinmaiRunning = false;
+            _sinmaiPid = null;
+            _windowContext = null;
             _committedMode = null;
             _committedCategory = PresentModeCategory.Unknown;
             _presentRuntime = null;
