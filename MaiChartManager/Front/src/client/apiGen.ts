@@ -304,6 +304,7 @@ export interface GameModInfo {
   muModChannel?: string | null;
   muModCacheVersion?: string | null;
   isBothModsPresent?: boolean;
+  isFullscreenOptimizationsDisabled?: boolean;
 }
 
 export interface GenreAddRequest {
@@ -645,6 +646,10 @@ export interface SetAudioPreviewRequest {
 
 export interface SetChannelDto {
   channel?: string | null;
+}
+
+export interface SetDisableFullscreenOptimizationsDto {
+  disabled?: boolean;
 }
 
 export interface SettingsDto {
@@ -2392,6 +2397,26 @@ export class Api<
       this.request<void, any>({
         path: `/MaiChartManagerServlet/RenameMelonLoaderToWinHttpApi`,
         method: "POST",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Installation
+     * @name SetDisableFullscreenOptimizations
+     * @request POST:/MaiChartManagerServlet/SetDisableFullscreenOptimizationsApi
+     */
+    SetDisableFullscreenOptimizations: (
+      data: SetDisableFullscreenOptimizationsDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<boolean, any>({
+        path: `/MaiChartManagerServlet/SetDisableFullscreenOptimizationsApi`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
         ...params,
       }),
 

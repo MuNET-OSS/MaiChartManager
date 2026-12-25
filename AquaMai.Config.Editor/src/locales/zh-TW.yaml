@@ -15,6 +15,11 @@ mod:
       如遇技術問題，我們會盡力協調處理
     title: 社群貢獻功能
   disable: 停用
+  displayOrientation:
+    None: 不旋轉
+    Portrait: 直向
+    LandscapeFlipped: 橫向翻轉
+    PortraitFlipped: 直向翻轉
   editorTitle: AquaMai 設定編輯器
   enable: 啟用
   fastChannel: 快速通道

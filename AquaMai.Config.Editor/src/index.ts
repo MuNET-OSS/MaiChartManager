@@ -2,6 +2,7 @@ export { AquaMaiConfigurator } from './components/AquaMaiConfigurator';
 export {
   ConfigEntry,
   formatConfigEntryValue,
+  optionsDisplayOrientation,
   optionsIoKeyMap,
   optionsKeyCodeOrName,
   optionsSoundChannel,
