@@ -26,7 +26,8 @@ internal static class PresentMonRunner
         Action onReady,
         Action<PresentFrameSample> onFrame,
         Action<string> onError,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<string>? onWarning = null)
     {
         var psi = new ProcessStartInfo
         {
@@ -65,11 +66,7 @@ internal static class PresentMonRunner
         {
             try
             {
-                while (await proc.StandardError.ReadLineAsync(ct) is { } errLine)
-                {
-                    if (!string.IsNullOrWhiteSpace(errLine))
-                        onError(errLine.Trim());
-                }
+                await ReadStderrAsync(proc.StandardError, onError, onWarning, ct);
             }
             catch (OperationCanceledException) { }
             catch { }
@@ -169,6 +166,109 @@ internal static class PresentMonRunner
             job.Dispose();
 
             try { await stderrTask.WaitAsync(TimeSpan.FromMilliseconds(300)); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// 按 PresentMon 的 stderr 排版合并多行消息并区分 warning 与 error：
+    /// 新消息顶格输出，折行续行以空白缩进开头；空闲超时或遇到新消息时刷出。
+    /// </summary>
+    internal static async Task ReadStderrAsync(
+        TextReader reader,
+        Action<string> onError,
+        Action<string>? onWarning,
+        CancellationToken ct,
+        TimeSpan? flushDelay = null)
+    {
+        var delay = flushDelay ?? TimeSpan.FromMilliseconds(100);
+        var pending = new StringBuilder();
+        var pendingIsWarning = false;
+        Task<string?>? pendingRead = null;
+
+        void Flush()
+        {
+            if (pending.Length == 0)
+                return;
+
+            var message = pending.ToString();
+            var isWarning = pendingIsWarning;
+            pending.Clear();
+            pendingIsWarning = false;
+
+            if (isWarning)
+                onWarning?.Invoke(message);
+            else
+                onError(message);
+        }
+
+        try
+        {
+            while (true)
+            {
+                string? line;
+                if (pending.Length == 0)
+                {
+                    if (pendingRead != null)
+                    {
+                        var read = pendingRead;
+                        pendingRead = null;
+                        line = await read;
+                    }
+                    else
+                    {
+                        line = await reader.ReadLineAsync(ct);
+                    }
+                }
+                else
+                {
+                    // 保留未完成的读取任务并在空闲超时后刷出当前消息，避免丢弃流读取状态
+                    pendingRead ??= reader.ReadLineAsync(ct).AsTask();
+                    using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    var delayTask = Task.Delay(delay, delayCts.Token);
+                    var completed = await Task.WhenAny(pendingRead, delayTask);
+                    if (completed == pendingRead)
+                    {
+                        delayCts.Cancel();
+                        var read = pendingRead;
+                        pendingRead = null;
+                        line = await read;
+                    }
+                    else
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        Flush();
+                        continue;
+                    }
+                }
+
+                if (line == null)
+                {
+                    Flush();
+                    break;
+                }
+
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    Flush();
+                    continue;
+                }
+
+                if (pending.Length > 0 && char.IsWhiteSpace(line[0]))
+                {
+                    pending.Append(' ').Append(line.Trim());
+                    continue;
+                }
+
+                Flush();
+                var trimmed = line.Trim();
+                pendingIsWarning = trimmed.StartsWith("warning:", StringComparison.OrdinalIgnoreCase);
+                pending.Append(trimmed);
+            }
+        }
+        finally
+        {
+            if (pendingRead != null)
+                _ = pendingRead.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
         }
     }
 

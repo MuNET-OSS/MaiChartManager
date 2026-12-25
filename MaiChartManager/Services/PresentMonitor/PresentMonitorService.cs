@@ -197,7 +197,8 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                     },
                     onFrame: HandleFrameSample,
                     onError: HandleCollectorError,
-                    ct: sessionCt);
+                    ct: sessionCt,
+                    onWarning: msg => logger.LogWarning("PresentMon: {Message}", msg));
             }
             catch (Exception ex)
             {
