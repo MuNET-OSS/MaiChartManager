@@ -9,7 +9,9 @@ public sealed partial class Browser : Form
 {
     private Uri? loopbackUrl;
     private double _currentZoomFactor = 1.0;
-    private readonly Dictionary<string, Form> _singletonWindows = new(StringComparer.OrdinalIgnoreCase);
+    // 单实例工具窗口需跨主窗口重建共享，避免同时出现两个同类窗口
+    private static readonly Dictionary<string, Form> _singletonWindows = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<Microsoft.Web.WebView2.WinForms.WebView2> _zoomSyncedChildWebViews = [];
     private static ILogger logger = AppMain.GetLogger<Browser>();
 
     private static bool IsRunningAsUwp()
@@ -87,6 +89,20 @@ public sealed partial class Browser : Form
     {
         _currentZoomFactor = CalculateZoomFactor();
         webView21.ZoomFactor = _currentZoomFactor;
+        // 同步已打开普通子窗口的缩放比例，避免与主窗口不一致
+        for (var i = _zoomSyncedChildWebViews.Count - 1; i >= 0; i--)
+        {
+            var child = _zoomSyncedChildWebViews[i];
+            if (child.IsDisposed)
+            {
+                _zoomSyncedChildWebViews.RemoveAt(i);
+                continue;
+            }
+            if (child.CoreWebView2 != null)
+            {
+                child.ZoomFactor = _currentZoomFactor;
+            }
+        }
     }
 
     private void webView21_CoreWebView2InitializationCompleted(object sender, CoreWebView2InitializationCompletedEventArgs e)
@@ -139,6 +155,8 @@ public sealed partial class Browser : Form
         }
 
         var deferral = e.GetDeferral();
+        Form? form = null;
+        Microsoft.Web.WebView2.WinForms.WebView2? webView = null;
         try
         {
             var customTitle = query.TryGetValue("_mcmTitle", out var titleVal) && !string.IsNullOrWhiteSpace(titleVal.ToString())
@@ -151,7 +169,7 @@ public sealed partial class Browser : Form
             var dpiScale = DeviceDpi / 96.0;
             var width = (int)((features.HasSize ? features.Width : 960) * dpiScale);
             var height = (int)((features.HasSize ? features.Height : 640) * dpiScale);
-            var form = new Form
+            form = new Form
             {
                 Text = customTitle ?? "MaiChartManager",
                 Icon = Icon,
@@ -161,66 +179,95 @@ public sealed partial class Browser : Form
                 Location = WebViewHelper.CalculatePosition(width, height),
                 WindowState = startMaximized ? FormWindowState.Maximized : FormWindowState.Normal,
             };
-            var webView = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill };
+            webView = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill };
             form.Controls.Add(webView);
-            form.Show();
-            await webView.EnsureCoreWebView2Async(webView21.CoreWebView2.Environment);
-            if (IsRunningAsUwp())
-            {
-                webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
-                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-            }
-            if (isTouchTest)
-            {
-                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-            }
-            WebViewHelper.SetupCoreWebView2(webView.CoreWebView2, loopbackUrl);
-            webView.CoreWebView2.PermissionRequested += WebViewHelper.OnPermissionRequested;
-            e.NewWindow = webView.CoreWebView2;
-            if (customTitle == null)
-            {
-                webView.CoreWebView2.DocumentTitleChanged += (_, _) => form.Text = webView.CoreWebView2.DocumentTitle;
-            }
 
-            var prevBorderStyle = form.FormBorderStyle;
-            var prevWindowState = form.WindowState;
-            var prevBounds = form.Bounds;
-            webView.CoreWebView2.ContainsFullScreenElementChanged += (_, _) =>
-            {
-                if (webView.CoreWebView2.ContainsFullScreenElement)
-                {
-                    prevBorderStyle = form.FormBorderStyle;
-                    prevWindowState = form.WindowState;
-                    prevBounds = form.Bounds;
-                    if (form.WindowState == FormWindowState.Maximized)
-                        form.WindowState = FormWindowState.Normal;
-                    form.FormBorderStyle = FormBorderStyle.None;
-                    form.WindowState = FormWindowState.Maximized;
-                }
-                else
-                {
-                    form.FormBorderStyle = prevBorderStyle;
-                    form.WindowState = prevWindowState;
-                    if (prevWindowState == FormWindowState.Normal)
-                        form.Bounds = prevBounds;
-                }
-            };
-
+            var trackedForm = form;
+            var trackedWebView = webView;
+            // 在异步初始化 WebView2 前先登记占位，防止快速重复点击创建多个单实例窗口
             if (singletonKey != null)
             {
-                _singletonWindows[singletonKey] = form;
+                _singletonWindows[singletonKey] = trackedForm;
             }
-            form.FormClosed += (_, _) =>
+            trackedForm.FormClosed += (_, _) =>
             {
-                if (singletonKey != null && _singletonWindows.TryGetValue(singletonKey, out var tracked) && ReferenceEquals(tracked, form))
+                if (singletonKey != null && _singletonWindows.TryGetValue(singletonKey, out var tracked) && ReferenceEquals(tracked, trackedForm))
                 {
                     _singletonWindows.Remove(singletonKey);
                 }
-                webView.Dispose();
+                _zoomSyncedChildWebViews.Remove(trackedWebView);
+                trackedWebView.Dispose();
             };
-            webView.ZoomFactor = isTouchTest
+
+            trackedForm.Show();
+            await trackedWebView.EnsureCoreWebView2Async(webView21.CoreWebView2.Environment);
+            if (trackedForm.IsDisposed || trackedWebView.IsDisposed)
+                return;
+
+            if (IsRunningAsUwp())
+            {
+                trackedWebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                trackedWebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+            }
+            if (isTouchTest)
+            {
+                trackedWebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+            }
+            WebViewHelper.SetupCoreWebView2(trackedWebView.CoreWebView2, loopbackUrl);
+            trackedWebView.CoreWebView2.PermissionRequested += WebViewHelper.OnPermissionRequested;
+            e.NewWindow = trackedWebView.CoreWebView2;
+            if (customTitle == null)
+            {
+                trackedWebView.CoreWebView2.DocumentTitleChanged += (_, _) => trackedForm.Text = trackedWebView.CoreWebView2.DocumentTitle;
+            }
+
+            var prevBorderStyle = trackedForm.FormBorderStyle;
+            var prevWindowState = trackedForm.WindowState;
+            var prevBounds = trackedForm.Bounds;
+            trackedWebView.CoreWebView2.ContainsFullScreenElementChanged += (_, _) =>
+            {
+                if (trackedWebView.CoreWebView2.ContainsFullScreenElement)
+                {
+                    prevBorderStyle = trackedForm.FormBorderStyle;
+                    prevWindowState = trackedForm.WindowState;
+                    prevBounds = trackedForm.Bounds;
+                    if (trackedForm.WindowState == FormWindowState.Maximized)
+                        trackedForm.WindowState = FormWindowState.Normal;
+                    trackedForm.FormBorderStyle = FormBorderStyle.None;
+                    trackedForm.WindowState = FormWindowState.Maximized;
+                }
+                else
+                {
+                    trackedForm.FormBorderStyle = prevBorderStyle;
+                    trackedForm.WindowState = prevWindowState;
+                    if (prevWindowState == FormWindowState.Normal)
+                        trackedForm.Bounds = prevBounds;
+                }
+            };
+
+            trackedWebView.ZoomFactor = isTouchTest
                 ? 1.0
                 : _currentZoomFactor;
+            if (!isTouchTest)
+            {
+                _zoomSyncedChildWebViews.Add(trackedWebView);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "打开子窗口失败");
+            if (singletonKey != null && form != null && _singletonWindows.TryGetValue(singletonKey, out var tracked) && ReferenceEquals(tracked, form))
+            {
+                _singletonWindows.Remove(singletonKey);
+            }
+            if (webView != null)
+            {
+                _zoomSyncedChildWebViews.Remove(webView);
+            }
+            if (form != null && !form.IsDisposed)
+            {
+                form.Close();
+            }
         }
         finally
         {
