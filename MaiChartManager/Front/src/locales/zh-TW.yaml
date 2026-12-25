@@ -516,6 +516,8 @@ tools:
   title: 工具
   touchTest:
     label: 手台 / 機台測試
+  presentMonitor:
+    label: 效能監控
   audioConvert: 音訊轉換（ACB + AWB）
   videoConvert: 影片轉換（DAT）
   converting: 正在轉換…
@@ -779,3 +781,62 @@ statusBar:
   warnPdxDriver: PDX 裝置未使用 WinUSB 驅動程式
   warnPdxDriverShort: 未使用 WinUSB 驅動
   clickToOpenTouchTestHint: 點擊狀態列硬體區域也可直接開啟硬體測試
+presentMonitor:
+  title: 效能監控
+  enable: 啟用監控
+  showMonitor: 顯示效能監控
+  stop: 停止監控
+  clearEvents: 清空日誌
+  startFailed: "啟動效能監控失敗：{error}"
+  win26h2Title: Windows 11 26H2 相容性提示
+  win26h2Content: "目前系統為 Windows 11 26H2（Build {build}），PresentMon 在此版本下可能無法正常擷取呈現方式資料。"
+  tryAnyway: 仍要嘗試
+  statusLabel: 目前狀態
+  processLabel: Sinmai 處理程序
+  currentMode: 目前呈現模式
+  foregroundDirectRatio: 前景直出佔比
+  frameRate: 影格率 / 影格時間
+  display: 顯示器
+  recentEvents: 最近事件
+  none: 暫無
+  unknown: 未知
+  stateStopped: 未啟用
+  stateStarting: 啟動中
+  stateWaiting: 等待 Sinmai
+  stateBackground: Sinmai 在背景
+  stateHardwareDirect: 硬體直出
+  stateDwmComposed: DWM 合成
+  inForeground: 前景
+  inBackground: 背景
+  sinmaiNotRunning: Sinmai 未執行
+  noForegroundData: 尚無前景取樣資料
+  displayLabel: "顯示器 {index}"
+  orientationLandscape: "橫向 {deg}°"
+  orientationPortrait: "直向 {deg}°"
+  windowModeFullscreen: 無邊框全螢幕
+  windowModeWindowed: 視窗模式
+  windowModeMinimized: 已最小化
+  windowModeUnknown: 未知視窗形態
+  categoryDirect: 硬體直出
+  categoryComposed: DWM 合成
+  filterAll: 全部
+  kindMonitor: 監控
+  kindProcess: 處理程序
+  kindWindow: 視窗
+  kindDisplay: 顯示
+  kindPresentMode: 呈現
+  emptyRunning: 監控已啟動，等待事件
+  emptyStopped: 尚未啟用效能監控
+  evMonitorStarted: 效能監控已啟動，等待 Sinmai.exe
+  evMonitorStopped: 效能監控已停止
+  evMonitorError: "擷取異常：{message}"
+  evProcessStarted: "偵測到 Sinmai.exe 啟動（PID {pid}）"
+  evProcessExited: "Sinmai.exe 已結束（PID {pid}）"
+  evWindowForeground: "Sinmai 進入前景（{display} · {windowMode}）"
+  evWindowBackground: Sinmai 離開前景
+  evWindowBackgroundWithProc: "Sinmai 離開前景（目前前景：{proc}）"
+  evDisplayChanged: "顯示器變更：{display}"
+  evPresentModeChanged: "切換為 {mode}（{category}）"
+  evPresentModeGlitch: "短暫回退為 {mode}（{frames} 幀，約 {durationMs} ms）"
+  tearingOn: "允許撕裂：開"
+  tearingOff: "允許撕裂：關"

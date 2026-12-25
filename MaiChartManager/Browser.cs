@@ -9,6 +9,9 @@ public sealed partial class Browser : Form
 {
     private Uri? loopbackUrl;
     private double _currentZoomFactor = 1.0;
+    // 单实例工具窗口与缩放同步列表需跨主窗口重建共享，并记录绑定的后端地址以识别失效窗口
+    private static readonly Dictionary<string, (Form Form, Uri? BackendUrl)> _singletonWindows = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly List<Microsoft.Web.WebView2.WinForms.WebView2> _zoomSyncedChildWebViews = [];
     private static ILogger logger = AppMain.GetLogger<Browser>();
 
     private static bool IsRunningAsUwp()
@@ -24,6 +27,7 @@ public sealed partial class Browser : Form
         {
             this.loopbackUrl = new Uri(loopbackUrl);
             Text += $" ({StaticSettings.GamePath})";
+            CloseStaleSingletonWindows(this.loopbackUrl);
         }
         webView21.Source = new Uri("https://mcm.invalid/index.html");
         webView21.DefaultBackgroundColor = Color.Transparent;
@@ -86,6 +90,20 @@ public sealed partial class Browser : Form
     {
         _currentZoomFactor = CalculateZoomFactor();
         webView21.ZoomFactor = _currentZoomFactor;
+        // 同步已打开普通子窗口的缩放比例，避免与主窗口不一致
+        for (var i = _zoomSyncedChildWebViews.Count - 1; i >= 0; i--)
+        {
+            var child = _zoomSyncedChildWebViews[i];
+            if (child.IsDisposed)
+            {
+                _zoomSyncedChildWebViews.RemoveAt(i);
+                continue;
+            }
+            if (child.CoreWebView2 != null)
+            {
+                child.ZoomFactor = _currentZoomFactor;
+            }
+        }
     }
 
     private void webView21_CoreWebView2InitializationCompleted(object sender, CoreWebView2InitializationCompletedEventArgs e)
@@ -123,10 +141,33 @@ public sealed partial class Browser : Form
             Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true });
             return;
         }
+        var query = QueryHelpers.ParseQuery(targetUri.Query);
+        var singletonKey = query.TryGetValue("_mcmSingleton", out var singletonVal) && !string.IsNullOrWhiteSpace(singletonVal.ToString())
+            ? singletonVal.ToString()
+            : null;
+        if (singletonKey != null && _singletonWindows.TryGetValue(singletonKey, out var existing))
+        {
+            if (!existing.Form.IsDisposed && Equals(existing.BackendUrl, loopbackUrl))
+            {
+                // 同类工具窗口保持单实例，重复打开时直接恢复并置顶已有窗口
+                e.Handled = true;
+                if (existing.Form.WindowState == FormWindowState.Minimized)
+                    existing.Form.WindowState = FormWindowState.Normal;
+                existing.Form.Activate();
+                return;
+            }
+
+            // 后端重启/切换模式后旧子窗口仍指向已停止的服务，先关闭再重建
+            _singletonWindows.Remove(singletonKey);
+            if (!existing.Form.IsDisposed)
+                existing.Form.Close();
+        }
+
         var deferral = e.GetDeferral();
+        Form? form = null;
+        Microsoft.Web.WebView2.WinForms.WebView2? webView = null;
         try
         {
-            var query = QueryHelpers.ParseQuery(targetUri.Query);
             var customTitle = query.TryGetValue("_mcmTitle", out var titleVal) && !string.IsNullOrWhiteSpace(titleVal.ToString())
                 ? titleVal.ToString()
                 : null;
@@ -137,7 +178,7 @@ public sealed partial class Browser : Form
             var dpiScale = DeviceDpi / 96.0;
             var width = (int)((features.HasSize ? features.Width : 960) * dpiScale);
             var height = (int)((features.HasSize ? features.Height : 640) * dpiScale);
-            var form = new Form
+            form = new Form
             {
                 Text = customTitle ?? "MaiChartManager",
                 Icon = Icon,
@@ -147,55 +188,95 @@ public sealed partial class Browser : Form
                 Location = WebViewHelper.CalculatePosition(width, height),
                 WindowState = startMaximized ? FormWindowState.Maximized : FormWindowState.Normal,
             };
-            var webView = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill };
+            webView = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill };
             form.Controls.Add(webView);
-            form.Show();
-            await webView.EnsureCoreWebView2Async(webView21.CoreWebView2.Environment);
+
+            var trackedForm = form;
+            var trackedWebView = webView;
+            // 在异步初始化 WebView2 前先登记占位，防止快速重复点击创建多个单实例窗口
+            if (singletonKey != null)
+            {
+                _singletonWindows[singletonKey] = (trackedForm, loopbackUrl);
+            }
+            trackedForm.FormClosed += (_, _) =>
+            {
+                if (singletonKey != null && _singletonWindows.TryGetValue(singletonKey, out var tracked) && ReferenceEquals(tracked.Form, trackedForm))
+                {
+                    _singletonWindows.Remove(singletonKey);
+                }
+                _zoomSyncedChildWebViews.Remove(trackedWebView);
+                trackedWebView.Dispose();
+            };
+
+            trackedForm.Show();
+            await trackedWebView.EnsureCoreWebView2Async(webView21.CoreWebView2.Environment);
+            if (trackedForm.IsDisposed || trackedWebView.IsDisposed)
+                return;
+
             if (IsRunningAsUwp())
             {
-                webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
-                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+                trackedWebView.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                trackedWebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
             }
             if (isTouchTest)
             {
-                webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+                trackedWebView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
             }
-            WebViewHelper.SetupCoreWebView2(webView.CoreWebView2, loopbackUrl);
-            webView.CoreWebView2.PermissionRequested += WebViewHelper.OnPermissionRequested;
-            e.NewWindow = webView.CoreWebView2;
+            WebViewHelper.SetupCoreWebView2(trackedWebView.CoreWebView2, loopbackUrl);
+            trackedWebView.CoreWebView2.PermissionRequested += WebViewHelper.OnPermissionRequested;
+            e.NewWindow = trackedWebView.CoreWebView2;
             if (customTitle == null)
             {
-                webView.CoreWebView2.DocumentTitleChanged += (_, _) => form.Text = webView.CoreWebView2.DocumentTitle;
+                trackedWebView.CoreWebView2.DocumentTitleChanged += (_, _) => trackedForm.Text = trackedWebView.CoreWebView2.DocumentTitle;
             }
 
-            var prevBorderStyle = form.FormBorderStyle;
-            var prevWindowState = form.WindowState;
-            var prevBounds = form.Bounds;
-            webView.CoreWebView2.ContainsFullScreenElementChanged += (_, _) =>
+            var prevBorderStyle = trackedForm.FormBorderStyle;
+            var prevWindowState = trackedForm.WindowState;
+            var prevBounds = trackedForm.Bounds;
+            trackedWebView.CoreWebView2.ContainsFullScreenElementChanged += (_, _) =>
             {
-                if (webView.CoreWebView2.ContainsFullScreenElement)
+                if (trackedWebView.CoreWebView2.ContainsFullScreenElement)
                 {
-                    prevBorderStyle = form.FormBorderStyle;
-                    prevWindowState = form.WindowState;
-                    prevBounds = form.Bounds;
-                    if (form.WindowState == FormWindowState.Maximized)
-                        form.WindowState = FormWindowState.Normal;
-                    form.FormBorderStyle = FormBorderStyle.None;
-                    form.WindowState = FormWindowState.Maximized;
+                    prevBorderStyle = trackedForm.FormBorderStyle;
+                    prevWindowState = trackedForm.WindowState;
+                    prevBounds = trackedForm.Bounds;
+                    if (trackedForm.WindowState == FormWindowState.Maximized)
+                        trackedForm.WindowState = FormWindowState.Normal;
+                    trackedForm.FormBorderStyle = FormBorderStyle.None;
+                    trackedForm.WindowState = FormWindowState.Maximized;
                 }
                 else
                 {
-                    form.FormBorderStyle = prevBorderStyle;
-                    form.WindowState = prevWindowState;
+                    trackedForm.FormBorderStyle = prevBorderStyle;
+                    trackedForm.WindowState = prevWindowState;
                     if (prevWindowState == FormWindowState.Normal)
-                        form.Bounds = prevBounds;
+                        trackedForm.Bounds = prevBounds;
                 }
             };
 
-            form.FormClosed += (_, _) => webView.Dispose();
-            webView.ZoomFactor = isTouchTest
+            trackedWebView.ZoomFactor = isTouchTest
                 ? 1.0
                 : _currentZoomFactor;
+            if (!isTouchTest)
+            {
+                _zoomSyncedChildWebViews.Add(trackedWebView);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "打开子窗口失败");
+            if (singletonKey != null && form != null && _singletonWindows.TryGetValue(singletonKey, out var tracked) && ReferenceEquals(tracked.Form, form))
+            {
+                _singletonWindows.Remove(singletonKey);
+            }
+            if (webView != null)
+            {
+                _zoomSyncedChildWebViews.Remove(webView);
+            }
+            if (form != null && !form.IsDisposed)
+            {
+                form.Close();
+            }
         }
         finally
         {
@@ -257,9 +338,32 @@ public sealed partial class Browser : Form
         AppLifecycleManager.CheckShouldExit();
     }
 
+    private static void CloseStaleSingletonWindows(Uri? currentBackendUrl)
+    {
+        List<(string Key, Form Form)>? stale = null;
+        foreach (var (key, entry) in _singletonWindows)
+        {
+            if (!Equals(entry.BackendUrl, currentBackendUrl))
+            {
+                stale ??= [];
+                stale.Add((key, entry.Form));
+            }
+        }
+        if (stale == null) return;
+
+        foreach (var (key, form) in stale)
+        {
+            _singletonWindows.Remove(key);
+            if (!form.IsDisposed)
+                form.Close();
+        }
+    }
+
     public async void InjectBackendUrl(string url)
     {
-        loopbackUrl = new Uri(url);
+        var newUri = new Uri(url);
+        loopbackUrl = newUri;
+        CloseStaleSingletonWindows(newUri);
         Text = $"MaiChartManager ({StaticSettings.GamePath})";
         await webView21.EnsureCoreWebView2Async();
         // 为后续文档创建注入 backendUrl（导航刷新时生效）

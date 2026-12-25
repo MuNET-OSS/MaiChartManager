@@ -1,10 +1,16 @@
 import api from '@/client/api';
 import { LicenseStatus } from '@/client/apiGen';
 import { addToast } from '@munet/ui';
-import { defineComponent, ref } from 'vue';
+import { defineComponent, onMounted, ref } from 'vue';
 import ImageToAbModal from '@/views/Tools/ImageToAbModal';
 import PvConvertDropMenu from '@/views/Tools/PvConvertDropMenu';
 import ResourceJunctionModal from '@/views/Tools/ResourceJunctionModal';
+import {
+  enablePresentMonitor,
+  openPresentMonitorWindow,
+  presentMonitorStatus,
+  refreshPresentMonitorStatus,
+} from '@/store/presentMonitor';
 import { showNeedPurchaseDialog, version } from '@/store/refs';
 import { openWindow } from '@/utils/openWindow';
 import { openTouchTest } from '@/utils/openTouchTest';
@@ -22,6 +28,20 @@ export default defineComponent({
     const imageToAbRef = ref<{ trigger: () => void }>();
     const resourceJunctionRef = ref<{ trigger: () => void }>();
     const { t } = useI18n();
+
+    onMounted(() => {
+      if (presentMonitorStatus.value == null) {
+        void refreshPresentMonitorStatus();
+      }
+    });
+
+    const openPresentMonitor = async () => {
+      if (!presentMonitorStatus.value?.running) {
+        const started = await enablePresentMonitor(t);
+        if (!started) return;
+      }
+      openPresentMonitorWindow(t('presentMonitor.title'));
+    };
 
     // 开场视频要把上传的视频重新编码，属于付费功能；在打开工具时统一校验，
     // 工具内部就不再逐个接口判断了
@@ -77,6 +97,11 @@ export default defineComponent({
         labelKey: 'tools.touchTest.label',
         action: () => openTouchTest(t('tools.touchTest.label')),
       },
+      {
+        icon: 'i-mdi-speedometer',
+        labelKey: 'tools.presentMonitor.label',
+        action: openPresentMonitor,
+      },
     ];
 
     const renderToolCard = (tool: ToolCard) => (
@@ -106,6 +131,7 @@ export default defineComponent({
           {renderToolCard(tools[2])}
           {renderToolCard(tools[3])}
           {renderToolCard(tools[4])}
+          {presentMonitorStatus.value?.available && renderToolCard(tools[5])}
         </div>
         <ImageToAbModal ref={imageToAbRef as any} />
         <ResourceJunctionModal ref={resourceJunctionRef as any} />

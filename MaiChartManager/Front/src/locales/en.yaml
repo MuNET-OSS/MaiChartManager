@@ -553,6 +553,8 @@ tools:
   title: Tools
   touchTest:
     label: Hardware Test
+  presentMonitor:
+    label: Present Monitor
   audioConvert: Audio Convert (ACB + AWB)
   videoConvert: Video Convert (DAT)
   converting: Converting...
@@ -820,3 +822,62 @@ statusBar:
   warnPdxDriver: PDX device is not using the WinUSB driver
   warnPdxDriverShort: Not using WinUSB
   clickToOpenTouchTestHint: Click the hardware area on the status bar to open Touch Test directly
+presentMonitor:
+  title: Present Monitor
+  enable: Start Monitor
+  showMonitor: Show Present Monitor
+  stop: Stop Monitor
+  clearEvents: Clear Log
+  startFailed: "Failed to start monitor: {error}"
+  win26h2Title: Windows 11 26H2 Compatibility Notice
+  win26h2Content: "Your system is running Windows 11 26H2 (Build {build}). PresentMon may not capture presentation mode data on this build."
+  tryAnyway: Try Anyway
+  statusLabel: Status
+  processLabel: Sinmai Process
+  currentMode: Present Mode
+  foregroundDirectRatio: Foreground Direct Ratio
+  frameRate: FPS / Frame Time
+  display: Display
+  recentEvents: Recent Events
+  none: None
+  unknown: Unknown
+  stateStopped: Stopped
+  stateStarting: Starting
+  stateWaiting: Waiting for Sinmai
+  stateBackground: Sinmai in Background
+  stateHardwareDirect: Direct
+  stateDwmComposed: DWM Composed
+  inForeground: Foreground
+  inBackground: Background
+  sinmaiNotRunning: Sinmai not running
+  noForegroundData: No foreground samples yet
+  displayLabel: "Display {index}"
+  orientationLandscape: "Landscape {deg}°"
+  orientationPortrait: "Portrait {deg}°"
+  windowModeFullscreen: Borderless Fullscreen
+  windowModeWindowed: Windowed
+  windowModeMinimized: Minimized
+  windowModeUnknown: Unknown Window Mode
+  categoryDirect: Hardware Direct
+  categoryComposed: DWM Composed
+  filterAll: All
+  kindMonitor: Monitor
+  kindProcess: Process
+  kindWindow: Window
+  kindDisplay: Display
+  kindPresentMode: Present
+  emptyRunning: Monitoring active, waiting for events
+  emptyStopped: Present monitor is not running
+  evMonitorStarted: Monitor started, waiting for Sinmai.exe
+  evMonitorStopped: Monitor stopped
+  evMonitorError: "Capture error: {message}"
+  evProcessStarted: "Detected Sinmai.exe started (PID {pid})"
+  evProcessExited: "Sinmai.exe exited (PID {pid})"
+  evWindowForeground: "Sinmai moved to foreground ({display} · {windowMode})"
+  evWindowBackground: Sinmai moved to background
+  evWindowBackgroundWithProc: "Sinmai moved to background (foreground: {proc})"
+  evDisplayChanged: "Display changed: {display}"
+  evPresentModeChanged: "Switched to {mode} ({category})"
+  evPresentModeGlitch: "Brief fallback to {mode} ({frames} frames, ~{durationMs} ms)"
+  tearingOn: "Tearing: On"
+  tearingOff: "Tearing: Off"
