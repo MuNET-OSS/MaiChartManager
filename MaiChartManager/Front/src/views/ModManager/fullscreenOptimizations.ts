@@ -6,6 +6,7 @@ export const exclusiveFullscreenProxyModal = ref<'rename' | 'reinstall' | null>(
 
 const optimisticDisabled = ref<boolean | null>(null);
 let pendingTarget: boolean | null = null;
+let pendingErrorContext = '';
 let isSyncing = false;
 
 export const isFullscreenOptimizationsDisabled = computed(
@@ -29,26 +30,44 @@ export const maybePromptExclusiveFullscreenProxy = () => {
 export const setFullscreenOptimizationsDisabled = async (disabled: boolean, errorContext: string) => {
   optimisticDisabled.value = disabled;
   pendingTarget = disabled;
+  pendingErrorContext = errorContext;
   if (isSyncing) return;
 
   isSyncing = true;
   try {
     while (pendingTarget !== null) {
       const next = pendingTarget;
+      const nextErrorContext = pendingErrorContext;
       pendingTarget = null;
-      const result = (await api.SetDisableFullscreenOptimizations({ disabled: next })).data;
-      if (modInfo.value) {
-        modInfo.value = {
-          ...modInfo.value,
-          isFullscreenOptimizationsDisabled: result,
-        };
+      try {
+        const result = (await api.SetDisableFullscreenOptimizations({ disabled: next })).data;
+        if (modInfo.value) {
+          modInfo.value = {
+            ...modInfo.value,
+            isFullscreenOptimizationsDisabled: result,
+          };
+        }
+      } catch (e) {
+        if (pendingTarget === null) {
+          optimisticDisabled.value = null;
+        }
+        let refreshed = false;
+        try {
+          await updateModInfo();
+          refreshed = true;
+        } catch {}
+        globalCapture(e, nextErrorContext);
+        // 刷新成功后，若真实状态已与待同步目标一致则不再重复发请求
+        if (
+          refreshed
+          && pendingTarget !== null
+          && modInfo.value
+          && Boolean(modInfo.value.isFullscreenOptimizationsDisabled) === pendingTarget
+        ) {
+          pendingTarget = null;
+        }
       }
     }
-  } catch (e) {
-    pendingTarget = null;
-    optimisticDisabled.value = null;
-    await updateModInfo().catch(() => {});
-    globalCapture(e, errorContext);
   } finally {
     isSyncing = false;
     optimisticDisabled.value = null;
