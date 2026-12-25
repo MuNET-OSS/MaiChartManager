@@ -137,6 +137,12 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                     }
                 }
             }
+            catch (OperationCanceledException) when (sessionCt.IsCancellationRequested)
+            {
+                // 主动调用 StopAsync 取消启动时静默结束，不写入误导性的采集错误
+                await CleanupSessionInternalAsync();
+                return new PresentMonitorStartResultDto(Started: false, AlreadyRunning: false, Cancelled: true, Error: null);
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "启动性能监控失败");
@@ -251,6 +257,8 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         }
         catch (OperationCanceledException)
         {
+            if (sessionCt.IsCancellationRequested)
+                return new PresentMonitorStartResultDto(Started: false, AlreadyRunning: false, Cancelled: true, Error: null);
             return new PresentMonitorStartResultDto(false, false, false, "Timed out waiting for elevated worker connection");
         }
 
@@ -308,11 +316,15 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         try
         {
             var err = await waitReadyTcs.Task.WaitAsync(timeoutCts.Token);
+            if (sessionCt.IsCancellationRequested)
+                return new PresentMonitorStartResultDto(Started: false, AlreadyRunning: false, Cancelled: true, Error: null);
             if (err != null)
                 return new PresentMonitorStartResultDto(false, false, false, err);
         }
         catch (OperationCanceledException)
         {
+            if (sessionCt.IsCancellationRequested)
+                return new PresentMonitorStartResultDto(Started: false, AlreadyRunning: false, Cancelled: true, Error: null);
             return new PresentMonitorStartResultDto(false, false, false, "Timed out waiting for PresentMon initialization");
         }
 
