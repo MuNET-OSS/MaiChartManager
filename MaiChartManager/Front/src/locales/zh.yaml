@@ -512,6 +512,9 @@ tools:
     label: 手台 / 机台测试
   presentMonitor:
     label: 性能监控
+  assetBundleViewer:
+    label: AssetBundle 查看器
+    launchFailed: 无法启动 AssetBundle 查看器
   audioConvert: 音频转换（ACB + AWB）
   videoConvert: 视频转换（DAT）
   converting: 正在转换…

@@ -1287,6 +1287,20 @@ export class Api<
     /**
      * No description
      *
+     * @tags AssetBundleViewer
+     * @name LaunchAssetBundleViewer
+     * @request POST:/MaiChartManagerServlet/LaunchAssetBundleViewerApi
+     */
+    LaunchAssetBundleViewer: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/LaunchAssetBundleViewerApi`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
      * @tags AssetDir
      * @name CreateAssetDir
      * @request POST:/MaiChartManagerServlet/CreateAssetDirApi

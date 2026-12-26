@@ -1,4 +1,4 @@
-import api from '@/client/api';
+import api, { isLocalHost } from '@/client/api';
 import { LicenseStatus } from '@/client/apiGen';
 import { addToast } from '@munet/ui';
 import { defineComponent, onMounted, ref } from 'vue';
@@ -71,6 +71,23 @@ export default defineComponent({
       }
     };
 
+    const handleLaunchAssetBundleViewer = async () => {
+      try {
+        const res = await api.LaunchAssetBundleViewer();
+        if (res.status !== 200) {
+          addToast({ message: t('tools.assetBundleViewer.launchFailed'), type: 'error' });
+        }
+      } catch {
+        addToast({ message: t('tools.assetBundleViewer.launchFailed'), type: 'error' });
+      }
+    };
+
+    const assetBundleViewerTool: ToolCard = {
+      icon: 'i-mdi-archive-eye',
+      labelKey: 'tools.assetBundleViewer.label',
+      action: handleLaunchAssetBundleViewer,
+    };
+
     const tools: ToolCard[] = [
       {
         icon: 'i-mdi-music-note',
@@ -128,6 +145,7 @@ export default defineComponent({
           {renderToolCard(tools[0])}
           <PvConvertDropMenu />
           {renderToolCard(tools[1])}
+          {isLocalHost && renderToolCard(assetBundleViewerTool)}
           {renderToolCard(tools[2])}
           {renderToolCard(tools[3])}
           {renderToolCard(tools[4])}

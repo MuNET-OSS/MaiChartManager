@@ -518,6 +518,9 @@ tools:
     label: 手台 / 機台測試
   presentMonitor:
     label: 效能監控
+  assetBundleViewer:
+    label: AssetBundle 檢視器
+    launchFailed: 無法啟動 AssetBundle 檢視器
   audioConvert: 音訊轉換（ACB + AWB）
   videoConvert: 影片轉換（DAT）
   converting: 正在轉換…
