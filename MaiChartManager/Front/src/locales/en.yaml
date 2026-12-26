@@ -555,6 +555,9 @@ tools:
     label: Hardware Test
   presentMonitor:
     label: Present Monitor
+  assetBundleViewer:
+    label: AssetBundle Viewer
+    launchFailed: Failed to launch AssetBundle Viewer
   audioConvert: Audio Convert (ACB + AWB)
   videoConvert: Video Convert (DAT)
   converting: Converting...
