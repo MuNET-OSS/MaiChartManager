@@ -1,11 +1,12 @@
 import type { AquaMaiConfigBackupDto } from '@/client/apiGen';
-import type {
-  AquaMaiConfigEntry,
-  AquaMaiConfigSection,
-  ConfigDto,
-  ConfigValue,
-  EntryState,
-  SectionState,
+import {
+  areConfigValuesEqual,
+  type AquaMaiConfigEntry,
+  type AquaMaiConfigSection,
+  type ConfigDto,
+  type ConfigValue,
+  type EntryState,
+  type SectionState,
 } from '@aquamai/config-editor';
 import { toConfigValue } from './editorAdapter';
 
@@ -131,7 +132,7 @@ export const computeBackupDiff = (backup: NormalizedBackup, config: ConfigDto): 
         }
         const backupValue = backupEnabled ? getBackupEntryValue(backup, entry.path, entryState) : entryState.defaultValue;
         const currentValue = currentEnabled ? entryState.value : entryState.defaultValue;
-        if (backupValue !== currentValue) {
+        if (!areConfigValuesEqual(backupValue, currentValue)) {
           entryDiffs.push({
             key: `entry:${entry.path}`,
             entry,
