@@ -99,8 +99,8 @@
         DisplayName="AssetBundle Viewer"
         Description="Unity AssetBundle Viewer"
         BackgroundColor="transparent"
-        Square150x150Logo="Square150x150Logo.png"
-        Square44x44Logo="Square44x44Logo.png">
+        Square150x150Logo="ABV_Square150x150Logo.png"
+        Square44x44Logo="ABV_Square44x44Logo.png">
       </uap:VisualElements>
 
       <Extensions>

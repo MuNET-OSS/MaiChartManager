@@ -194,9 +194,8 @@ EOF
     "$pkgdir/usr/share/mime/packages/unity-assetbundle.xml"
   install -Dm644 "$root/AssetBundleViewer/packaging/linux/unity-assetbundle.thumbnailer" \
     "$pkgdir/usr/share/thumbnailers/unity-assetbundle.thumbnailer"
-  sed "s/^Icon=.*/Icon=$pkgname/" \
-    "$root/AssetBundleViewer/packaging/linux/asset-bundle-viewer.desktop" \
-    > "$srcdir/asset-bundle-viewer.desktop"
-  install -Dm644 "$srcdir/asset-bundle-viewer.desktop" \
+  install -Dm644 "$root/Packaging/Base/ABV_Square44x44Logo.targetsize-256.png" \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/asset-bundle-viewer.png"
+  install -Dm644 "$root/AssetBundleViewer/packaging/linux/asset-bundle-viewer.desktop" \
     "$pkgdir/usr/share/applications/asset-bundle-viewer.desktop"
 }
