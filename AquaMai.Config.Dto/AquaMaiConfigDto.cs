@@ -163,7 +163,7 @@ public static class AquaMaiConfigDto
             })
             .ToArray();
 
-        if (entryFields.Length > 0 && elemType.GetConstructor(Type.EmptyTypes) is not null)
+        if (entryFields.Length > 0 && (elemType.IsValueType || elemType.GetConstructor(Type.EmptyTypes) is not null))
         {
             var defaultItem = Activator.CreateInstance(elemType);
             return new ArrayElement(

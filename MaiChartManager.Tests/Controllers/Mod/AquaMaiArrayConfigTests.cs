@@ -6,10 +6,22 @@ using AquaMai.Config.Interfaces;
 
 namespace MaiChartManager.Tests.Controllers.Mod;
 
+public sealed class EnvFileFactAttribute : FactAttribute
+{
+    public EnvFileFactAttribute(string envVarName)
+    {
+        var path = Environment.GetEnvironmentVariable(envVarName);
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            Skip = $"Set {envVarName} to an existing AquaMai.dll path to run this integration test.";
+        }
+    }
+}
+
 public class AquaMaiArrayConfigTests
 {
-    private const string AquaMaiV2DllPath = "/home/clansty/Projects/MuNET/AquaMai-key-command/Output/AquaMai.dll";
-    private const string AquaMaiV1DllPath = "/home/clansty/Projects/MuNET/AquaMai/Output/AquaMai.dll";
+    private const string EnvV2Dll = "AQUAMAI_V2_DLL";
+    private const string EnvV1Dll = "AQUAMAI_V1_DLL";
 
     [Theory]
     [InlineData("1.1", true)]
@@ -28,11 +40,62 @@ public class AquaMaiArrayConfigTests
     }
 
     [Fact]
+    public void From_BuildsArrayElementForClassStructAndScalarArrays()
+    {
+        var config = new FakeConfig(
+            new FakeSection("Test.Arrays",
+            [
+                new FakeEntry("Test.Arrays.ClassItems", "ClassItems", typeof(SampleClassItem[])),
+                new FakeEntry("Test.Arrays.StructItems", "StructItems", typeof(SampleStructItem[])),
+                new FakeEntry("Test.Arrays.Tags", "Tags", typeof(string[])),
+                new FakeEntry("Test.Arrays.Ports", "Ports", typeof(int[])),
+            ]));
+
+        var dto = AquaMaiConfigDto.From(config, null);
+        var section = Assert.Single(dto.Sections);
+
+        var classEntry = Assert.Single(section.Entries, e => e.Name == "ClassItems");
+        Assert.NotNull(classEntry.ArrayElement?.Fields);
+        Assert.Equal(["Name", "URLValue"], classEntry.ArrayElement!.Fields!.Select(f => f.Name).ToArray());
+        Assert.True(classEntry.ArrayElement.DefaultValue.TryGetProperty("urlValue", out _));
+
+        // 值类型 struct 没有显式无参构造函数，也必须识别为结构体数组
+        var structEntry = Assert.Single(section.Entries, e => e.Name == "StructItems");
+        Assert.NotNull(structEntry.ArrayElement?.Fields);
+        Assert.Equal(["Code", "Enabled"], structEntry.ArrayElement!.Fields!.Select(f => f.Name).ToArray());
+
+        var deserializedStruct = (SampleStructItem[])AquaMaiConfigDto.DeserializeValue(
+            JsonDocument.Parse("""[{"code": 42, "enabled": true}]""").RootElement,
+            typeof(SampleStructItem[]))!;
+        Assert.Single(deserializedStruct);
+        Assert.Equal(42, deserializedStruct[0].code);
+        Assert.True(deserializedStruct[0].enabled);
+
+        var deserializedClass = (SampleClassItem[])AquaMaiConfigDto.DeserializeValue(
+            JsonDocument.Parse("""[{"name": "a", "urlValue": "https://example.com"}]""").RootElement,
+            typeof(SampleClassItem[]))!;
+        Assert.Single(deserializedClass);
+        Assert.Equal("https://example.com", deserializedClass[0].URLValue);
+
+        Assert.True(AquaMaiConfigDto.AreValuesEqual(new[] { "a", "b" }, new[] { "a", "b" }));
+        Assert.False(AquaMaiConfigDto.AreValuesEqual(new[] { "a", "b" }, new[] { "b", "a" }));
+
+        var tagsEntry = Assert.Single(section.Entries, e => e.Name == "Tags");
+        Assert.NotNull(tagsEntry.ArrayElement);
+        Assert.Null(tagsEntry.ArrayElement!.Fields);
+        Assert.Equal("", tagsEntry.ArrayElement.DefaultValue.GetString());
+
+        var portsEntry = Assert.Single(section.Entries, e => e.Name == "Ports");
+        Assert.NotNull(portsEntry.ArrayElement);
+        Assert.Null(portsEntry.ArrayElement!.Fields);
+        Assert.Equal(0, portsEntry.ArrayElement.DefaultValue.GetInt32());
+    }
+
+    [EnvFileFact(EnvV2Dll)]
     public void V2_KeyCommand_DtoAndRoundTrip()
     {
-        Assert.True(File.Exists(AquaMaiV2DllPath), $"Missing built AquaMai 2.0 DLL at {AquaMaiV2DllPath}");
-
-        var configInterface = HeadlessConfigLoader.LoadFromPacked(AquaMaiV2DllPath);
+        var dllPath = Environment.GetEnvironmentVariable(EnvV2Dll)!;
+        var configInterface = HeadlessConfigLoader.LoadFromPacked(dllPath);
         Assert.Equal("2.0", configInterface.ApiVersion);
         Assert.True(AquaMaiConfigDto.IsSupportedApiVersion(configInterface.ApiVersion));
 
@@ -125,10 +188,11 @@ public class AquaMaiArrayConfigTests
         Assert.Contains("MissingIntermediateInTomlTableArraySpecException", (ex.InnerException ?? ex).GetType().FullName);
     }
 
-    [Fact]
+    [EnvFileFact(EnvV2Dll)]
     public void V2_ScalarArrays_ParseAndSerializeRoundTrip()
     {
-        var configInterface = HeadlessConfigLoader.LoadFromPacked(AquaMaiV2DllPath);
+        var dllPath = Environment.GetEnvironmentVariable(EnvV2Dll)!;
+        var configInterface = HeadlessConfigLoader.LoadFromPacked(dllPath);
         var view = configInterface.CreateConfigView("""
         Names = ["alpha", "beta \"2\"", "中文"]
         Ports = [80, 443, 8080]
@@ -166,18 +230,134 @@ public class AquaMaiArrayConfigTests
         Assert.Equal(names, names2);
     }
 
-    [Fact]
+    [EnvFileFact(EnvV1Dll)]
     public void V1_1_Dll_StillSupportedByNewLoader()
     {
-        if (!File.Exists(AquaMaiV1DllPath))
-        {
-            return;
-        }
-
-        var configInterface = HeadlessConfigLoader.LoadFromPacked(AquaMaiV1DllPath);
+        var dllPath = Environment.GetEnvironmentVariable(EnvV1Dll)!;
+        var configInterface = HeadlessConfigLoader.LoadFromPacked(dllPath);
         Assert.True(AquaMaiConfigDto.IsSupportedApiVersion(configInterface.ApiVersion));
         var config = configInterface.CreateConfig();
         var dto = AquaMaiConfigDto.From(config, null);
         Assert.NotEmpty(dto.Sections);
+    }
+
+    [AttributeUsage(AttributeTargets.Field)]
+    private sealed class FakeConfigEntryAttribute(string nameZh) : Attribute, IConfigEntryAttribute
+    {
+        public IConfigComment Comment { get; } = new FakeComment(nameZh);
+        public bool HideWhenDefault => false;
+    }
+
+    private sealed class FakeComment(string nameZh) : IConfigComment
+    {
+        public string CommentEn { get; init; } = "";
+        public string CommentZh { get; init; } = "";
+        public string NameZh { get; } = nameZh;
+        public string GetLocalized(string lang) => lang == "zh" ? CommentZh : CommentEn;
+    }
+
+    private sealed class FakeSectionAttribute : IConfigSectionAttribute
+    {
+        public IConfigComment Comment { get; } = new FakeComment("测试");
+        public bool ExampleHidden => false;
+        public bool DefaultOn => false;
+        public bool AlwaysEnabled => false;
+    }
+
+    public sealed class SampleClassItem
+    {
+        [FakeConfigEntry("名称")]
+        public string name = "";
+
+        [FakeConfigEntry("地址")]
+        public string URLValue = "";
+    }
+
+    public struct SampleStructItem
+    {
+        [FakeConfigEntry("代码")]
+        public int code;
+
+        [FakeConfigEntry("启用")]
+        public bool enabled;
+    }
+
+    private sealed class FakeField(string name, Type fieldType) : IReflectionField
+    {
+        public string Name { get; } = name;
+        public Type FieldType { get; } = fieldType;
+        public T GetCustomAttribute<T>() where T : Attribute => throw new NotSupportedException();
+        public object GetValue(object objIsNull) => throw new NotSupportedException();
+        public void SetValue(object objIsNull, object value) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeType(string fullName) : IReflectionType
+    {
+        public string FullName { get; } = fullName;
+        public string Namespace => "AquaMai.Mods.Test";
+        public T GetCustomAttribute<T>() where T : Attribute => throw new NotSupportedException();
+        public IReflectionField[] GetFields(BindingFlags bindingAttr) => [];
+    }
+
+    private sealed class FakeEntry(string path, string name, Type fieldType) : IReflectionManager.IEntry
+    {
+        public string Path { get; } = path;
+        public string Name { get; } = name;
+        public IReflectionField Field { get; } = new FakeField(name, fieldType);
+        public IConfigEntryAttribute Attribute { get; init; } = new FakeConfigEntryAttribute(name);
+    }
+
+    private sealed class FakeSection(string path, List<IReflectionManager.IEntry> entries) : IReflectionManager.ISection
+    {
+        public string Path { get; } = path;
+        public IReflectionType Type { get; } = new FakeType(path);
+        public List<IReflectionManager.IEntry> Entries { get; } = entries;
+        public IConfigSectionAttribute Attribute { get; init; } = new FakeSectionAttribute();
+    }
+
+    private sealed class FakeEntryState(object defaultValue) : IConfig.IEntryState
+    {
+        public bool IsDefault => true;
+        public object DefaultValue { get; } = defaultValue;
+        public object Value { get; set; } = defaultValue;
+    }
+
+    private sealed class FakeSectionState : IConfig.ISectionState
+    {
+        public bool IsDefault { get; set; } = true;
+        public bool DefaultEnabled => false;
+        public bool Enabled { get; set; }
+    }
+
+    private sealed class FakeReflectionManager(IEnumerable<IReflectionManager.ISection> sections) : IReflectionManager
+    {
+        private readonly List<IReflectionManager.ISection> _sections = sections.ToList();
+        public IEnumerable<IReflectionManager.ISection> Sections => _sections;
+        public IEnumerable<IReflectionManager.IEntry> Entries => _sections.SelectMany(s => s.Entries);
+        public bool ContainsSection(string path) => _sections.Any(s => s.Path == path);
+        public bool TryGetSection(string path, out IReflectionManager.ISection section) => throw new NotSupportedException();
+        public bool TryGetSection(Type type, out IReflectionManager.ISection section) => throw new NotSupportedException();
+        public IReflectionManager.ISection GetSection(string path) => _sections.Single(s => s.Path == path);
+        public IReflectionManager.ISection GetSection(Type type) => throw new NotSupportedException();
+        public bool ContainsEntry(string path) => Entries.Any(e => e.Path == path);
+        public bool TryGetEntry(string path, out IReflectionManager.IEntry entry) => throw new NotSupportedException();
+        public IReflectionManager.IEntry GetEntry(string path) => Entries.Single(e => e.Path == path);
+    }
+
+    private sealed class FakeConfig(params IReflectionManager.ISection[] sections) : IConfig
+    {
+        private readonly Dictionary<string, IConfig.ISectionState> _sectionStates =
+            sections.ToDictionary(s => s.Path, _ => (IConfig.ISectionState)new FakeSectionState());
+        private readonly Dictionary<string, IConfig.IEntryState> _entryStates =
+            sections.SelectMany(s => s.Entries).ToDictionary(
+                e => e.Path,
+                e => (IConfig.IEntryState)new FakeEntryState(Array.CreateInstance(e.Field.FieldType.GetElementType()!, 0)));
+
+        public IReflectionManager ReflectionManager { get; } = new FakeReflectionManager(sections);
+        public IConfig.ISectionState GetSectionState(IReflectionManager.ISection section) => _sectionStates[section.Path];
+        public IConfig.ISectionState GetSectionState(Type type) => throw new NotSupportedException();
+        public void SetSectionEnabled(IReflectionManager.ISection section, bool enabled) => _sectionStates[section.Path].Enabled = enabled;
+        public IConfig.IEntryState GetEntryState(IReflectionManager.IEntry entry) => _entryStates[entry.Path];
+        public void SetEntryValue(IReflectionManager.IEntry entry, object value) => _entryStates[entry.Path].Value = value;
     }
 }

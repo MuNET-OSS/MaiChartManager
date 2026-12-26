@@ -90,6 +90,25 @@ export const areConfigValuesEqual = (a: ConfigValue, b: ConfigValue): boolean =>
   return false;
 };
 
-// 与后端 JsonNamingPolicy.CamelCase 保持一致
-export const toJsonFieldName = (pascalName: string): string =>
-  pascalName.length === 0 ? pascalName : pascalName[0]!.toLowerCase() + pascalName.slice(1);
+// 复刻 .NET JsonNamingPolicy.CamelCase 的连续大写缩写规则（如 URLValue → urlValue）
+export const toJsonFieldName = (pascalName: string): string => {
+  const isUpper = (char: string) => char !== char.toLowerCase() && char === char.toUpperCase();
+  if (pascalName.length === 0 || !isUpper(pascalName[0]!)) {
+    return pascalName;
+  }
+  const chars = pascalName.split('');
+  for (let i = 0; i < chars.length; i += 1) {
+    if (i === 1 && !isUpper(chars[i]!)) {
+      break;
+    }
+    const hasNext = i + 1 < chars.length;
+    if (i > 0 && hasNext && !isUpper(chars[i + 1]!)) {
+      if (chars[i + 1] === ' ') {
+        chars[i] = chars[i]!.toLowerCase();
+      }
+      break;
+    }
+    chars[i] = chars[i]!.toLowerCase();
+  }
+  return chars.join('');
+};

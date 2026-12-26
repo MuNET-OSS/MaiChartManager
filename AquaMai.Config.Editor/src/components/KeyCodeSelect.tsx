@@ -7,11 +7,11 @@ import {
   stopKeyRecording,
   type KeyBindingKind,
 } from '../keyRecording';
-import type { ConfigValue } from '../types';
+import type { ConfigScalarValue } from '../types';
 
 export const KeyCodeSelect = defineComponent({
   props: {
-    value: { type: [String, Number, Boolean] as PropType<ConfigValue>, default: undefined },
+    value: { type: [String, Number, Boolean] as PropType<ConfigScalarValue>, default: undefined },
     options: { type: Array as PropType<SelectOption[]>, required: true },
     kind: { type: String as PropType<KeyBindingKind>, required: true },
     // 受控录制高亮态（例如 GameSystem.KeyMap 顺次连录时高亮当前槽位）
