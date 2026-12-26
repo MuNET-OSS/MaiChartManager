@@ -1,6 +1,4 @@
-﻿using System.Text.Json;
-using System.Text.Json.Serialization;
-using AquaMai.Config.Dto;
+﻿using AquaMai.Config.Dto;
 using AquaMai.Config.HeadlessLoader;
 using AquaMai.Config.Interfaces;
 using MaiChartManager.Utils;
@@ -48,8 +46,6 @@ public class ConfigurationController : ControllerBase
     public async Task SetAquaMaiConfig(AquaMaiConfigDto.ConfigSave config)
     {
         var dllPath = await modConfigService.GetAquaMaiDllPath();
-        var jsonOptions = new JsonSerializerOptions();
-        jsonOptions.Converters.Add(new JsonStringEnumConverter());
 
         var configInterface = HeadlessConfigLoader.LoadFromPacked(dllPath);
         modConfigService.CheckConfigApiVersion(configInterface);
@@ -70,8 +66,9 @@ public class ConfigurationController : ControllerBase
             {
                 var newEntryState = config.EntryStates[entry.Path];
                 var oldEntryState = configEdit.GetEntryState(entry);
-                var newEntryValue = newEntryState.Value.Deserialize(entry.Field.FieldType, jsonOptions);
-                if (!oldEntryState.Value.Equals(newEntryValue))
+                var newEntryValue = AquaMaiConfigDto.DeserializeValue(newEntryState.Value, entry.Field.FieldType)
+                    ?? throw new InvalidOperationException($"配置项 {entry.Path} 的值不能为空");
+                if (!AquaMaiConfigDto.AreValuesEqual(oldEntryState.Value, newEntryValue))
                 {
                     configEdit.SetEntryValue(entry, newEntryValue);
                 }
