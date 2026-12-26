@@ -5,7 +5,12 @@ on:
     branches: [ "main" ]
     paths-ignore:
       - '**.md'
+  pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-frontend:
@@ -44,6 +49,7 @@ jobs:
       with:
         name: wwwroot
         path: MaiChartManager/wwwroot
+        retention-days: 1
 
   build-editor-web:
     name: Build AquaMai Config Editor (standalone web)
@@ -84,41 +90,40 @@ jobs:
         name: aquamai-config-editor
         path: AquaMai.Config.Editor/dist
 
-  build:
-    name: Build
-    runs-on: self-hosted
+  build-windows:
+    name: Build Windows (Unsigned)
+    runs-on: windows-latest
     needs: build-frontend
-    
+    timeout-minutes: 45
+
     steps:
     - run: git config --global core.longPaths true
     - name: Checkout
       uses: actions/checkout@v4
       with:
         fetch-depth: 0
+        fetch-tags: true
         submodules: recursive
 
-    - name: Checkout Assets
-      uses: clansty/checkout@main
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
       with:
-        repository: MuNET-OSS/AquaMai-Build-Assets
-        token: ${{ secrets.BUILD_ASSETS_PAT }}
-        path: build-assets
-        max-attempts: 50
-        min-retry-interval: 1
-        max-retry-interval: 5
+        dotnet-version: '10.0.x'
 
-    - name: Copy Assets
-      shell: powershell
-      run: |
-        Write-Host "Copying assets..."
-        Copy-Item -Path "build-assets/SDEZ/*" -Destination "AquaMai/Libs/" -Recurse -Force
+    - name: Setup Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
 
-    - name: Setup Nuget
-      run: |
-        dotnet nuget list source
-        if (-not (dotnet nuget list source | Select-String "nuget.org")) {
-            dotnet nuget add source https://api.nuget.org/v3/index.json -n nuget.org
-        }
+    - name: Cache Cargo build artifacts
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: AssetBundleViewer
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: nuget-win-${{ hashFiles('**/*.csproj') }}
+        restore-keys: nuget-win-
 
     - name: Download wwwroot
       uses: actions/download-artifact@v4
@@ -126,10 +131,64 @@ jobs:
         name: wwwroot
         path: MaiChartManager/wwwroot
 
-    - name: Build
+    - name: Build (Unsigned)
       shell: powershell
       run: |
-        .\Packaging\Build.ps1 -Mode Canary
+        .\Packaging\Build.ps1 -Mode Canary -SkipSign
+
+    - name: Upload unsigned appx
+      uses: actions/upload-artifact@v4
+      with:
+        name: canary-appx-unsigned
+        path: Packaging/MaiChartManager_Canary_*.appx
+        retention-days: 1
+        if-no-files-found: error
+
+    - name: Delete wwwroot artifact
+      if: github.event_name != 'pull_request'
+      uses: geekyeggo/delete-artifact@v5
+      with:
+        name: wwwroot
+
+  sign-and-publish:
+    name: Sign & Publish
+    if: github.event_name != 'pull_request' && github.repository == 'MuNET-OSS/MaiChartManager'
+    runs-on: self-hosted
+    needs: build-windows
+
+    steps:
+    # self-hosted 会复用工作目录，下载前清理避免旧版本 appx 残留被误选
+    - name: Clean staging directory
+      shell: powershell
+      run: |
+        if (Test-Path "appx-staging") {
+            Remove-Item "appx-staging" -Recurse -Force
+        }
+
+    - name: Download unsigned appx
+      uses: actions/download-artifact@v4
+      with:
+        name: canary-appx-unsigned
+        path: appx-staging
+
+    - name: Sign Appx
+      shell: powershell
+      run: |
+        $appxFile = Get-ChildItem -Path "appx-staging" -Filter "MaiChartManager_Canary_*.appx" | Select-Object -First 1
+        if (-not $appxFile) {
+            throw "No appx file found in appx-staging!"
+        }
+
+        $signCmd = "D:\Sign\signcode.cmd"
+        if (-not (Test-Path $signCmd)) {
+            throw "Sign script not found at $signCmd"
+        }
+
+        Write-Host "Signing $($appxFile.Name)..."
+        & $signCmd $appxFile.FullName
+        if ($LASTEXITCODE -ne 0) {
+            throw "Sign script failed with exit code $LASTEXITCODE"
+        }
 
     - name: Upload to Alist
       shell: pwsh
@@ -137,24 +196,24 @@ jobs:
         ALIST_TOKEN: ${{ secrets.ALIST_TOKEN }}
       run: |
         $alistUrl = "https://alist.c5y.moe"
-        
+
         # 找到构建产物
-        $appxFile = Get-ChildItem -Path "Packaging" -Filter "MaiChartManager_Canary_*.appx" | Select-Object -First 1
+        $appxFile = Get-ChildItem -Path "appx-staging" -Filter "MaiChartManager_Canary_*.appx" | Select-Object -First 1
         if (-not $appxFile) {
             throw "No appx file found!"
         }
-        
+
         Write-Host "Uploading $($appxFile.Name)..."
-        
+
         # 上传文件
         $remotePath = "/SBGA/MaiChartManager Canary/$($appxFile.Name)"
         $encodedPath = [System.Uri]::EscapeDataString($remotePath)
-        
+
         $headers = @{
             "Authorization" = $env:ALIST_TOKEN
             "File-Path" = $encodedPath
         }
-        
+
         $response = Invoke-RestMethod -Uri "$alistUrl/api/fs/put" -Method Put -InFile $appxFile.FullName -Headers $headers
         Write-Host ($response | ConvertTo-Json -Depth 5 -Compress)
 
@@ -168,18 +227,30 @@ jobs:
     - name: Update AppInstaller Config
       shell: powershell
       run: |
-        # 1. 获取构建好的 Appx 文件名来提取版本号
-        $appxFile = Get-ChildItem -Path "Packaging" -Filter "MaiChartManager_Canary_*.appx" | Select-Object -First 1
+        # 1. 获取签名后的 Appx 文件名来提取版本号
+        $appxFile = Get-ChildItem -Path "appx-staging" -Filter "MaiChartManager_Canary_*.appx" | Select-Object -First 1
         if (-not $appxFile) { throw "Appx file not found for version extraction!" }
-        
+
         # 2. 提取版本号 (假设文件名格式为 MaiChartManager_Canary_1.2.3.4.appx)
-        $version = $appxFile.Name -replace 'MaiChartManager_Canary_', '' -replace '.appx', ''
+        $version = $appxFile.Name -replace 'MaiChartManager_Canary_', '' -replace '\.appx$', ''
         Write-Host "Detected Version: $version"
-        
+
         # 3. 执行更新脚本
         & "D:\sign\mcm-canary-update.ps1" -Version $version
+        # .ps1 仅在调用原生程序或显式 exit 时设置 $LASTEXITCODE，纯 PowerShell 成功执行后为 $null
+        if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+            throw "mcm-canary-update.ps1 failed with exit code $LASTEXITCODE"
+        }
 
-    - name: Delete wwwroot artifact
+    - name: Cleanup staging directory
+      if: always()
+      shell: powershell
+      run: |
+        if (Test-Path "appx-staging") {
+            Remove-Item "appx-staging" -Recurse -Force
+        }
+
+    - name: Delete unsigned appx artifact
       uses: geekyeggo/delete-artifact@v5
       with:
-        name: wwwroot
+        name: canary-appx-unsigned
