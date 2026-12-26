@@ -2,13 +2,13 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using MaiChartManager.Services.HardwareBridge;
 using Microsoft.AspNetCore.Mvc;
 #if WINDOWS
 using System.Collections.Concurrent;
 using System.IO.Ports;
 using System.Runtime.InteropServices;
 using HidSharp;
-using MaiChartManager.Services.HardwareBridge;
 #endif
 
 namespace MaiChartManager.Controllers.Tools;
@@ -38,24 +38,31 @@ public class HardwareBridgeController(
 #endif
     }
 
-#if WINDOWS
-    private static readonly ConcurrentDictionary<string, ActiveSerialSession> ActiveSerialSessions =
-        new(StringComparer.OrdinalIgnoreCase);
-
     [HttpGet]
     public ActionResult<DiscoveryResult> HardwareBridgeDiscover()
     {
         if (!IsAllowedRequest())
             return StatusCode(StatusCodes.Status403Forbidden);
 
+#if WINDOWS
         return Ok(discoveryService.Discover());
+#else
+        return StatusCode(StatusCodes.Status501NotImplemented);
+#endif
     }
 
     [HttpPost]
-    public async Task<ActionResult<SerialProbeResult>> HardwareBridgeProbeSerial(
+    public
+#if WINDOWS
+    async Task<ActionResult<SerialProbeResult>>
+#else
+    Task<ActionResult<SerialProbeResult>>
+#endif
+    HardwareBridgeProbeSerial(
         [FromQuery] string portName,
         CancellationToken ct)
     {
+#if WINDOWS
         if (!IsAllowedRequest())
             return StatusCode(StatusCodes.Status403Forbidden);
 
@@ -76,7 +83,17 @@ public class HardwareBridgeController(
         var hints = hintsReader.ReadHints();
         var result = await SerialPortEnumerator.ProbePortAsync(trimmedPort, ct, hints?.TouchBaudRate);
         return Ok(result);
+#else
+        if (!IsAllowedRequest())
+            return Task.FromResult<ActionResult<SerialProbeResult>>(StatusCode(StatusCodes.Status403Forbidden));
+
+        return Task.FromResult<ActionResult<SerialProbeResult>>(StatusCode(StatusCodes.Status501NotImplemented));
+#endif
     }
+
+#if WINDOWS
+    private static readonly ConcurrentDictionary<string, ActiveSerialSession> ActiveSerialSessions =
+        new(StringComparer.OrdinalIgnoreCase);
 
     [HttpGet]
     [ApiExplorerSettings(IgnoreApi = true)]
