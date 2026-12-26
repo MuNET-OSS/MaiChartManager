@@ -165,6 +165,24 @@ export interface AquaMaiHints {
   pdxTouchEnabled?: boolean | null;
   pdxPath1p?: string | null;
   pdxPath2p?: string | null;
+  modInstalled?: boolean;
+  adxDisableButtons1p?: boolean;
+  adxDisableButtons2p?: boolean;
+  maimollerTouch1p?: boolean;
+  maimollerButton1p?: boolean;
+  maimollerLed1p?: boolean;
+  maimollerTouch2p?: boolean;
+  maimollerButton2p?: boolean;
+  maimollerLed2p?: boolean;
+  disableIo4_1p?: boolean;
+  disableIo4_2p?: boolean;
+  singlePlayerEnabled?: boolean;
+}
+
+export interface ArrayElement {
+  fieldType?: string | null;
+  defaultValue?: any;
+  fields?: Entry[] | null;
 }
 
 export interface AudioPreviewTime {
@@ -295,6 +313,7 @@ export interface Entry {
   name?: string | null;
   attribute?: EntryAttribute;
   fieldType?: string | null;
+  arrayElement?: ArrayElement;
 }
 
 export interface EntryAttribute {
@@ -2433,6 +2452,26 @@ export class Api<
      * No description
      *
      * @tags Installation
+     * @name SetDisableFullscreenOptimizations
+     * @request POST:/MaiChartManagerServlet/SetDisableFullscreenOptimizationsApi
+     */
+    SetDisableFullscreenOptimizations: (
+      data: SetDisableFullscreenOptimizationsDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<boolean, any>({
+        path: `/MaiChartManagerServlet/SetDisableFullscreenOptimizationsApi`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Installation
      * @name DeleteHidConflict
      * @request POST:/MaiChartManagerServlet/DeleteHidConflictApi
      */
@@ -2512,26 +2551,6 @@ export class Api<
       this.request<void, any>({
         path: `/MaiChartManagerServlet/RenameMelonLoaderToWinHttpApi`,
         method: "POST",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Installation
-     * @name SetDisableFullscreenOptimizations
-     * @request POST:/MaiChartManagerServlet/SetDisableFullscreenOptimizationsApi
-     */
-    SetDisableFullscreenOptimizations: (
-      data: SetDisableFullscreenOptimizationsDto,
-      params: RequestParams = {},
-    ) =>
-      this.request<boolean, any>({
-        path: `/MaiChartManagerServlet/SetDisableFullscreenOptimizationsApi`,
-        method: "POST",
-        body: data,
-        type: ContentType.Json,
-        format: "json",
         ...params,
       }),
 

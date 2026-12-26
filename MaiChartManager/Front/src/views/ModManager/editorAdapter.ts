@@ -1,4 +1,5 @@
 import type {
+  ArrayElement as ApiArrayElement,
   Comment as ApiComment,
   ConfigDto as ApiConfigDto,
   Entry as ApiEntry,
@@ -46,12 +47,6 @@ const toComment = (comment: ApiComment | undefined) => ({
   nameZh: comment?.nameZh ?? null,
 });
 
-interface ApiArrayElement {
-  fieldType?: string | null;
-  defaultValue?: unknown;
-  fields?: ApiEntry[] | null;
-}
-
 const toArrayElement = (raw: ApiArrayElement | null | undefined): ArrayElement | null => {
   if (!raw) {
     return null;
@@ -71,7 +66,7 @@ const toEntry = (entry: ApiEntry): AquaMaiConfigEntry => ({
     hideWhenDefault: entry.attribute?.hideWhenDefault ?? false,
   },
   fieldType: entry.fieldType ?? '',
-  arrayElement: toArrayElement((entry as ApiEntry & { arrayElement?: ApiArrayElement | null }).arrayElement),
+  arrayElement: toArrayElement(entry.arrayElement),
 });
 
 const toSection = (section: ApiSection): AquaMaiConfigSection => ({
