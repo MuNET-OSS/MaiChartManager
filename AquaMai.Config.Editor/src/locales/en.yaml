@@ -1,5 +1,10 @@
 mod:
   addFavorite: Add to favorites
+  array:
+    add: Add
+    moveDown: Move down
+    moveUp: Move up
+    remove: Delete
   commentOverrides:
     Fancy_GamePlay_JudgeDisplay4B: |-
       More detailed judge display

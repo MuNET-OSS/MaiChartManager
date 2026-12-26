@@ -1,7 +1,7 @@
 import { capitalCase } from 'change-case';
 import { parse as parseYaml } from 'yaml';
 import { modComments } from './modComments';
-import type { ConfigSort } from './types';
+import type { ConfigObjectValue, ConfigSort, ConfigValue } from './types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -53,3 +53,43 @@ export const getBigSectionName = (originalKey: string, locale: string) => {
   }
   return modComments.sectionNameEn[originalKey] || originalKey;
 };
+
+// 兼容 Vue 3 reactive Proxy（structuredClone 对 Proxy 会抛 DataCloneError）
+export const cloneConfigValue = <T extends ConfigValue>(value: T): T => {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneConfigValue(item)) as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const result: ConfigObjectValue = {};
+    for (const [k, v] of Object.entries(value)) {
+      result[k] = cloneConfigValue(v);
+    }
+    return result as T;
+  }
+  return value;
+};
+
+export const areConfigValuesEqual = (a: ConfigValue, b: ConfigValue): boolean => {
+  if (a === b) {
+    return true;
+  }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) {
+      return false;
+    }
+    return a.every((item, index) => areConfigValuesEqual(item, b[index] ?? null));
+  }
+  if (a !== null && b !== null && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) {
+      return false;
+    }
+    return keysA.every((key) => Object.prototype.hasOwnProperty.call(b, key) && areConfigValuesEqual(a[key] ?? null, b[key] ?? null));
+  }
+  return false;
+};
+
+// 与后端 JsonNamingPolicy.CamelCase 保持一致
+export const toJsonFieldName = (pascalName: string): string =>
+  pascalName.length === 0 ? pascalName : pascalName[0]!.toLowerCase() + pascalName.slice(1);
