@@ -237,7 +237,8 @@ jobs:
 
         # 3. 执行更新脚本
         & "D:\sign\mcm-canary-update.ps1" -Version $version
-        if ($LASTEXITCODE -ne 0) {
+        # .ps1 仅在调用原生程序或显式 exit 时设置 $LASTEXITCODE，纯 PowerShell 成功执行后为 $null
+        if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
             throw "mcm-canary-update.ps1 failed with exit code $LASTEXITCODE"
         }
 
