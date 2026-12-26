@@ -1,12 +1,12 @@
 import type { AquaMaiConfigBackupDto } from '@/client/apiGen';
-import {
-  areConfigValuesEqual,
-  type AquaMaiConfigEntry,
-  type AquaMaiConfigSection,
-  type ConfigDto,
-  type ConfigValue,
-  type EntryState,
-  type SectionState,
+import { areConfigValuesEqual } from '@aquamai/config-editor';
+import type {
+  AquaMaiConfigEntry,
+  AquaMaiConfigSection,
+  ConfigDto,
+  ConfigValue,
+  EntryState,
+  SectionState,
 } from '@aquamai/config-editor';
 import { toConfigValue } from './editorAdapter';
 

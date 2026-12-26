@@ -3,13 +3,7 @@ import { computed, defineComponent, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ENTRY_LABEL_CLASS } from '../constants';
 import { modComments } from '../modComments';
-import type {
-  ConfigEntry as ConfigEntryModel,
-  ConfigObjectValue,
-  ConfigScalarValue,
-  ConfigValue,
-  EntryState,
-} from '../types';
+import type { ConfigEntry as ConfigEntryModel, ConfigObjectValue, ConfigScalarValue, ConfigValue, EntryState } from '../types';
 import { KeyCodeID } from '../types/KeyCodeID';
 import { KeyCodeName } from '../types/KeyCodeName';
 import { VKCode } from '../types/VKCode';
@@ -174,117 +168,48 @@ export const ConfigEntry = defineComponent({
     const renderScalarControl = (
       fieldType: string,
       path: string,
-      getValue: () => ConfigScalarValue,
+      currentValue: ConfigScalarValue,
       setValue: (value: ConfigScalarValue) => void,
     ) => {
       const choices = modComments.options[path];
       if (choices) {
-        return (
-          <Select
-            class="flex-1 min-w-0"
-            value={typeof getValue() === 'string' || typeof getValue() === 'number' ? getValue() as string | number : undefined}
-            onUpdate:value={(value: string | number | undefined) => setValue(value ?? '')}
-            options={[...choices]}
-          />
-        );
+        return <Select class="flex-1 min-w-0" value={typeof currentValue === 'string' || typeof currentValue === 'number' ? currentValue : undefined} onUpdate:value={(value: string | number | undefined) => setValue(value ?? '')} options={[...choices]} />;
       }
 
-      const currentValue = getValue();
+      const numVal = typeof currentValue === 'number' ? currentValue : 0;
+      const setNum = (value: number | null) => setValue(value ?? 0);
+      const strVal = typeof currentValue === 'string' ? currentValue : undefined;
+      const setStr = (value: string | undefined) => setValue(value ?? '');
+
       switch (fieldType) {
         case 'System.Boolean':
           return (
-            <CheckBox
-              value={Boolean(currentValue)}
-              onUpdate:value={(value: boolean) => setValue(value)}
-            >
+            <CheckBox value={Boolean(currentValue)} onUpdate:value={(value: boolean) => setValue(value)}>
               {currentValue ? t('mod.on') : t('mod.off')}
             </CheckBox>
           );
         case 'System.String':
-          return (
-            <TextInput
-              class="w-full flex-1 min-w-0"
-              innerClass="h-42px!"
-              value={String(currentValue ?? '')}
-              onUpdate:value={(value: string) => setValue(value)}
-              placeholder=""
-            />
-          );
+          return <TextInput class="w-full flex-1 min-w-0" innerClass="h-42px!" value={String(currentValue ?? '')} onUpdate:value={(value: string) => setValue(value)} placeholder="" />;
         case 'System.Int32':
         case 'System.Int64':
-          return (
-            <NumberInput
-              innerClass="h-42px!"
-              value={typeof currentValue === 'number' ? currentValue : 0}
-              onUpdate:value={(value: number | null) => setValue(value ?? 0)}
-              decimal={0}
-              step={1}
-            />
-          );
+          return <NumberInput innerClass="h-42px!" value={numVal} onUpdate:value={setNum} decimal={0} step={1} />;
         case 'System.UInt32':
         case 'System.UInt64':
-          return (
-            <NumberInput
-              innerClass="h-42px!"
-              value={typeof currentValue === 'number' ? currentValue : 0}
-              onUpdate:value={(value: number | null) => setValue(value ?? 0)}
-              decimal={0}
-              step={1}
-              min={0}
-            />
-          );
+          return <NumberInput innerClass="h-42px!" value={numVal} onUpdate:value={setNum} decimal={0} step={1} min={0} />;
         case 'System.Byte':
-          return (
-            <NumberInput
-              innerClass="h-42px!"
-              value={typeof currentValue === 'number' ? currentValue : 0}
-              onUpdate:value={(value: number | null) => setValue(value ?? 0)}
-              decimal={0}
-              step={1}
-              min={0}
-              max={255}
-            />
-          );
+          return <NumberInput innerClass="h-42px!" value={numVal} onUpdate:value={setNum} decimal={0} step={1} min={0} max={255} />;
         case 'System.UInt16':
-          return (
-            <NumberInput
-              innerClass="h-42px!"
-              value={typeof currentValue === 'number' ? currentValue : 0}
-              onUpdate:value={(value: number | null) => setValue(value ?? 0)}
-              decimal={0}
-              step={1}
-              min={0}
-              max={65535}
-            />
-          );
+          return <NumberInput innerClass="h-42px!" value={numVal} onUpdate:value={setNum} decimal={0} step={1} min={0} max={65535} />;
         case 'System.Int16':
-          return (
-            <NumberInput
-              innerClass="h-42px!"
-              value={typeof currentValue === 'number' ? currentValue : 0}
-              onUpdate:value={(value: number | null) => setValue(value ?? 0)}
-              decimal={0}
-              step={1}
-              min={-32768}
-              max={32767}
-            />
-          );
+          return <NumberInput innerClass="h-42px!" value={numVal} onUpdate:value={setNum} decimal={0} step={1} min={-32768} max={32767} />;
         case 'System.Double':
         case 'System.Single':
-          return (
-            <NumberInput
-              innerClass="h-42px!"
-              value={typeof currentValue === 'number' ? currentValue : 0}
-              onUpdate:value={(value: number | null) => setValue(value ?? 0)}
-              step={0.1}
-              decimal={4}
-            />
-          );
+          return <NumberInput innerClass="h-42px!" value={numVal} onUpdate:value={setNum} step={0.1} decimal={4} />;
         case 'AquaMai.Config.Types.KeyCodeOrName':
           return (
             <KeyCodeSelect
               value={currentValue}
-              onUpdate:value={(value: ConfigScalarValue) => setValue(value)}
+              onUpdate:value={setValue}
               options={optionsKeyCodeOrName(t)}
               kind="KeyCodeOrName"
             />
@@ -293,52 +218,33 @@ export const ConfigEntry = defineComponent({
           return (
             <KeyCodeSelect
               value={currentValue}
-              onUpdate:value={(value: ConfigScalarValue) => setValue(value)}
+              onUpdate:value={setValue}
               options={Object.entries(KeyCodeID).map(([label, value]) => ({ label, value }))}
               kind="KeyCodeID"
             />
           );
         case 'AquaMai.Config.Types.IOKeyMap':
         case 'AquaMai.Config.Types.AdxKeyMap':
-          return (
-            <Select
-              class="flex-1 min-w-0"
-              value={typeof currentValue === 'string' ? currentValue : undefined}
-              onUpdate:value={(value: string | undefined) => setValue(value ?? '')}
-              options={optionsIoKeyMap(t)}
-            />
-          );
+          return <Select class="flex-1 min-w-0" value={strVal} onUpdate:value={setStr} options={optionsIoKeyMap(t)} />;
         case 'AquaMai.Config.Types.VKCode':
           return (
             <KeyCodeSelect
               value={currentValue}
-              onUpdate:value={(value: ConfigScalarValue) => setValue(value)}
+              onUpdate:value={setValue}
               options={optionsVKCode(t)}
               kind="VKCode"
             />
           );
         case 'AquaMai.Config.Types.SoundChannel':
-          return (
-            <Select
-              class="flex-1 min-w-0"
-              value={typeof currentValue === 'string' ? currentValue : undefined}
-              onUpdate:value={(value: string | undefined) => setValue(value ?? '')}
-              options={soundChannelOptions}
-            />
-          );
+          return <Select class="flex-1 min-w-0" value={strVal} onUpdate:value={setStr} options={soundChannelOptions} />;
         case 'AquaMai.Config.Types.DisplayOrientation':
-          return (
-            <Select
-              class="flex-1 min-w-0"
-              value={typeof currentValue === 'string' ? currentValue : undefined}
-              onUpdate:value={(value: string | undefined) => setValue(value ?? '')}
-              options={optionsDisplayOrientation(t)}
-            />
-          );
+          return <Select class="flex-1 min-w-0" value={strVal} onUpdate:value={setStr} options={optionsDisplayOrientation(t)} />;
         default:
           return t('mod.unsupportedType', { type: fieldType });
       }
     };
+
+    const renderControl = () => renderScalarControl(props.entry.fieldType, props.entry.path, props.entryState.value as ConfigScalarValue, value => { props.entryState.value = value; });
 
     const renderArrayEditor = () => {
       const element = props.entry.arrayElement!;
@@ -441,7 +347,7 @@ export const ConfigEntry = defineComponent({
                               {renderScalarControl(
                                 field.fieldType,
                                 field.path,
-                                () => (itemObj[fieldKey] ?? defaultObj[fieldKey] ?? null) as ConfigScalarValue,
+                                (itemObj[fieldKey] ?? defaultObj[fieldKey] ?? null) as ConfigScalarValue,
                                 (value) => updateField(fieldKey, value),
                               )}
                             </div>
@@ -473,7 +379,7 @@ export const ConfigEntry = defineComponent({
                 {renderScalarControl(
                   element.fieldType,
                   props.entry.path,
-                  () => (rawItem ?? null) as ConfigScalarValue,
+                  (rawItem ?? null) as ConfigScalarValue,
                   (value) => {
                     const next = items.map((it) => cloneConfigValue(it));
                     next[index] = value;
@@ -504,14 +410,7 @@ export const ConfigEntry = defineComponent({
             renderArrayEditor()
           ) : (
             <div class="flex gap-2 h-42px items-center">
-              {renderScalarControl(
-                props.entry.fieldType,
-                props.entry.path,
-                () => props.entryState.value as ConfigScalarValue,
-                (value) => {
-                  props.entryState.value = value;
-                },
-              )}
+              {renderControl()}
               {modComments.shouldEnableOptions[props.entry.path] && !props.entryState.value && (
                 <ProblemsDisplay problems={[t('mod.needEnableOption')]} />
               )}

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-
 import type { ConfigValue } from './types';
 
 export const configValueSchema: z.ZodType<ConfigValue> = z.lazy(() =>

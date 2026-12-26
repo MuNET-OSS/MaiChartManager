@@ -18,12 +18,6 @@ export interface SectionAttribute {
   readonly alwaysEnabled: boolean;
 }
 
-export type ConfigScalarValue = string | number | boolean | null;
-
-export type ConfigObjectValue = { [key: string]: ConfigValue };
-
-export type ConfigValue = ConfigScalarValue | ConfigValue[] | ConfigObjectValue;
-
 export interface ArrayElement {
   readonly fieldType: string;
   readonly defaultValue: ConfigValue;
@@ -49,6 +43,12 @@ export interface SectionState {
   defaultEnabled: boolean;
   enabled: boolean;
 }
+
+export type ConfigScalarValue = string | number | boolean | null;
+
+export type ConfigObjectValue = { [key: string]: ConfigValue };
+
+export type ConfigValue = ConfigScalarValue | ConfigValue[] | ConfigObjectValue;
 
 export interface EntryState {
   isDefault: boolean;
