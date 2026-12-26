@@ -161,6 +161,8 @@
     <Compile Remove="OfflineReg.cs" />
     <Compile Remove="Utils/WinUtils.cs" />
     <Compile Remove="Services\HardwareBridge\**" />
+    <!-- 纯 DTO record 无平台依赖，保留以便 Linux 下 GenClient 生成的 apiGen.ts 与 Windows 一致 -->
+    <Compile Include="Services\HardwareBridge\HardwareBridgeModels.cs" />
     <Compile Remove="Services\PresentMonitor\**" />
   </ItemGroup>
   <ItemGroup>
