@@ -1,11 +1,16 @@
 import { z } from 'zod';
+import type { ConfigValue } from './types';
 
-export const configValueSchema = z.union([
-  z.string(),
-  z.number(),
-  z.boolean(),
-  z.null(),
-]);
+export const configValueSchema: z.ZodType<ConfigValue> = z.lazy(() =>
+  z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(configValueSchema),
+    z.record(z.string(), configValueSchema),
+  ]),
+);
 
 const commentSchema = z.object({
   commentEn: z.string().nullable(),
@@ -25,11 +30,21 @@ const sectionAttributeSchema = z.object({
   alwaysEnabled: z.boolean(),
 });
 
-const entrySchema = z.object({
+const scalarEntrySchema = z.object({
   path: z.string(),
   name: z.string(),
   attribute: entryAttributeSchema,
   fieldType: z.string(),
+});
+
+const arrayElementSchema = z.object({
+  fieldType: z.string(),
+  defaultValue: configValueSchema,
+  fields: z.array(scalarEntrySchema).nullable(),
+});
+
+const entrySchema = scalarEntrySchema.extend({
+  arrayElement: arrayElementSchema.nullable().optional(),
 });
 
 const sectionSchema = z.object({

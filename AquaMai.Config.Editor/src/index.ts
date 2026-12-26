@@ -26,7 +26,7 @@ export {
 export { aquaMaiEditorMessages, mergeEditorMessages, type AquaMaiEditorMessages } from './i18n';
 // 宿主自定义分区面板（MCM 的 PDX / JudgeDisplay4B 等）需要的写作套件
 export { ENTRY_GROUP_PADDING, ENTRY_LABEL_CLASS } from './constants';
-export { getNameForPath } from './utils';
+export { areConfigValuesEqual, cloneConfigValue, getNameForPath } from './utils';
 export type {
   AquaMaiConfigBackend,
   AquaMaiDll,
@@ -35,6 +35,9 @@ export type {
   ConfigEntry as AquaMaiConfigEntry,
   ConfigSaveDto,
   ConfigSection as AquaMaiConfigSection,
+  ArrayElement,
+  ConfigObjectValue,
+  ConfigScalarValue,
   ConfigValue,
   EntryState,
   ParseResult,

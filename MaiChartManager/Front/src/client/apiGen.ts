@@ -179,6 +179,12 @@ export interface AquaMaiHints {
   singlePlayerEnabled?: boolean;
 }
 
+export interface ArrayElement {
+  fieldType?: string | null;
+  defaultValue?: any;
+  fields?: Entry[] | null;
+}
+
 export interface AudioPreviewTime {
   /** @format double */
   startTime?: number;
@@ -307,6 +313,7 @@ export interface Entry {
   name?: string | null;
   attribute?: EntryAttribute;
   fieldType?: string | null;
+  arrayElement?: ArrayElement;
 }
 
 export interface EntryAttribute {

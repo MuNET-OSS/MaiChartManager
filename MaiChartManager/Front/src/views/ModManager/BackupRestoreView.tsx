@@ -2,6 +2,8 @@ import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, w
 import { useI18n } from 'vue-i18n';
 import { Button, theme } from '@munet/ui';
 import {
+  areConfigValuesEqual,
+  cloneConfigValue,
   formatConfigEntryValue,
   getNameForPath,
   type AquaMaiConfigEntry,
@@ -355,12 +357,12 @@ export default defineComponent({
           sectionPath: section.path,
           entry,
           backupValue,
-          prevValue: entryState.value,
+          prevValue: cloneConfigValue(entryState.value),
           prevIsDefault: entryState.isDefault,
         },
       };
-      entryState.value = backupValue;
-      entryState.isDefault = backupValue === entryState.defaultValue;
+      entryState.value = cloneConfigValue(backupValue);
+      entryState.isDefault = areConfigValuesEqual(backupValue, entryState.defaultValue);
     };
 
     const restoreSectionDiff = (sectionDiff: SectionDiff) => {
@@ -405,7 +407,7 @@ export default defineComponent({
             if (other.kind === 'entry' && other.sectionPath === record.sectionPath) {
               const entryState = props.config.entryStates[other.entry.path];
               if (entryState) {
-                entryState.value = other.prevValue;
+                entryState.value = cloneConfigValue(other.prevValue);
                 entryState.isDefault = other.prevIsDefault;
               }
               delete nextRecords[otherKey];
@@ -424,7 +426,7 @@ export default defineComponent({
       restoredRecords.value = nextRecords;
       const entryState = props.config.entryStates[record.entry.path];
       if (entryState) {
-        entryState.value = record.prevValue;
+        entryState.value = cloneConfigValue(record.prevValue);
         entryState.isDefault = record.prevIsDefault;
       }
       const autoEnabled = autoEnabledSections.value[record.sectionPath];
@@ -449,7 +451,7 @@ export default defineComponent({
       if (value === '') {
         return { text: t('mod.backup.emptyValue'), muted: true };
       }
-      const text = formatConfigEntryValue(entry, value, t);
+      const text = formatConfigEntryValue(entry, value, t, locale.value);
       if (text === '') {
         return { text: t('mod.backup.emptyValue'), muted: true };
       }
@@ -468,7 +470,7 @@ export default defineComponent({
       return (
         <div
           class={[
-            'px-2.5 py-1.5 rd border-1 border-solid text-sm break-all flex items-center min-w-0',
+            'px-2.5 py-1.5 rd border-1 border-solid text-sm break-all whitespace-pre-line flex items-center min-w-0',
             highlightClass,
             muted && 'op-60',
           ]}

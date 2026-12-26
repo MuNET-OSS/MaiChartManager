@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AquaMai.Config.Interfaces;
@@ -22,7 +23,9 @@ public static class AquaMaiConfigDto
 
     public sealed record SectionAttribute(Comment Comment, bool ExampleHidden, bool DefaultOn, bool AlwaysEnabled);
 
-    public sealed record Entry(string Path, string Name, EntryAttribute Attribute, string FieldType);
+    public sealed record ArrayElement(string FieldType, JsonElement DefaultValue, IReadOnlyList<Entry>? Fields);
+
+    public sealed record Entry(string Path, string Name, EntryAttribute Attribute, string FieldType, ArrayElement? ArrayElement = null);
 
     public sealed record Section(string Path, IReadOnlyList<Entry> Entries, SectionAttribute Attribute);
 
@@ -58,13 +61,38 @@ public static class AquaMaiConfigDto
     public sealed record SerializeResult(bool Success, string? ErrorMessage, string? Toml, string? ConfigVersion);
 
     /// <summary>
-    /// 序列化配置值。枚举必须转成名字：前端的 Select 选项用的就是枚举名。
+    /// 序列化与反序列化配置值。枚举必须转成名字：前端的 Select 选项用的就是枚举名；
+    /// IncludeFields 用于支持 AquaMai 配置结构体里的 public 字段。
     /// </summary>
-    private static readonly JsonSerializerOptions ValueJsonOptions = new()
+    public static readonly JsonSerializerOptions ValueJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        IncludeFields = true,
         Converters = { new JsonStringEnumConverter() }
     };
+
+    /// <summary>
+    /// 检查 AquaMai 配置 API 版本是否受支持：兼容 1.1+ 与 2.0+。
+    /// </summary>
+    public static bool IsSupportedApiVersion(string? apiVersion)
+    {
+        if (string.IsNullOrWhiteSpace(apiVersion) || !Version.TryParse(apiVersion, out var current))
+        {
+            return false;
+        }
+
+        return (current.Major == 1 && current.Minor >= 1) || current.Major == 2;
+    }
+
+    public static object? DeserializeValue(JsonElement element, Type targetType) =>
+        element.Deserialize(targetType, ValueJsonOptions);
+
+    /// <summary>
+    /// 通过 JSON 规范化比较两个配置值，避免数组/结构体因引用不同被误判为已修改。
+    /// </summary>
+    public static bool AreValuesEqual(object? a, object? b) =>
+        SerializeValue(a).GetRawText() == SerializeValue(b).GetRawText();
 
     /// <summary>
     /// 把已解析的配置映射成传输对象。
@@ -80,7 +108,8 @@ public static class AquaMaiConfigDto
                         entry.Path,
                         entry.Name,
                         ToDto(entry.Attribute),
-                        entry.Field.FieldType.FullName ?? entry.Field.FieldType.Name))
+                        entry.Field.FieldType.FullName ?? entry.Field.FieldType.Name,
+                        BuildArrayElement(entry.Path, entry.Field.FieldType)))
                     .ToArray(),
                 ToDto(section.Attribute)))
             .ToArray();
@@ -103,6 +132,63 @@ public static class AquaMaiConfigDto
 
         return new ConfigDto(sections, sectionStates, entryStates, configSortYaml);
     }
+
+    private static ArrayElement? BuildArrayElement(string entryPath, Type fieldType)
+    {
+        if (!fieldType.IsArray || fieldType.GetArrayRank() != 1)
+        {
+            return null;
+        }
+
+        var elemType = fieldType.GetElementType();
+        if (elemType is null)
+        {
+            return null;
+        }
+
+        var entryFields = elemType
+            .GetFields(BindingFlags.Instance | BindingFlags.Public)
+            .Select(field => (
+                Field: field,
+                Attribute: field.GetCustomAttributes(inherit: true).OfType<IConfigEntryAttribute>().FirstOrDefault()))
+            .Where(item => item.Attribute is not null)
+            .Select(item =>
+            {
+                var pascalName = ToPascalCase(item.Field.Name);
+                return new Entry(
+                    $"{entryPath}.{pascalName}",
+                    pascalName,
+                    ToDto(item.Attribute!),
+                    item.Field.FieldType.FullName ?? item.Field.FieldType.Name);
+            })
+            .ToArray();
+
+        if (entryFields.Length > 0 && (elemType.IsValueType || elemType.GetConstructor(Type.EmptyTypes) is not null))
+        {
+            var defaultItem = Activator.CreateInstance(elemType);
+            return new ArrayElement(
+                elemType.FullName ?? elemType.Name,
+                SerializeValue(defaultItem),
+                entryFields);
+        }
+
+        object? defaultScalar = elemType == typeof(string)
+            ? string.Empty
+            : elemType.IsValueType
+                ? Activator.CreateInstance(elemType)
+                : null;
+        return new ArrayElement(
+            elemType.FullName ?? elemType.Name,
+            SerializeValue(defaultScalar),
+            null);
+    }
+
+    private static string ToPascalCase(string str) => str.Length switch
+    {
+        0 => str,
+        1 => char.ToUpperInvariant(str[0]).ToString(),
+        _ => char.ToUpperInvariant(str[0]) + str.Substring(1)
+    };
 
     public static JsonElement SerializeValue(object? value) =>
         value is null
