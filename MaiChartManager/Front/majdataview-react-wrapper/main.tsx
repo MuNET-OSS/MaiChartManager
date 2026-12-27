@@ -50,6 +50,7 @@ function App() {
         cover={preview.jacketUrl}
         skinBase={skinBase}
         level={0}
+        showJudgementText={false}
         gestures
         shortcuts
       />
