@@ -15,6 +15,7 @@ Sitreamai/
 ├── MaiChartManager/          # 主程序：ASP.NET Core + WinForms 混合桌面应用
 │   ├── Controllers/          # REST API 控制器（按领域分 7 个子目录）
 │   ├── Front/                # Vue 3 + TypeScript 前端 SPA（pnpm workspace 成员）
+│   │   └── majdataview-react-wrapper/ # 独立 React 谱面预览静态页（pnpm workspace 成员），本质是对MajdataView-js的一个简单的封装，使它能够用React构建
 │   ├── Models/               # DTO / XML 数据模型（纯数据结构，无业务逻辑）
 │   ├── Services/             # 业务逻辑服务
 │   ├── Utils/                # 音频/视频/图片转换、CRI 工具
@@ -48,7 +49,8 @@ Sitreamai/
 |------|----------|-------|
 | 添加/修改 API 接口 | `MaiChartManager/Controllers/` | 按领域分目录，见子目录 AGENTS.md |
 | 前端 UI 修改 | `MaiChartManager/Front/src/` | Vue 3 + Naive UI + UnoCSS，见子目录 AGENTS.md |
-| 前端类型检查 | 根目录 `pnpm typecheck` | `tsc --noEmit`，覆盖 MaiChartManager/Front + MuNET-UI，见 Front 的 AGENTS.md |
+| 谱面预览宿主 | `MaiChartManager/Front/majdataview-react-wrapper/` | 独立 React 静态页，引用 `MajdataView-js`，构建到 `wwwroot/chart-preview/` |
+| 前端类型检查 | 根目录 `pnpm typecheck` | 检查所有定义了 typecheck 脚本的 workspace 成员，见 Front 的 AGENTS.md |
 | 音频处理逻辑 | `MaiChartManager/Utils/Audio*.cs`, `CriUtils.cs` | FFmpeg + CRI SDK |
 | 谱面导入/解析 | `Controllers/Charts/Services/`, `MaiLib/`, `SimaiSharp/` | MaiLib 和 SimaiSharp 是 submodule |
 | 应用启动流程 | `Program.cs` → `AppMain.cs` → `ServerManager.cs` | 单实例 + Kestrel + WebView2 |
@@ -68,7 +70,7 @@ Sitreamai/
 - **Nullable + ImplicitUsings**：主程序开启，子项目不一定
 - **平台**：仅 x64
 - **7 个 git submodule**，各自有独立仓库，勿直接修改 submodule 内代码
-- **pnpm workspace**：根 `pnpm-workspace.yaml` 包含 `MaiChartManager/Front` 和 `MuNET-UI`
+- **pnpm workspace**：根 `pnpm-workspace.yaml` 包含 `MaiChartManager/Front`、`MaiChartManager/Front/majdataview-react-wrapper`、`MajdataView-js`、`AquaMai.Config.Editor` 和 `MuNET-UI`
 - **前端 API client** 由 `genClient.ts` 使用 swagger-typescript-api 自动生成，勿手动编辑 `apiGen.ts`
 - **前端类型检查**：根目录 `pnpm typecheck`（`tsc --noEmit`）必须保持通过，改完前端代码自行跑一次；细节见 `MaiChartManager/Front/AGENTS.md`「类型检查」
 - **后端路由**：`[Route("MaiChartManagerServlet/[action]Api")]` 风格

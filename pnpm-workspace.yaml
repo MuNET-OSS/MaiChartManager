@@ -1,6 +1,7 @@
 packages:
   - AquaMai.Config.Editor
   - MaiChartManager/Front
+  - MaiChartManager/Front/majdataview-react-wrapper
   - MajdataView-js
   - MuNET-UI
 
@@ -12,3 +13,4 @@ allowBuilds:
   protobufjs: true
 
 virtualStoreType: global
+addMissingPeerTypes: true

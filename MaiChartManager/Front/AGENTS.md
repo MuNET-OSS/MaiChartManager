@@ -4,6 +4,8 @@
 
 Vue 3 + TypeScript 前端 SPA，通过 localhost API 与 ASP.NET Core 后端通信，内嵌于 WebView2 桌面窗口。
 
+`majdataview-react-wrapper/` 是独立的 React 19 谱面预览静态页，引用根目录 `MajdataView-js` submodule。它有自己的 Vite/TypeScript 配置，不使用本目录主 SPA 的 Vue JSX 和 UnoCSS 构建。
+
 ## STRUCTURE
 
 ```

@@ -21,7 +21,7 @@ export default defineComponent({
       };
       if (props.side) query.side = props.side;
       openWindow({
-        path: '/chart-preview',
+        urlPath: '/chart-preview/index.html',
         query,
         title: t('music.edit.previewChart'),
         width: 960,
