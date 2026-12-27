@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm typecheck && vite build",
+    "watch": "vite build --watch",
     "typecheck": "tsc -p tsconfig.json",
     "preview": "vite preview"
   },

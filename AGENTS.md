@@ -49,7 +49,7 @@ Sitreamai/
 |------|----------|-------|
 | 添加/修改 API 接口 | `MaiChartManager/Controllers/` | 按领域分目录，见子目录 AGENTS.md |
 | 前端 UI 修改 | `MaiChartManager/Front/src/` | Vue 3 + Naive UI + UnoCSS，见子目录 AGENTS.md |
-| 谱面预览宿主 | `MaiChartManager/Front/majdataview-react-wrapper/` | 独立 React 静态页，引用 `MajdataView-js`，构建到 `wwwroot/chart-preview/` |
+| 谱面预览宿主 | `MaiChartManager/Front/majdataview-react-wrapper/` | 独立 React 静态页，引用 `MajdataView-js`，构建到 `Front/public/chart-preview/` |
 | 前端类型检查 | 根目录 `pnpm typecheck` | 检查所有定义了 typecheck 脚本的 workspace 成员，见 Front 的 AGENTS.md |
 | 音频处理逻辑 | `MaiChartManager/Utils/Audio*.cs`, `CriUtils.cs` | FFmpeg + CRI SDK |
 | 谱面导入/解析 | `Controllers/Charts/Services/`, `MaiLib/`, `SimaiSharp/` | MaiLib 和 SimaiSharp 是 submodule |
@@ -93,10 +93,10 @@ Sitreamai/
 # 构建
 dotnet build Sitreamai.slnx -c Release
 
-# 前端开发（dev server 端口 5182，代理后端 5181）
+# 前端开发（dev server 端口 5182，代理后端 5181；同时会以--watch的方式构建 majdataview-react-wrapper）
 cd MaiChartManager/Front && pnpm install && pnpm dev
 
-# 前端构建（输出到 ../wwwroot）
+# 前端构建（同时构建 Vue 主站和 React 的 majdataview-react-wrapper，输出到 wwwroot）
 cd MaiChartManager/Front && pnpm build
 
 # 前端类型检查（根目录，检查所有定义了 typecheck 脚本的 workspace 成员）

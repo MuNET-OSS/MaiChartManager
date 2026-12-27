@@ -6,7 +6,7 @@ export default defineConfig({
   publicDir: '../../../MajdataView-js/skin',
   plugins: [tailwindcss()],
   build: {
-    outDir: '../../wwwroot/chart-preview',
+    outDir: '../public/chart-preview',
     emptyOutDir: true,
   },
 });
