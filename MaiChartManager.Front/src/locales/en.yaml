@@ -131,6 +131,7 @@ music:
       beginning
     importPvError: Import PV error
     previewChart: Preview Chart
+    previewChartTitle: Preview Chart - {songName}
     previewChartWarning: Chart preview does not represent actual gameplay, please test in-game
     audioPreviewCtrlShiftClick: Ctrl / Shift + Click to set start / end time directly at click position
     audioPreviewSelectRegion: Selection

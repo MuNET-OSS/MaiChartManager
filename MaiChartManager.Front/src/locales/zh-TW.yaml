@@ -123,6 +123,7 @@ music:
     offsetHint: 設為正數可以在影片前面添加黑場空白，設為負數則裁掉影片前面的一部分
     importPvError: 匯入 PV 出錯
     previewChart: 預覽譜面
+    previewChartTitle: 譜面預覽 - {songName}
     previewChartWarning: 譜面預覽不代表上機效果，請以實際為準
     audioPreviewCtrlShiftClick: Ctrl / Shift + 點擊可直接將點擊位置設為開始 / 結束時間
     audioPreviewSelectRegion: 選區

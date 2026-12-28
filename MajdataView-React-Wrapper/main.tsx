@@ -13,6 +13,8 @@ function getApiUrl(path: string) {
 }
 
 const skinBase = import.meta.env.BASE_URL;
+const previewTitle = new URLSearchParams(location.search).get('_mcmTitle');
+if (previewTitle) document.title = previewTitle;
 
 function readPreview() {
   const query = new URLSearchParams(location.search);

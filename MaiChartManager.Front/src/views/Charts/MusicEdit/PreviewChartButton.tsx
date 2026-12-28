@@ -9,6 +9,7 @@ export type ChartSide = "L" | "R";
 export default defineComponent({
   props: {
     songId: {type: Number, required: true},
+    songName: String,
     level: {type: Number, required: true},
     side: {type: String as () => ChartSide | undefined},
   },
@@ -23,7 +24,7 @@ export default defineComponent({
       openWindow({
         urlPath: '/chart-preview/index.html',
         query,
-        title: t('music.edit.previewChart'),
+        title: t('music.edit.previewChartTitle', {songName: props.songName ?? ''}),
         width: 960,
         height: 640,
       });

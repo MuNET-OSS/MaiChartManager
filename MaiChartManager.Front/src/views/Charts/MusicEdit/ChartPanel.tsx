@@ -17,6 +17,7 @@ const LEVELS_OPTIONS = LEVELS.map((level, index) => ({label: level, value: index
 export default defineComponent({
   props: {
     songId: {type: Number, required: true},
+    songName: {type: String, required: true},
     chartIndex: {type: Number, required: true},
     chart: {type: Object as PropType<Chart>, required: true},
     doublePlayer: Boolean,
@@ -47,7 +48,7 @@ export default defineComponent({
 
     const sideRow = (side: ChartSide, label: string) => <div class="flex flex-wrap items-center gap-2">
       <span class="text-sm font-500">{label}</span>
-      <PreviewChartButton songId={props.songId} level={props.chartIndex} side={side}/>
+      <PreviewChartButton songId={props.songId} songName={props.songName} level={props.chartIndex} side={side}/>
       <Button onClick={() => prepareReplaceChart(undefined, side)} disabled={isReadOnlyDir.value}>
         {t('music.edit.replaceChart')}
       </Button>
@@ -55,7 +56,7 @@ export default defineComponent({
 
     return () => <div class="flex flex-col gap-2">
         {!props.doublePlayer && <div class="absolute right-0 top-0 m-xy mt-2 z-2 flex gap-2">
-          <PreviewChartButton songId={props.songId} level={props.chartIndex}/>
+          <PreviewChartButton songId={props.songId} songName={props.songName} level={props.chartIndex}/>
           <Button onClick={() => prepareReplaceChart()} disabled={isReadOnlyDir.value}>
             {t('music.edit.replaceChart')}
           </Button>
