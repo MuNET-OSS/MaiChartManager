@@ -1,7 +1,7 @@
 packages:
   - AquaMai.Config.Editor
-  - MaiChartManager/Front
-  - MaiChartManager/Front/majdataview-react-wrapper
+  - MaiChartManager.Front
+  - MajdataView-React-Wrapper
   - MajdataView-js
   - MuNET-UI
 

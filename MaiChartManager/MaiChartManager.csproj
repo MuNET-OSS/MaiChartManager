@@ -126,7 +126,6 @@
     <Compile Update="Launcher.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Remove="Front\**" />
     <Compile Update="Browser.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -163,7 +162,6 @@
     <Compile Remove="Services\HardwareBridge\**" />
   </ItemGroup>
   <ItemGroup>
-    <Content Remove="Front\**" />
     <Content Remove="WannaCRI\**" />
     <None Include="..\LICENSE">
       <Link>LICENSE</Link>
@@ -171,7 +169,6 @@
     </None>
   </ItemGroup>
   <ItemGroup>
-    <None Remove="Front\**" />
     <None Remove="WannaCRI\**" />
     <None Update="AquaMai\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

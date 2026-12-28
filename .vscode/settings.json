@@ -31,13 +31,13 @@
     },
     "peacock.color": "#f594bb",
     "i18n-ally.localesPaths": [
-        "MaiChartManager/Front/src/locales"
+        "MaiChartManager.Front/src/locales"
     ],
     "i18n-ally.sourceLanguage": "zh",
     "i18n-ally.keystyle": "nested",
     "favorites.resources": [
         {
-            "filePath": "MaiChartManager\\Front\\package.json",
+            "filePath": "MaiChartManager.Front\\package.json",
             "group": "Default"
         }
     ]

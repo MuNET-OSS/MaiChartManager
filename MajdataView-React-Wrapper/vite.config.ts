@@ -3,10 +3,10 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   base: '/chart-preview/',
-  publicDir: '../../../MajdataView-js/skin',
+  publicDir: '../MajdataView-js/skin',
   plugins: [tailwindcss()],
   build: {
-    outDir: '../public/chart-preview',
+    outDir: '../MaiChartManager.Front/public/chart-preview',
     emptyOutDir: true,
   },
 });

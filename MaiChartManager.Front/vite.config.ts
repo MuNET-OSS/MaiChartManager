@@ -27,7 +27,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   build: {
-    outDir: '../wwwroot',
+    outDir: '../MaiChartManager/wwwroot',
     emptyOutDir: true,
     sourcemap: true
   },

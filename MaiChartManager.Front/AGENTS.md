@@ -4,12 +4,10 @@
 
 Vue 3 + TypeScript 前端 SPA，通过 localhost API 与 ASP.NET Core 后端通信，内嵌于 WebView2 桌面窗口。
 
-`majdataview-react-wrapper/` 是独立的 React 19 谱面预览静态页，引用根目录 `MajdataView-js` submodule。它有自己的 Vite/TypeScript 配置，不使用本目录主 SPA 的 Vue JSX 和 UnoCSS 构建。
-
 ## STRUCTURE
 
 ```
-Front/
+MaiChartManager.Front/
 ├── src/
 │   ├── client/         # API 客户端层
 │   │   ├── api.ts                          # 手写 API 封装（baseUrl 判断、WebView2 适配）
@@ -32,7 +30,7 @@ Front/
 │   │   └── Oobe/
 │   └── assets/         # 静态资源
 ├── genClient.ts        # API client 代码生成器（swagger-typescript-api）
-├── vite.config.ts      # Vite 配置（输出到 ../wwwroot, dev 代理 5181）
+├── vite.config.ts      # Vite 配置（输出到 ../MaiChartManager/wwwroot，dev 代理 5181）
 ├── uno.config.ts       # UnoCSS 配置
 └── tsconfig.json       # TypeScript 配置（strict，@ → ./src，jsxImportSource: vue）
 ```
@@ -66,7 +64,7 @@ WebView2 集成：
 ## 类型检查
 
 ```bash
-pnpm typecheck                        # 仓库根目录：pnpm -r 依次检查 MaiChartManager/Front 与 MuNET-UI
+pnpm typecheck                        # 仓库根目录：检查所有定义了 typecheck 脚本的 workspace 成员
 pnpm --filter mcm-frontend typecheck  # 只检查前端
 pnpm --filter @munet/ui typecheck     # 只检查 UI 包
 ```
@@ -77,7 +75,7 @@ pnpm --filter @munet/ui typecheck     # 只检查 UI 包
 |------|------|------|
 | `tsconfig.json` | `src/**` | 主应用。开启 `skipLibCheck`：vueuse 引 `Bluetooth*`、naive-ui 引没装的 `katex`、vue-i18n 引 vue 里不存在的 `GenericComponentInstance` 等，都是三方 `.d.ts` 自身的问题，关掉会淹掉真正的源码错误 |
 | `src/env.ts`、`src/shims-vue.ts` | 环境声明 | **刻意用 `.ts` 而不是 `.d.ts`**，原因见下 |
-| `tsconfig.node.json` | `Front/*.ts` | `vite.config.ts` / `uno.config.ts` / `genClient.ts` 等构建脚本，用 `@types/node` |
+| `tsconfig.node.json` | `MaiChartManager.Front/*.ts` | `vite.config.ts` / `uno.config.ts` / `genClient.ts` 等构建脚本，用 `@types/node` |
 
 已知盲区：`tsc` 不解析 `.vue`。全 workspace 有 3 个 `.vue` 落在盲区里：Front 的 `src/components/TransitionVertical.vue`，以及 MuNET-UI 的 `TransitionVertical.vue` / `Range.vue`（它 tsconfig 里的 `src/**/*.vue` 那条 include 对 plain tsc 是 no-op）。要覆盖得上 `vue-tsc`。
 

@@ -107,7 +107,7 @@ EOF
   #    须在仓库根 pnpm install 才能链接 workspace 包）
   cd "$root"
   pnpm install --frozen-lockfile
-  cd "$root/MaiChartManager/Front"
+  cd "$root/MaiChartManager.Front"
   pnpm run build
 
   cd "$root/Mai2-TouchTest"

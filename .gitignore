@@ -18,4 +18,4 @@ nul
 /AquaMai.Config.Editor/dist/
 
 # React 谱面预览构建产物
-/MaiChartManager/Front/public/chart-preview/
+/MaiChartManager.Front/public/chart-preview/

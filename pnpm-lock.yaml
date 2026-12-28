@@ -253,7 +253,7 @@ importers:
         specifier: ^8.0.8
         version: 8.3.4(@types/node@25.5.2)(esbuild@0.27.7)(jiti@2.7.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3)
 
-  MaiChartManager/Front:
+  MaiChartManager.Front:
     dependencies:
       '@f3ve/vue-markdown-it':
         specifier: ^0.2.3
@@ -261,7 +261,7 @@ importers:
     devDependencies:
       '@aquamai/config-editor':
         specifier: workspace:*
-        version: link:../../AquaMai.Config.Editor
+        version: link:../AquaMai.Config.Editor
       '@chenfengyuan/vue-qrcode':
         specifier: ^2.0.0
         version: 2.0.0(qrcode@1.5.4)(vue@3.5.43(typescript@6.0.3))
@@ -285,7 +285,7 @@ importers:
         version: 1.1.1(rollup@4.60.1)(vite@8.3.4(@types/node@25.5.2)(esbuild@0.27.7)(jiti@2.7.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3))
       '@munet/ui':
         specifier: workspace:*
-        version: link:../../MuNET-UI
+        version: link:../MuNET-UI
       '@sentry/vite-plugin':
         specifier: ^11.29.0
         version: 11.29.0(rollup@4.60.1)
@@ -398,11 +398,11 @@ importers:
         specifier: ^7.12.1
         version: 7.12.5
 
-  MaiChartManager/Front/majdataview-react-wrapper:
+  MajdataView-React-Wrapper:
     dependencies:
       '@majdata/majview':
         specifier: workspace:*
-        version: link:../../../MajdataView-js
+        version: link:../MajdataView-js
       react:
         specifier: 19.2.4
         version: 19.2.4
@@ -473,7 +473,7 @@ importers:
         version: 7.3.1(@types/node@24.10.15)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3)
       vitest:
         specifier: 4.1.7
-        version: 4.1.7(@opentelemetry/api@1.9.1)(@types/node@24.10.15)(jsdom@29.1.1)(vite@7.3.1(@types/node@24.10.15)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3))
+        version: 4.1.7(@types/node@24.10.15)(jsdom@29.1.1)(vite@7.3.1(@types/node@24.10.15)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3))
 
   MuNET-UI:
     dependencies:
@@ -1076,10 +1076,6 @@ packages:
     peerDependenciesMeta:
       '@types/vite':
         optional: true
-
-  '@opentelemetry/api@1.9.1':
-    resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
-    engines: {node: '>=8.0.0'}
 
   '@oxc-parser/binding-android-arm-eabi@0.150.0':
     resolution: {integrity: sha512-oQef2Zu4Prz1KLKznz3HqZzU9uVoA5PMoDZuuLmqms7hKmKSAPzlaMnLllJq3t+rgKmfJJ2siPrpZfFrW06btw==}
@@ -2515,9 +2511,6 @@ packages:
   domhandler@5.0.3:
     resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
     engines: {node: '>= 4'}
-
-  dompurify@3.3.3:
-    resolution: {integrity: sha512-Oj6pzI2+RqBfFG+qOaOLbFXLQ90ARpcGG6UePL82bJLtdsa6CYJD7nmiU8MW9nQNOtCHV3lZ/Bzq1X0QYbBZCA==}
 
   dompurify@3.5.2:
     resolution: {integrity: sha512-RvrJuC66vrhoj+qX7KJCM8b4831WYkav0NakRZhnAT283CIBYTfl87wAkqO6r9OPKJDoaNcMexNQRIDW94azOg==}
@@ -4510,8 +4503,6 @@ snapshots:
       - '@types/rollup'
       - rollup
 
-  '@opentelemetry/api@1.9.1': {}
-
   '@oxc-parser/binding-android-arm-eabi@0.150.0':
     optional: true
 
@@ -5688,10 +5679,6 @@ snapshots:
   domhandler@5.0.3:
     dependencies:
       domelementtype: 2.3.0
-
-  dompurify@3.3.3:
-    optionalDependencies:
-      '@types/trusted-types': 2.0.7
 
   dompurify@3.5.2:
     optionalDependencies:
@@ -6875,7 +6862,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/picomatch'
 
-  vitest@4.1.7(@opentelemetry/api@1.9.1)(@types/node@24.10.15)(jsdom@29.1.1)(vite@7.3.1(@types/node@24.10.15)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3)):
+  vitest@4.1.7(@types/node@24.10.15)(jsdom@29.1.1)(vite@7.3.1(@types/node@24.10.15)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3)):
     dependencies:
       '@vitest/expect': 4.1.7
       '@vitest/mocker': 4.1.7(vite@7.3.1(@types/node@24.10.15)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3))
@@ -6898,7 +6885,6 @@ snapshots:
       vite: 7.3.1(@types/node@24.10.15)(jiti@2.7.0)(lightningcss@1.33.0)(sass@1.105.1)(tsx@4.21.0)(yaml@2.8.3)
       why-is-node-running: 2.3.0
     optionalDependencies:
-      '@opentelemetry/api': 1.9.1
       '@types/node': 24.10.15
       jsdom: 29.1.1
     transitivePeerDependencies:
@@ -7087,7 +7073,7 @@ snapshots:
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       dayjs: 1.11.20
-      dompurify: 3.3.3
+      dompurify: 3.5.2
       nanoid: 5.1.7
       tailwind-merge: 3.5.0
     optionalDependencies:

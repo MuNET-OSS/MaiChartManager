@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@source "../../../MajdataView-js/src";
+@source "../MajdataView-js/src";
 
 :root {
   color-scheme: dark;

@@ -26,7 +26,7 @@ jobs:
       uses: pnpm/action-setup@v4
 
     - name: Install and Build
-      working-directory: MaiChartManager/Front
+      working-directory: MaiChartManager.Front
       run: |
         pnpm install
         pnpm build

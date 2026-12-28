@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-主应用目录，ASP.NET Core + WinForms 混合桌面应用的核心代码。包含后端 API、前端 SPA、业务逻辑、工具类等所有主体代码。
+主应用目录，ASP.NET Core + WinForms 混合桌面应用的核心代码。包含后端 API、业务逻辑、工具类等所有主体代码。
 
 ## STRUCTURE
 
@@ -10,7 +10,6 @@
 MaiChartManager/
 ├── *.cs                  # 根级文件：启动流程、窗口、配置、授权
 ├── Controllers/          # REST API 控制器（见子目录 AGENTS.md）
-├── Front/                # Vue 3 前端 SPA（见子目录 AGENTS.md）
 ├── Models/               # DTO / XML 数据模型
 ├── Services/             # 业务逻辑服务
 ├── Utils/                # 音频/视频/图片转换工具
@@ -54,8 +53,7 @@ MaiChartManager/
 - `*.Designer.cs` 是 WinForms 自动生成文件，**不要手动编辑**
 - Controllers 按领域分 7 个子目录：App / AssetDir / Catagory / Charts / Mod / Music / Tools
 - `Catagory` 是已知 typo（应为 Category），**保持一致，不要修改**
-- `wwwroot/` 是 `Front/` 构建产物，通过 `pnpm build` 生成
-- `Front/` 有类型检查：仓库根目录 `pnpm typecheck`（`tsc --noEmit`），细节见 `Front/AGENTS.md`「类型检查」
+- `wwwroot/` 是根目录 `MaiChartManager.Front/` 的构建产物，通过 `pnpm build` 生成
 - 服务注册在 `ServerManager.cs`：`StaticSettings`、导入服务、`MuModService`、`ModConfigService`、HttpClient
 - DI 模式：控制器构造注入服务，业务逻辑不用复杂中间层
 
