@@ -32,7 +32,7 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     {
         var path = gamePath ?? StaticSettings.GamePath;
         return MelonLoaderProxyDetector.Detect(path).HasAnyProxy
-            || MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(path);
+            || MelonLoaderProxyDetector.IsNativeMelonLoaderPresent(path);
     }
 
     [HttpGet]
@@ -51,10 +51,11 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
         {
             var gamePath = StaticSettings.GamePath;
             var proxy = MelonLoaderProxyDetector.Detect(gamePath);
+            var nativePresent = MelonLoaderProxyDetector.IsNativeMelonLoaderPresent(gamePath);
             var nativeInstalled = MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gamePath);
-            if (!proxy.HasAnyProxy && !nativeInstalled) return (false, null, false, null, false);
-            var proxyName = nativeInstalled ? "native" : proxy.ProxyName;
-            var canRename = !nativeInstalled && proxy.CanRenameToWinHttp;
+            if (!proxy.HasAnyProxy && !nativePresent) return (false, null, false, null, false);
+            var proxyName = nativePresent ? "native" : proxy.ProxyName;
+            var canRename = !nativePresent && proxy.CanRenameToWinHttp;
 
             var melonLoaderDllPath = Path.Combine(gamePath, "MelonLoader", "net35", "MelonLoader.dll");
             var legacyDllPath = Path.Combine(gamePath, "MelonLoader", "MelonLoader.dll");
@@ -587,8 +588,13 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     [HttpPost]
     public IActionResult KillGameProcess()
     {
+        if (OperatingSystem.IsLinux() && string.IsNullOrWhiteSpace(StaticSettings.GamePath))
+        {
+            return BadRequest("未配置游戏目录");
+        }
+
         var processes = OperatingSystem.IsLinux()
-            ? SinmaiProcessLocator.GetProcesses()
+            ? SinmaiProcessLocator.GetProcesses(StaticSettings.GamePath)
             : Process.GetProcessesByName("Sinmai");
         try
         {
@@ -614,7 +620,7 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
         }
 
         var remaining = OperatingSystem.IsLinux()
-            ? SinmaiProcessLocator.GetProcesses()
+            ? SinmaiProcessLocator.GetProcesses(StaticSettings.GamePath)
             : Process.GetProcessesByName("Sinmai");
         try
         {

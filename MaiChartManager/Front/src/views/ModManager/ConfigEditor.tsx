@@ -255,13 +255,14 @@ export default defineComponent({
         {!!modInfo.value && <div class="flex flex-col gap-2 flex-1 min-h-0">
           <div class="flex gap-2 items-center flex-wrap">
             {modInfo.value.melonLoaderInstalled ? (
-              modInfo.value.isMelonLoaderRecommendedVersion ? (
-                modInfo.value.melonLoaderProxy === 'native' ? (
-                  <div class="max-[1060px]:hidden flex gap-2 items-center">
-                    <span>MelonLoader:</span>
-                    <span class="c-green-6">{t('mod.installed')}</span>
-                  </div>
-                ) : (
+              modInfo.value.melonLoaderProxy === 'native' ? (
+                <div class="max-[1060px]:hidden flex gap-2 items-center">
+                  <span>MelonLoader:</span>
+                  <span class={modInfo.value.isMelonLoaderRecommendedVersion ? 'c-green-6' : 'c-orange'}>
+                    {modInfo.value.isMelonLoaderRecommendedVersion ? t('mod.installed') : t('mod.notRecommendedVersion')}
+                  </span>
+                </div>
+              ) : modInfo.value.isMelonLoaderRecommendedVersion ? (
                   <div class="max-[1060px]:hidden">
                     <DropMenu options={melonLoaderMenuOptions.value}>
                       {{
@@ -278,7 +279,6 @@ export default defineComponent({
                       }}
                     </DropMenu>
                   </div>
-                )
               ) : (
                 <>
                   <span class="max-[1060px]:hidden">MelonLoader:</span>

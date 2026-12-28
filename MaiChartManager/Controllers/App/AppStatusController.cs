@@ -74,7 +74,9 @@ public class AppStatusController(
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             if (!string.IsNullOrWhiteSpace(StaticSettings.GamePath))
             {
-                normalizedGamePath = Path.GetFullPath(StaticSettings.GamePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                normalizedGamePath = OperatingSystem.IsLinux()
+                    ? SinmaiProcessLocator.NormalizeDirectoryPath(StaticSettings.GamePath)
+                    : Path.GetFullPath(StaticSettings.GamePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             }
 
             (bool Running, int? Pid, bool? PathMatches)? unknownCandidate = null;
@@ -110,7 +112,9 @@ public class AppStatusController(
                         }
                         if (!string.IsNullOrWhiteSpace(procDir))
                         {
-                            var normalizedProcDir = Path.GetFullPath(procDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                            var normalizedProcDir = OperatingSystem.IsLinux()
+                                ? SinmaiProcessLocator.NormalizeDirectoryPath(procDir)
+                                : Path.GetFullPath(procDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                             pathMatches = string.Equals(normalizedProcDir, normalizedGamePath, comparison);
                         }
                     }

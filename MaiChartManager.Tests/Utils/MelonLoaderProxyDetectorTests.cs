@@ -178,14 +178,18 @@ public class MelonLoaderProxyDetectorTests : IDisposable
         var preloadLibrary = Path.Combine(gameDir, "Sinmai_Data", "Plugins", "x86_64", "libPreLoad.so");
         Directory.CreateDirectory(Path.GetDirectoryName(melonLoaderDll)!);
         Directory.CreateDirectory(Path.GetDirectoryName(preloadLibrary)!);
-        File.WriteAllBytes(melonLoaderDll, []);
         File.WriteAllBytes(preloadLibrary, []);
+        File.WriteAllBytes(Path.Combine(gameDir, "Sinmai.x86_64"), []);
 
         Assert.False(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gameDir));
 
-        File.WriteAllBytes(Path.Combine(gameDir, "Sinmai.x86_64"), []);
+        File.WriteAllBytes(melonLoaderDll, []);
         Assert.True(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gameDir));
 
+        File.Delete(melonLoaderDll);
+        Assert.False(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gameDir));
+
+        File.WriteAllBytes(melonLoaderDll, []);
         File.Delete(preloadLibrary);
         Assert.False(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gameDir));
     }
@@ -197,5 +201,22 @@ public class MelonLoaderProxyDetectorTests : IDisposable
     public void IsNativeMelonLoaderInstalled_EmptyGamePath_ReturnsFalse(string? gamePath)
     {
         Assert.False(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gamePath));
+    }
+
+    [Fact]
+    public void IsNativeMelonLoaderPresent_DoesNotTreatGameExecutableAloneAsBootstrap()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+
+        var gameDir = CreateGameDir(withMelonLoaderDir: false);
+        File.WriteAllBytes(Path.Combine(gameDir, "Sinmai.x86_64"), []);
+
+        Assert.False(MelonLoaderProxyDetector.IsNativeMelonLoaderPresent(gameDir));
+
+        var preloadLibrary = Path.Combine(gameDir, "Sinmai_Data", "Plugins", "x86_64", "libPreLoad.so");
+        Directory.CreateDirectory(Path.GetDirectoryName(preloadLibrary)!);
+        File.WriteAllBytes(preloadLibrary, []);
+
+        Assert.True(MelonLoaderProxyDetector.IsNativeMelonLoaderPresent(gameDir));
     }
 }
