@@ -159,6 +159,9 @@
     <Compile Remove="OfflineReg.cs" />
     <Compile Remove="Utils/WinUtils.cs" />
     <Compile Remove="Services\HardwareBridge\**" />
+    <!-- 纯 DTO record 无平台依赖，保留以便 Linux 下 GenClient 生成的 apiGen.ts 与 Windows 一致 -->
+    <Compile Include="Services\HardwareBridge\HardwareBridgeModels.cs" />
+    <Compile Remove="Services\PresentMonitor\**" />
   </ItemGroup>
   <ItemGroup>
     <Content Remove="WannaCRI\**" />
@@ -175,6 +178,11 @@
     <!-- 仅 Windows 构建内置 ffmpeg.exe/ffprobe.exe；Linux 用系统 ffmpeg，复制这些 PE 文件
          不仅没用，还会被 File.Exists 命中导致误用（exec 报 EACCES）。 -->
     <None Update="FFMpeg\**" Condition="'$(IsLinuxBuild)' != 'true'">
+      <TargetPath>%(Filename)%(Extension)</TargetPath>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <!-- 仅 Windows 构建内置官方 PresentMon.exe（MIT），用于性能监控呈现方式采集 -->
+    <None Update="PresentMon\**" Condition="'$(IsLinuxBuild)' != 'true'">
       <TargetPath>%(Filename)%(Extension)</TargetPath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

@@ -10,6 +10,8 @@ export interface OpenWindowOptions {
   width: number;
   height: number;
   maximized?: boolean;
+  /** 非 Photino 宿主的单实例窗口标识，重复打开时激活已有窗口 */
+  singletonKey?: string;
 }
 
 /**
@@ -17,7 +19,7 @@ export interface OpenWindowOptions {
  * WebView2 宿主会走 NewWindowRequested 开一个新的 webview 窗口；
  * WebKitGTK(Photino) 不支持 window.open 弹新窗口，改为通知宿主开内置子窗口。
  */
-export const openWindow = ({ path, urlPath, query, title, width, height, maximized }: OpenWindowOptions) => {
+export const openWindow = ({ path, urlPath, query, title, width, height, maximized, singletonKey }: OpenWindowOptions) => {
   const url = urlPath ? new URL(urlPath, location.origin) : new URL(location.href);
   if (urlPath) {
     if (query) {
@@ -30,12 +32,20 @@ export const openWindow = ({ path, urlPath, query, title, width, height, maximiz
       if (maximized) {
         url.searchParams.set('_mcmMaximized', '1');
       }
+      if (singletonKey) {
+        url.searchParams.set('_mcmSingleton', singletonKey);
+      }
     }
   } else {
     const hashPath = path ?? '/';
     url.hash = query ? `${hashPath}?${new URLSearchParams(query).toString()}` : hashPath;
-    if (!isPhotino && maximized) {
-      url.searchParams.set('_mcmMaximized', '1');
+    if (!isPhotino) {
+      if (maximized) {
+        url.searchParams.set('_mcmMaximized', '1');
+      }
+      if (singletonKey) {
+        url.searchParams.set('_mcmSingleton', singletonKey);
+      }
     }
   }
 

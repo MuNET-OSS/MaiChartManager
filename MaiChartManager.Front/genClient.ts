@@ -26,7 +26,8 @@ const stripTsNoCheck = async (fileName: string) => {
   await writeFile(target, stripped);
 };
 
-await generate("apiGen.ts", "http://localhost:5181/swagger/v1/swagger.json");
+const swaggerUrl = process.env.SWAGGER_URL ?? "http://localhost:5181/swagger/v1/swagger.json";
+await generate("apiGen.ts", swaggerUrl);
 await generate("aquaMaiVersionConfigApiGen.ts", "https://aquamai-version-config.init.ink/openapi.json");
 await Promise.all([
   stripTsNoCheck("apiGen.ts"),

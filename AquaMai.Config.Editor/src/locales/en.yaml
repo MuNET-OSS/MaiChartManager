@@ -15,6 +15,11 @@ mod:
       We will do our best to coordinate and handle technical issues if they arise
     title: Community Contributed Features
   disable: Disable
+  displayOrientation:
+    None: None
+    Portrait: Portrait
+    LandscapeFlipped: Landscape (flipped)
+    PortraitFlipped: Portrait (flipped)
   editorTitle: AquaMai Config Editor
   enable: Enable
   fastChannel: Fast Channel

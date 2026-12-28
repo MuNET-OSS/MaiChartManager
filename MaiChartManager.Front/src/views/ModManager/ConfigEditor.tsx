@@ -17,6 +17,12 @@ import BackupRestoreView from "./BackupRestoreView";
 import styles from "./ConfigEditor.module.sass";
 import { useAsyncState } from '@vueuse/core';
 import { aquaMaiConfig as config, configReadErr, configReadErrTitle, updateAquaMaiConfig, configJustLoaded, muModChannel, isBothModsPresent, updateMuModChannel } from "./refs";
+import {
+  exclusiveFullscreenProxyModal,
+  isFullscreenOptimizationsDisabled,
+  maybePromptExclusiveFullscreenProxy,
+  setFullscreenOptimizationsDisabled,
+} from "./fullscreenOptimizations";
 
 export default defineComponent({
   setup() {
@@ -24,7 +30,6 @@ export default defineComponent({
     const { t } = useI18n();
     const editorConfig = ref<EditorConfigDto>();
     const showBackupRestore = ref(false);
-    const exclusiveFullscreenProxyModal = ref<'rename' | 'reinstall' | null>(null);
     const { isLoading: installingMelonLoader, execute: installMelonLoader } = useAsyncState(async () => {
       await api.InstallMelonLoader()
       await updateModInfo()
@@ -107,14 +112,19 @@ export default defineComponent({
     }
     const save = debounce(saveImpl, 2000);
 
-    const isExclusiveFullscreenEnabled = computed(() => {
-      const cfg = editorConfig.value;
-      if (!cfg) return false;
-      return !!cfg.sectionStates['GameSystem.Window']?.enabled
-        && cfg.entryStates['GameSystem.Window.ExclusiveFullscreen']?.value === true;
-    });
+    const isWindowSectionEnabled = computed(() =>
+      Boolean(editorConfig.value?.sectionStates['GameSystem.Window']?.enabled),
+    );
 
-    // 区分“代码载入/替换整份配置”与“用户手动开启独占全屏”，避免切目录或重置时误弹窗。
+    const isExclusiveFullscreenValue = computed(() =>
+      editorConfig.value?.entryStates['GameSystem.Window.ExclusiveFullscreen']?.value === true,
+    );
+
+    const isExclusiveFullscreenEnabled = computed(() =>
+      isWindowSectionEnabled.value && isExclusiveFullscreenValue.value,
+    );
+
+    // 区分“代码载入/替换整份配置”与“用户手动开启独占全屏”，避免切目录或重置时误写注册表或误弹窗。
     let suppressExclusiveFullscreenPrompt = false;
 
     watch(() => config.value, (value) => {
@@ -126,18 +136,23 @@ export default defineComponent({
       }
     }, { immediate: true });
 
+    watch(isExclusiveFullscreenValue, (enabled, prev) => {
+      if (suppressExclusiveFullscreenPrompt) return;
+      if (!enabled || prev) return;
+      if (!isWindowSectionEnabled.value) return;
+      if (version.value?.platform !== 'Windows') return;
+
+      if (!isFullscreenOptimizationsDisabled.value) {
+        void setFullscreenOptimizationsDisabled(true, t('mod.fullscreenOptimizations.setFailed'));
+      }
+      maybePromptExclusiveFullscreenProxy();
+    }, { flush: 'sync' });
+
     watch(isExclusiveFullscreenEnabled, (enabled, prev) => {
       if (suppressExclusiveFullscreenPrompt) return;
       if (!enabled || prev) return;
-      if (version.value?.platform !== 'Windows') return;
-      const info = modInfo.value;
-      if (!info?.melonLoaderInstalled || info.melonLoaderProxy !== 'version.dll') return;
-
-      // 非推荐版本统一建议重新安装，推荐版本且代理支持改名才走直接重命名。
-      if (info.isMelonLoaderRecommendedVersion && info.canRenameMelonLoaderToWinHttp) {
-        exclusiveFullscreenProxyModal.value = 'rename';
-      } else {
-        exclusiveFullscreenProxyModal.value = 'reinstall';
+      if (isFullscreenOptimizationsDisabled.value) {
+        maybePromptExclusiveFullscreenProxy();
       }
     }, { flush: 'sync' });
 

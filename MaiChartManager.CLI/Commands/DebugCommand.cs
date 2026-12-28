@@ -10,11 +10,12 @@ public class DebugCommand : Command
         // WebView2 (COM) 要求 STA 线程；CLI 的 async 入口运行在 MTA 上下文中，
         // 而 Program.Main 上的 [STAThread] 作为普通方法调用时不生效，需手动建 STA 线程
         Exception? exception = null;
+        var exitCode = 0;
         var thread = new Thread(() =>
         {
             try
             {
-                Program.Main();
+                exitCode = Program.Main([]);
             }
             catch (Exception e)
             {
@@ -30,7 +31,7 @@ public class DebugCommand : Command
             Console.Error.WriteLine($"发生错误: {exception}");
             throw exception;
         }
-        return 0;
+        return exitCode;
 #else
         // Linux：直接启动 Photino 主程序（无 COM/STA 限制），控制台可见日志
         MaiChartManager.LinuxProgram.Main([]);

@@ -21,7 +21,8 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
 builder.WebHost.ConfigureKestrel(serverOptions =>
 {
-    serverOptions.Listen(IPAddress.Loopback, 5181);
+    // 使用动态空闲端口，避免与本机运行中的 MaiChartManager（5181）冲突
+    serverOptions.Listen(IPAddress.Loopback, 0);
 });
 
 builder.Services
@@ -50,6 +51,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
         {
             Console.WriteLine($"Running genClient in {frontDir} ...");
 
+            var baseUrl = app.Urls.First().TrimEnd('/');
             // Linux 下没有 cmd.exe，直接调 pnpm
             var psi = new ProcessStartInfo
             {
@@ -58,6 +60,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
                 WorkingDirectory = frontDir,
                 UseShellExecute = false,
             };
+            psi.Environment["SWAGGER_URL"] = $"{baseUrl}/swagger/v1/swagger.json";
 
             using var process = Process.Start(psi)!;
             await process.WaitForExitAsync();

@@ -8,7 +8,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AB_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-REPO_ROOT="$(cd "$AB_ROOT/.." && pwd)"
 
 UNIVERSAL=0
 TARGET=""
@@ -237,8 +236,8 @@ cp "$SCRIPT_DIR/QuickLookThumbnailer/Info.plist" "$STAGE_APPEX/Contents/Info.pli
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$STAGE_APPEX/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$STAGE_APPEX/Contents/Info.plist"
 
-# 从仓库现有应用图标生成 AppIcon.icns
-ICON_SRC="$REPO_ROOT/Packaging/Base/Square150x150Logo.scale-400.png"
+# 使用符合 macOS 四边留白规范的图标生成 AppIcon.icns
+ICON_SRC="$AB_ROOT/assets/icon-macos.png"
 if [[ -f "$ICON_SRC" ]]; then
     echo "==> Generating AppIcon.icns..."
     ICONSET="$WORK_DIR/AppIcon.iconset"

@@ -326,14 +326,17 @@ mod:
   installMelonLoaderFailed: 安装 MelonLoader 失败
   reinstallMelonLoaderSuccess: MelonLoader 重新安装成功
   notRecommendedVersion: 非建议版本
+  fullscreenOptimizations:
+    label: 禁用全屏优化
+    setFailed: 设置“禁用全屏优化”失败
   exclusiveFullscreenProxy:
     renameTitle: 建议将 version.dll 重命名为 winhttp.dll
-    renameMessage: 开启独占全屏会自动关闭“全屏优化”，在部分 Windows 系统上会导致 version.dll 无法加载，所有 Mod 将不会生效。将游戏目录下的 version.dll 重命名为 winhttp.dll 可避免此问题。
+    renameMessage: 禁用“全屏优化”在部分 Windows 系统上会导致 version.dll 无法加载，所有 Mod 将不会生效。将游戏目录下的 version.dll 重命名为 winhttp.dll 可避免此问题。
     renameConfirm: 立即重命名
     renameSuccess: 已将 version.dll 重命名为 winhttp.dll
     renameFailed: 重命名 version.dll 失败
     reinstallTitle: 建议重新安装 MelonLoader
-    reinstallMessage: 开启独占全屏会自动关闭“全屏优化”，在部分 Windows 系统上会导致 version.dll 无法加载，所有 Mod 将不会生效。当前 MelonLoader 并非推荐版本或无法直接改名，建议重新安装推荐版本。
+    reinstallMessage: 禁用“全屏优化”在部分 Windows 系统上会导致 version.dll 无法加载，所有 Mod 将不会生效。当前 MelonLoader 并非推荐版本或无法直接改名，建议重新安装推荐版本。
     reinstallConfirm: 重新安装
   saveConfigFailed: 保存 AquaMai 配置失败
   reinstallUpdate: 重新安装 / 更新
@@ -508,6 +511,11 @@ tools:
   title: 工具
   touchTest:
     label: 手台 / 机台测试
+  presentMonitor:
+    label: 性能监控
+  assetBundleViewer:
+    label: AssetBundle 查看器
+    launchFailed: 无法启动 AssetBundle 查看器
   audioConvert: 音频转换（ACB + AWB）
   videoConvert: 视频转换（DAT）
   converting: 正在转换…
@@ -771,3 +779,62 @@ statusBar:
   warnPdxDriver: PDX 设备未使用 WinUSB 驱动
   warnPdxDriverShort: 未使用 WinUSB 驱动
   clickToOpenTouchTestHint: 点击状态栏硬件区域也可直接打开硬件测试
+presentMonitor:
+  title: 性能监控
+  enable: 启用监控
+  showMonitor: 显示性能监控
+  stop: 停止监控
+  clearEvents: 清空日志
+  startFailed: "启动性能监控失败：{error}"
+  win26h2Title: Windows 11 26H2 兼容性提示
+  win26h2Content: "当前系统为 Windows 11 26H2（Build {build}），PresentMon 在该版本下可能无法正常采集呈现方式数据。"
+  tryAnyway: 仍要尝试
+  statusLabel: 当前状态
+  processLabel: Sinmai 进程
+  currentMode: 当前呈现模式
+  foregroundDirectRatio: 前台直出占比
+  frameRate: 帧率 / 帧时间
+  display: 显示器
+  recentEvents: 最近事件
+  none: 暂无
+  unknown: 未知
+  stateStopped: 未启用
+  stateStarting: 启动中
+  stateWaiting: 等待 Sinmai
+  stateBackground: Sinmai 在后台
+  stateHardwareDirect: 硬件直出
+  stateDwmComposed: DWM 合成
+  inForeground: 前台
+  inBackground: 后台
+  sinmaiNotRunning: Sinmai 未运行
+  noForegroundData: 尚无前台采样数据
+  displayLabel: "显示器 {index}"
+  orientationLandscape: "横屏 {deg}°"
+  orientationPortrait: "竖屏 {deg}°"
+  windowModeFullscreen: 无边框全屏
+  windowModeWindowed: 窗口模式
+  windowModeMinimized: 已最小化
+  windowModeUnknown: 未知窗口形态
+  categoryDirect: 硬件直出
+  categoryComposed: DWM 合成
+  filterAll: 全部
+  kindMonitor: 监控
+  kindProcess: 进程
+  kindWindow: 窗口
+  kindDisplay: 显示
+  kindPresentMode: 呈现
+  emptyRunning: 监控已启动，等待事件
+  emptyStopped: 尚未启用性能监控
+  evMonitorStarted: 性能监控已启动，等待 Sinmai.exe
+  evMonitorStopped: 性能监控已停止
+  evMonitorError: "采集异常：{message}"
+  evProcessStarted: "检测到 Sinmai.exe 启动（PID {pid}）"
+  evProcessExited: "Sinmai.exe 已退出（PID {pid}）"
+  evWindowForeground: "Sinmai 进入前台（{display} · {windowMode}）"
+  evWindowBackground: Sinmai 离开前台
+  evWindowBackgroundWithProc: "Sinmai 离开前台（当前前台：{proc}）"
+  evDisplayChanged: "显示器变更：{display}"
+  evPresentModeChanged: "切换为 {mode}（{category}）"
+  evPresentModeGlitch: "短暂回退为 {mode}（{frames} 帧，约 {durationMs} ms）"
+  tearingOn: "允许撕裂：开"
+  tearingOff: "允许撕裂：关"

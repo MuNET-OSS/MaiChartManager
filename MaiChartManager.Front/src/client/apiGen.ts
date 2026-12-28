@@ -56,6 +56,36 @@ export enum PubKeyId {
   CI = "CI",
 }
 
+export enum PresentMonitorState {
+  Stopped = "Stopped",
+  WaitingForGame = "WaitingForGame",
+  Background = "Background",
+  HardwareDirect = "HardwareDirect",
+  DwmComposed = "DwmComposed",
+}
+
+export enum PresentMonitorEventLevel {
+  Neutral = "Neutral",
+  Success = "Success",
+  Warning = "Warning",
+  Info = "Info",
+  Accent = "Accent",
+}
+
+export enum PresentMonitorEventKind {
+  Monitor = "Monitor",
+  Process = "Process",
+  Window = "Window",
+  Display = "Display",
+  PresentMode = "PresentMode",
+}
+
+export enum PresentModeCategory {
+  Unknown = "Unknown",
+  HardwareDirect = "HardwareDirect",
+  DwmComposed = "DwmComposed",
+}
+
 export enum MovieCodec {
   ForceH264 = "ForceH264",
   ForceVP9 = "ForceVP9",
@@ -250,6 +280,22 @@ export interface DiscoveryResult {
   aquaMaiHints?: AquaMaiHints;
 }
 
+export interface DisplayContextDto {
+  deviceName?: string | null;
+  /** @format int32 */
+  displayIndex?: number;
+  /** @format int32 */
+  width?: number;
+  /** @format int32 */
+  height?: number;
+  /** @format int32 */
+  refreshRateHz?: number;
+  /** @format int32 */
+  orientationDegrees?: number;
+  isPortrait?: boolean;
+  isPrimary?: boolean;
+}
+
 export interface EnsureCacheResultDto {
   success?: boolean;
   version?: string | null;
@@ -316,6 +362,7 @@ export interface GameModInfo {
   muModChannel?: string | null;
   muModCacheVersion?: string | null;
   isBothModsPresent?: boolean;
+  isFullscreenOptimizationsDisabled?: boolean;
 }
 
 export interface GenreAddRequest {
@@ -542,6 +589,64 @@ export interface PlayerHardwareStatusDto {
   warningCodes?: string[] | null;
 }
 
+export interface PresentModeStatsDto {
+  mode?: string | null;
+  category?: PresentModeCategory;
+  /** @format double */
+  durationSeconds?: number;
+  /** @format double */
+  percentage?: number;
+  /** @format int64 */
+  frameCount?: number;
+}
+
+export interface PresentMonitorEventDto {
+  /** @format int64 */
+  id?: number;
+  /** @format int64 */
+  timestampMs?: number;
+  kind?: PresentMonitorEventKind;
+  level?: PresentMonitorEventLevel;
+  code?: string | null;
+  params?: Record<string, string>;
+}
+
+export interface PresentMonitorSnapshotDto {
+  available?: boolean;
+  /** @format int32 */
+  osBuild?: number | null;
+  running?: boolean;
+  starting?: boolean;
+  state?: PresentMonitorState;
+  sinmaiRunning?: boolean;
+  /** @format int32 */
+  sinmaiPid?: number | null;
+  sinmaiForeground?: boolean;
+  currentPresentMode?: string | null;
+  currentCategory?: PresentModeCategory;
+  presentRuntime?: string | null;
+  allowsTearing?: boolean | null;
+  /** @format double */
+  currentFps?: number | null;
+  /** @format double */
+  avgFrameTimeMs?: number | null;
+  /** @format double */
+  foregroundTotalSeconds?: number;
+  /** @format double */
+  foregroundDirectRatio?: number;
+  foregroundModeStats?: PresentModeStatsDto[] | null;
+  window?: WindowContextDto;
+  recentEvents?: PresentMonitorEventDto[] | null;
+  lastError?: string | null;
+}
+
+export interface PresentMonitorStartResultDto {
+  started?: boolean;
+  alreadyRunning?: boolean;
+  cancelled?: boolean;
+  error?: string | null;
+}
+
 export interface PutAssetDirTxtValueRequest {
   dirName?: string | null;
   fileName?: string | null;
@@ -659,6 +764,10 @@ export interface SetChannelDto {
   channel?: string | null;
 }
 
+export interface SetDisableFullscreenOptimizationsDto {
+  disabled?: boolean;
+}
+
 export interface SettingsDto {
   movieCodec?: MovieCodec;
   yuv420p?: boolean;
@@ -725,6 +834,17 @@ export interface VersionXml {
   colorB?: number;
   /** @format int32 */
   version?: number;
+}
+
+export interface WindowContextDto {
+  isForeground?: boolean;
+  windowMode?: string | null;
+  /** @format int32 */
+  width?: number;
+  /** @format int32 */
+  height?: number;
+  foregroundProcessName?: string | null;
+  display?: DisplayContextDto;
 }
 
 export type QueryParamsType = Record<string | number, any>;
@@ -1154,6 +1274,20 @@ export class Api<
         path: `/MaiChartManagerServlet/GetAppVersionApi`,
         method: "GET",
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags AssetBundleViewer
+     * @name LaunchAssetBundleViewer
+     * @request POST:/MaiChartManagerServlet/LaunchAssetBundleViewerApi
+     */
+    LaunchAssetBundleViewer: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/LaunchAssetBundleViewerApi`,
+        method: "POST",
         ...params,
       }),
 
@@ -2320,6 +2454,26 @@ export class Api<
      * No description
      *
      * @tags Installation
+     * @name SetDisableFullscreenOptimizations
+     * @request POST:/MaiChartManagerServlet/SetDisableFullscreenOptimizationsApi
+     */
+    SetDisableFullscreenOptimizations: (
+      data: SetDisableFullscreenOptimizationsDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<boolean, any>({
+        path: `/MaiChartManagerServlet/SetDisableFullscreenOptimizationsApi`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Installation
      * @name DeleteHidConflict
      * @request POST:/MaiChartManagerServlet/DeleteHidConflictApi
      */
@@ -3430,6 +3584,78 @@ export class Api<
         path: `/MaiChartManagerServlet/SwitchPdxDriverApi`,
         method: "POST",
         query: query,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags PresentMonitor
+     * @name GetPresentMonitorStatus
+     * @request GET:/MaiChartManagerServlet/GetPresentMonitorStatusApi
+     */
+    GetPresentMonitorStatus: (params: RequestParams = {}) =>
+      this.request<PresentMonitorSnapshotDto, any>({
+        path: `/MaiChartManagerServlet/GetPresentMonitorStatusApi`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags PresentMonitor
+     * @name StartPresentMonitor
+     * @request POST:/MaiChartManagerServlet/StartPresentMonitorApi
+     */
+    StartPresentMonitor: (params: RequestParams = {}) =>
+      this.request<PresentMonitorStartResultDto, any>({
+        path: `/MaiChartManagerServlet/StartPresentMonitorApi`,
+        method: "POST",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags PresentMonitor
+     * @name StopPresentMonitor
+     * @request POST:/MaiChartManagerServlet/StopPresentMonitorApi
+     */
+    StopPresentMonitor: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/StopPresentMonitorApi`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags PresentMonitor
+     * @name ClearPresentMonitorEvents
+     * @request POST:/MaiChartManagerServlet/ClearPresentMonitorEventsApi
+     */
+    ClearPresentMonitorEvents: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/ClearPresentMonitorEventsApi`,
+        method: "POST",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags PresentMonitor
+     * @name PresentMonitorEvents
+     * @request GET:/MaiChartManagerServlet/PresentMonitorEventsApi
+     */
+    PresentMonitorEvents: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/PresentMonitorEventsApi`,
+        method: "GET",
         ...params,
       }),
 

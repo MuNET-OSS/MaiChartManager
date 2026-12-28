@@ -16,22 +16,87 @@ public static class AppCompatFlags
     /// <summary>“禁用全屏优化”对应的标记</summary>
     public const string DisableFullscreenOptimizations = "DISABLEDXMAXIMIZEDWINDOWEDMODE";
 
+    public static bool ContainsFlag(string? raw, string flag)
+        => ParseFlags(raw).Contains(flag, StringComparer.OrdinalIgnoreCase);
+
+    public static string AddFlagToValue(string? raw, string flag)
+    {
+        if (ContainsFlag(raw, flag)) return raw!;
+        var flags = ParseFlags(raw).ToList();
+        flags.Add(flag);
+
+        // 手动写进注册表的值可能没有 "~" 前缀，保持它原来的写法
+        var tilde = raw is null || raw.Contains('~') ? "~ " : "";
+        return tilde + string.Join(' ', flags);
+    }
+
+    public static string? RemoveFlagFromValue(string? raw, string flag)
+    {
+        if (raw is null) return null;
+        var flags = ParseFlags(raw)
+            .Where(it => !string.Equals(it, flag, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (flags.Count == 0) return null;
+
+        var tilde = raw.Contains('~') ? "~ " : "";
+        return tilde + string.Join(' ', flags);
+    }
+
+    public static bool HasFlag(string exePath, string flag)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        using var key = Registry.CurrentUser.OpenSubKey(LayersKeyPath);
+        if (key is null) return false;
+
+        var fullPath = Path.GetFullPath(exePath);
+        // 值名就是 exe 路径，注册表本身不区分大小写，这里也按不区分来找
+        var valueName = key.GetValueNames().FirstOrDefault(it => string.Equals(it, fullPath, StringComparison.OrdinalIgnoreCase));
+        var raw = valueName is null ? null : key.GetValue(valueName) as string;
+        return ContainsFlag(raw, flag);
+    }
+
     public static void AddFlag(string exePath, string flag)
     {
         if (!OperatingSystem.IsWindows()) return;
         using var key = Registry.CurrentUser.CreateSubKey(LayersKeyPath);
         if (key is null) return;
 
+        var fullPath = Path.GetFullPath(exePath);
         // 值名就是 exe 路径，注册表本身不区分大小写，这里也按不区分来找，避免同一个 exe 写出两条
-        var valueName = key.GetValueNames().FirstOrDefault(it => string.Equals(it, exePath, StringComparison.OrdinalIgnoreCase));
+        var valueName = key.GetValueNames().FirstOrDefault(it => string.Equals(it, fullPath, StringComparison.OrdinalIgnoreCase));
         var raw = valueName is null ? null : key.GetValue(valueName) as string;
-        var flags = ParseFlags(raw).ToList();
-        if (flags.Contains(flag, StringComparer.OrdinalIgnoreCase)) return;
-        flags.Add(flag);
+        if (ContainsFlag(raw, flag)) return;
 
-        // 手动写进注册表的值可能没有 "~" 前缀，保持它原来的写法
-        var tilde = raw is null || raw.Contains('~') ? "~ " : "";
-        key.SetValue(valueName ?? exePath, tilde + string.Join(' ', flags), RegistryValueKind.String);
+        key.SetValue(valueName ?? fullPath, AddFlagToValue(raw, flag), RegistryValueKind.String);
+    }
+
+    public static void RemoveFlag(string exePath, string flag)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var key = Registry.CurrentUser.OpenSubKey(LayersKeyPath, writable: true);
+        if (key is null) return;
+
+        var fullPath = Path.GetFullPath(exePath);
+        var valueName = key.GetValueNames().FirstOrDefault(it => string.Equals(it, fullPath, StringComparison.OrdinalIgnoreCase));
+        if (valueName is null) return;
+        var raw = key.GetValue(valueName) as string;
+        if (!ContainsFlag(raw, flag)) return;
+
+        var next = RemoveFlagFromValue(raw, flag);
+        if (next is null)
+        {
+            key.DeleteValue(valueName, throwOnMissingValue: false);
+        }
+        else
+        {
+            key.SetValue(valueName, next, RegistryValueKind.String);
+        }
+    }
+
+    public static void SetFlag(string exePath, string flag, bool enabled)
+    {
+        if (enabled) AddFlag(exePath, flag);
+        else RemoveFlag(exePath, flag);
     }
 
     private static IEnumerable<string> ParseFlags(string? raw)

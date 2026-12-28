@@ -62,6 +62,18 @@ export function optionsSoundChannel(t: (key: string) => string): { label: string
   }));
 }
 
+export function optionsDisplayOrientation(t: (key: string) => string): { label: string; value: string }[] {
+  return [
+    'None',
+    'Portrait',
+    'LandscapeFlipped',
+    'PortraitFlipped',
+  ].map((orientation) => ({
+    label: t(`mod.displayOrientation.${orientation}`),
+    value: orientation,
+  }));
+}
+
 export function formatConfigEntryValue(
   entry: ConfigEntryModel,
   value: ConfigValue,
@@ -91,6 +103,8 @@ export function formatConfigEntryValue(
       return optionsVKCode(t).find((item) => item.value === stringValue)?.label ?? stringValue;
     case 'AquaMai.Config.Types.SoundChannel':
       return optionsSoundChannel(t).find((item) => item.value === stringValue)?.label ?? stringValue;
+    case 'AquaMai.Config.Types.DisplayOrientation':
+      return optionsDisplayOrientation(t).find((item) => item.value === stringValue)?.label ?? stringValue;
     default:
       return stringValue;
   }
@@ -175,6 +189,8 @@ export const ConfigEntry = defineComponent({
           );
         case 'AquaMai.Config.Types.SoundChannel':
           return <Select v-model:value={props.entryState.value} options={soundChannelOptions} />;
+        case 'AquaMai.Config.Types.DisplayOrientation':
+          return <Select v-model:value={props.entryState.value} options={optionsDisplayOrientation(t)} />;
         default:
           return t('mod.unsupportedType', { type: props.entry.fieldType });
       }

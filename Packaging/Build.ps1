@@ -3,7 +3,10 @@
     [string]$Mode = "Release",
 
     # Canary 模式下的证书配置
-    [string]$CanaryPublisher = "CN=凌莞"
+    [string]$CanaryPublisher = "CN=凌莞",
+
+    # 跳过签名（用于公共 runner 仅构建未签名 appx，交由 self-hosted runner 签名）
+    [switch]$SkipSign
 )
 
 $ErrorActionPreference = "Stop"
@@ -207,19 +210,44 @@ if ($Mode -eq "Canary") {
 # 8. 生成 PRI 并打包
 # ==========================================
 Write-Host "Generating PRI and Packing..." -ForegroundColor Cyan
+
+# 公共 runner 上 Windows SDK 工具默认不在 PATH 中，按版本号降序回退查找最新 x64 目录
+if (-not (Get-Command "makepri.exe" -ErrorAction SilentlyContinue) -or -not (Get-Command "makeappx.exe" -ErrorAction SilentlyContinue)) {
+    $SdkBinRoot = "C:\Program Files (x86)\Windows Kits\10\bin"
+    $SdkToolsDir = Get-ChildItem -Path $SdkBinRoot -Directory -Filter "10.*" -ErrorAction SilentlyContinue |
+        Sort-Object {
+            try { [version]$_.Name } catch { [version]"0.0.0.0" }
+        } -Descending |
+        ForEach-Object { Join-Path $_.FullName "x64" } |
+        Where-Object {
+            (Test-Path (Join-Path $_ "makepri.exe")) -and (Test-Path (Join-Path $_ "makeappx.exe"))
+        } |
+        Select-Object -First 1
+
+    if (-not $SdkToolsDir) {
+        throw "makepri.exe / makeappx.exe not found in PATH or under $SdkBinRoot"
+    }
+
+    Write-Host "Adding Windows SDK tools to PATH: $SdkToolsDir" -ForegroundColor Yellow
+    $env:PATH = "$SdkToolsDir;$env:PATH"
+}
+
 Push-Location $PackDir
 try {
     Remove-Item "priconfig.xml" -ErrorAction SilentlyContinue
     Remove-Item "*.pri" -ErrorAction SilentlyContinue
     
     makepri.exe createconfig /cf priconfig.xml /dq zh-CN
+    if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed with exit code $LASTEXITCODE" }
     makepri.exe new /pr . /cf .\priconfig.xml
+    if ($LASTEXITCODE -ne 0) { throw "makepri new failed with exit code $LASTEXITCODE" }
     Remove-Item "priconfig.xml"
     
     $OutputName = if ($Mode -eq "Canary") { "MaiChartManager_Canary_$BuildVersion.appx" } else { "Store64.appx" }
     $OutputAppx = "$PSScriptRoot\$OutputName"
     
     makeappx pack /d . /p $OutputAppx
+    if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed with exit code $LASTEXITCODE" }
 } finally {
     Pop-Location
 }
@@ -227,13 +255,14 @@ try {
 # ==========================================
 # 9. 签名 (仅 Canary)
 # ==========================================
-if ($Mode -eq "Canary") {
+if ($Mode -eq "Canary" -and -not $SkipSign) {
     Write-Host "Signing Appx..." -ForegroundColor Cyan
     
     $SignCmd = "D:\Sign\signcode.cmd"
     if (Test-Path $SignCmd) {
         # 直接调用 cmd 脚本
         & $SignCmd $OutputAppx
+        if ($LASTEXITCODE -ne 0) { throw "Sign script failed with exit code $LASTEXITCODE" }
         Write-Host "Build & Sign Complete: $OutputAppx" -ForegroundColor Green
     } else {
         Write-Warning "Sign script not found at $SignCmd. Skipping signing."

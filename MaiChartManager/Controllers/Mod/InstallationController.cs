@@ -102,7 +102,8 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
         string? MuModVersion,
         string? MuModChannel,
         string? MuModCacheVersion,
-        bool IsBothModsPresent
+        bool IsBothModsPresent,
+        bool IsFullscreenOptimizationsDisabled
     );
 
     [HttpGet]
@@ -154,8 +155,46 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
             muModVersion,
             muModChannel,
             muModCacheVersion,
-            aquaMaiInstalled && muModInstalled
+            aquaMaiInstalled && muModInstalled,
+            GetIsFullscreenOptimizationsDisabled()
         );
+    }
+
+    [NonAction]
+    private bool GetIsFullscreenOptimizationsDisabled()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        var gamePath = StaticSettings.GamePath;
+        if (string.IsNullOrEmpty(gamePath)) return false;
+        var exePath = Path.Combine(gamePath, "Sinmai.exe");
+        if (!System.IO.File.Exists(exePath)) return false;
+
+        try
+        {
+            return AppCompatFlags.HasFlag(exePath, AppCompatFlags.DisableFullscreenOptimizations);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "读取全屏优化兼容性设置失败：{Path}", exePath);
+            return false;
+        }
+    }
+
+    public record SetDisableFullscreenOptimizationsDto(bool Disabled);
+
+    [HttpPost]
+    public bool SetDisableFullscreenOptimizations([FromBody] SetDisableFullscreenOptimizationsDto req)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        var gamePath = EnsureGamePathConfigured();
+        var exePath = Path.Combine(gamePath, "Sinmai.exe");
+        if (!System.IO.File.Exists(exePath))
+        {
+            throw new FileNotFoundException("未找到 Sinmai.exe", exePath);
+        }
+
+        AppCompatFlags.SetFlag(exePath, AppCompatFlags.DisableFullscreenOptimizations, req.Disabled);
+        return AppCompatFlags.HasFlag(exePath, AppCompatFlags.DisableFullscreenOptimizations);
     }
 
     [NonAction]

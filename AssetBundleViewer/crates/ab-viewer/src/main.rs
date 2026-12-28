@@ -1953,6 +1953,37 @@ fn sanitize_filename(name: &str) -> String {
     }
 }
 
+fn load_window_icon() -> egui::IconData {
+    #[cfg(target_os = "macos")]
+    {
+        // 在 .app bundle 内运行时返回空 IconData，让 eframe 跳过 setApplicationIconImage
+        // 以保留 AppIcon.icns 原生 Dock 图标，避免被默认 egui 图标覆盖
+        let in_app_bundle = std::env::current_exe()
+            .ok()
+            .and_then(|p| {
+                let macos_dir = p.parent()?;
+                let contents_dir = macos_dir.parent()?;
+                let app_dir = contents_dir.parent()?;
+                Some(
+                    macos_dir.file_name()? == "MacOS"
+                        && contents_dir.file_name()? == "Contents"
+                        && app_dir.extension()? == "app",
+                )
+            })
+            .unwrap_or(false);
+        if in_app_bundle {
+            return egui::IconData::default();
+        }
+        return eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon-macos.png"))
+            .expect("embedded icon-macos.png must be valid PNG");
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))
+            .expect("embedded icon.png must be valid PNG")
+    }
+}
+
 fn main() -> eframe::Result<()> {
     #[cfg(target_os = "macos")]
     let macos_open_rx = macos_open::install_open_documents_handler();
@@ -1968,6 +1999,7 @@ fn main() -> eframe::Result<()> {
         .with_inner_size([1100.0, 760.0])
         .with_min_inner_size([520.0, 380.0])
         .with_drag_and_drop(true)
+        .with_icon(load_window_icon())
         .with_app_id("AssetBundleViewer");
 
     let options = eframe::NativeOptions {
@@ -2105,6 +2137,15 @@ mod tests {
                 initial: InitialTexture::First,
             })
         );
+    }
+
+    #[test]
+    fn embedded_window_icon_loads() {
+        let icon = load_window_icon();
+        assert!(icon.width > 0 && icon.height > 0);
+        assert_eq!(icon.rgba.len(), (icon.width * icon.height * 4) as usize);
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!((icon.width, icon.height), (426, 426));
     }
 
     #[test]
