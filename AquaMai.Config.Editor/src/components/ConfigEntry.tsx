@@ -331,7 +331,7 @@ export const ConfigEntry = defineComponent({
               return (
                 <div
                   key={index}
-                  class="flex gap-2 items-start p-2.5 rd border-1 border-solid border-neutral-500/25"
+                  class="flex gap-2 items-start p-2.5 rd border-1 border-solid border-transparent hover:border-[oklch(0.68_0.17_var(--hue))]"
                 >
                   <div class="flex flex-col gap-2 flex-1 min-w-0">
                     {element.fields!.map((field) => {
