@@ -3,13 +3,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently \"pnpm dev:vue\" \"pnpm dev:wrapper\"",
-    "dev:vue": "vite",
-    "dev:wrapper": "pnpm --filter @mcm/majdataview-react-wrapper watch",
+    "dev": "vite",
     "dev:expose": "vite --host",
-    "build": "pnpm build:wrapper && pnpm build:vue",
-    "build:vue": "vite build",
-    "build:wrapper": "pnpm --filter @mcm/majdataview-react-wrapper build",
+    "build": "vite build",
     "preview": "vite preview",
     "genClient": "tsx genClient",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json"
@@ -41,7 +37,6 @@
     "axios": "^1.13.5",
     "change-case": "^5.4.4",
     "color": "^5.0.3",
-    "concurrently": "^10.1.0",
     "lodash": "^4.17.23",
     "lodash-es": "^4.18.1",
     "naive-ui": "^2.43.2",

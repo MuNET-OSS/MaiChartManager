@@ -27,13 +27,17 @@ export default defineConfig(({ command }) => ({
     },
   },
   build: {
-    outDir: '../MaiChartManager/wwwroot',
+    outDir: '../wwwroot',
     emptyOutDir: true,
     sourcemap: true
   },
   server: {
     proxy: {
-      '/MaiChartManagerServlet': 'http://localhost:5181'
+      '/MaiChartManagerServlet': 'http://localhost:5181',
+      '/chart-preview': {
+        target: 'http://localhost:5183',
+        ws: true, // 为了使Vite的代码更新通知能够正常送达浏览器，不然热更新会失效
+      },
     },
     port: 5182,
     fs: {

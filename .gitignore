@@ -14,8 +14,8 @@ nul
 *.lscache
 .vscode/tasks.json
 
+# 前端构建产物
+/wwwroot/
 # AquaMai 配置编辑器的独立网页版构建产物
 /AquaMai.Config.Editor/dist/
 
-# React 谱面预览构建产物
-/MaiChartManager.Front/public/chart-preview/

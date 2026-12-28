@@ -2,7 +2,7 @@
 
 ## Photino 静态资源
 
-- `Front` 的 `pnpm build` 只更新 `MaiChartManager/wwwroot`；LinuxDebug 运行时的 ContentRoot 是 `bin/LinuxDebug/net10.0/linux-x64`。
+- 根目录的 `pnpm build` 更新根目录 `wwwroot`；LinuxDebug 运行时的 ContentRoot 是 `bin/LinuxDebug/net10.0/linux-x64`。
 - 浏览器 QA 前还要执行 `dotnet build MaiChartManager/MaiChartManager.csproj -c LinuxDebug`，否则后端仍会提供旧的 `bin/.../wwwroot`。
 - 可用首页引用的 `assets/index-*.js` 哈希确认运行中的服务是否已加载最新前端。
 

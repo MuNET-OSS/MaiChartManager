@@ -23,21 +23,20 @@ Sitreamai/
 │   ├── Python/               # ⚠️ 嵌入式 Python 运行时（勿修改）
 │   ├── FFMpeg/               # ⚠️ 嵌入式 FFmpeg（勿修改）
 │   ├── WannaCRI/             # ⚠️ CRI 音频工具（勿修改）
-│   ├── Resources/            # 应用资源
-│   └── wwwroot/              # ⚠️ 前端构建产物（勿手动修改）
+│   └── Resources/            # 应用资源
 ├── MaiChartManager.Front/    # Vue 3 + TypeScript 前端 SPA（pnpm workspace 成员）
 ├── MaiChartManager.CLI/      # 命令行工具 (mcm)，Spectre.Console
 ├── MaiChartManager.GenClient/ # API client 生成辅助项目，起一个只有 Swagger 的服务器跑 genClient.ts
 ├── MajdataView-React-Wrapper/ # 独立 React 谱面预览静态页（pnpm workspace 成员），封装 MajdataView-js，供MCM前端使用
+├── wwwroot/                  # ⚠️ 前端构建产物（勿手动修改）
 ├── AquaMai.Config.Editor/    # AquaMai 配置编辑器组件 + 独立网页版（pnpm workspace 成员）
 ├── AquaMai.Config.Wasm/      # 浏览器里跑 AquaMai 配置库的 WASM 桥（net9.0，故意不入 slnx）
 ├── AquaMai.Config.Dto/       # AquaMai 配置的 JSON 契约，MCM 后端与 WASM 共用
 ├── AquaMai/                  # [submodule] BepInEx/MelonLoader 游戏 mod
-├── MaiLib/                   # [submodule] maimai 谱面解析库
+├── Mai2-TouchTest/           # [submodule] maimai DX 外设硬件测试工具（独立 pnpm monorepo）
 ├── MuConvert/                # [submodule] 谱面格式转换工具
 ├── MuNET-UI/                 # [submodule] @munet/ui 通用 UI 组件库（pnpm workspace 成员）
 ├── MajdataView-js/           # [submodule] MajView 谱面预览引擎与 React 组件（pnpm workspace 成员）
-├── SimaiSharp/               # [submodule] Simai 谱面格式解析
 ├── SonicAudioTools/          # [submodule] CRI 音频工具库
 ├── XV2-Tools/                # [submodule] ACB/HCA 音频格式处理
 └── Packaging/                # MSIX/Appx 打包脚本和资源
@@ -49,10 +48,10 @@ Sitreamai/
 |------|----------|-------|
 | 添加/修改 API 接口 | `MaiChartManager/Controllers/` | 按领域分目录，见子目录 AGENTS.md |
 | 前端 UI 修改 | `MaiChartManager.Front/src/` | Vue 3 + Naive UI + UnoCSS，见子目录 AGENTS.md |
-| 谱面预览宿主 | `MajdataView-React-Wrapper/` | 独立 React 静态页，引用 `MajdataView-js`，构建到 `MaiChartManager.Front/public/chart-preview/` |
+| 谱面预览宿主 | `MajdataView-React-Wrapper/` | 独立 React 静态页，引用 `MajdataView-js`，构建到 `wwwroot/chart-preview/` |
 | 前端类型检查 | 根目录 `pnpm typecheck` | 检查所有定义了 typecheck 脚本的 workspace 成员，见 MaiChartManager.Front 的 AGENTS.md |
 | 音频处理逻辑 | `MaiChartManager/Utils/Audio*.cs`, `CriUtils.cs` | FFmpeg + CRI SDK |
-| 谱面导入/解析 | `Controllers/Charts/Services/`, `MaiLib/`, `SimaiSharp/` | MaiLib 和 SimaiSharp 是 submodule |
+| 谱面导入/解析 | `Controllers/Charts/Services/` | 谱面导入与解析服务 |
 | 应用启动流程 | `Program.cs` → `AppMain.cs` → `ServerManager.cs` | 单实例 + Kestrel + WebView2 |
 | 桌面窗口 | `Browser.cs`, `OobeBrowser.cs`, `Launcher.cs` | Browser=主窗口, OobeBrowser=引导页, Launcher=无WebView2时的旧壳 |
 | IAP/授权 | `IapManager.cs`, `OfflineReg.cs` | Windows Store IAP |
@@ -65,7 +64,7 @@ Sitreamai/
 
 ## CONVENTIONS
 
-- **目标框架**：主程序 net10.0-windows，AquaMai net472，MaiLib net9.0
+- **目标框架**：主程序 net10.0-windows，AquaMai net472
 - **构建配置**：Debug / Release / Crack（Crack 启用 `CRACK` 宏，Canary 发布用）
 - **Nullable + ImplicitUsings**：主程序开启，子项目不一定
 - **平台**：仅 x64
@@ -79,7 +78,7 @@ Sitreamai/
 
 ## ANTI-PATTERNS
 
-- 不要修改 submodule 内的代码（AquaMai/MaiLib/MajdataView-js/MuConvert/MuNET-UI/SimaiSharp/SonicAudioTools/XV2-Tools）
+- 不要修改 submodule 内的代码（AquaMai/Mai2-TouchTest/MajdataView-js/MuConvert/MuNET-UI/SonicAudioTools/XV2-Tools）
 - 不要手动编辑 `MaiChartManager.Front/src/client/apiGen.ts` 和 `aquaMaiVersionConfigApiGen.ts`
 - 不要修改 `*.Designer.cs` 文件（WinForms 自动生成）
 - 不要手动编辑 `wwwroot/`（前端构建产物，通过 `pnpm build` 生成）
@@ -93,11 +92,11 @@ Sitreamai/
 # 构建
 dotnet build Sitreamai.slnx -c Release
 
-# 前端开发（dev server 端口 5182，代理后端 5181；同时会以--watch的方式构建 majdataview-react-wrapper）
-cd MaiChartManager.Front && pnpm install && pnpm dev
+# 前端开发（同时启动主站 5182 和谱面预览 5183；5182里面会代理5181（后端）和5183，所以直接访问5182即可）
+pnpm install && pnpm dev
 
-# 前端构建（同时构建 Vue 主站和 React 的 majdataview-react-wrapper，输出到 wwwroot）
-cd MaiChartManager.Front && pnpm build
+# 前端构建（依次构建 Vue 主站和 React 谱面预览，输出到根目录 wwwroot）
+pnpm build
 
 # 前端类型检查（根目录，检查所有定义了 typecheck 脚本的 workspace 成员）
 pnpm typecheck

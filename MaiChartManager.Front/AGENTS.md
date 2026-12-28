@@ -30,7 +30,7 @@ MaiChartManager.Front/
 │   │   └── Oobe/
 │   └── assets/         # 静态资源
 ├── genClient.ts        # API client 代码生成器（swagger-typescript-api）
-├── vite.config.ts      # Vite 配置（输出到 ../MaiChartManager/wwwroot，dev 代理 5181）
+├── vite.config.ts      # Vite 配置（输出到 ../wwwroot，dev 代理后端 5181、谱面预览 5183）
 ├── uno.config.ts       # UnoCSS 配置
 └── tsconfig.json       # TypeScript 配置（strict，@ → ./src，jsxImportSource: vue）
 ```

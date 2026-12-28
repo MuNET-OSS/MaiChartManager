@@ -12,7 +12,7 @@ public partial class StaticSettings
     public static readonly string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiChartManager");
     public static readonly string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
 #if DEBUG
-    public static readonly string wwwroot = Path.Combine(ProjectDir, "wwwroot");
+    public static readonly string wwwroot = Path.GetFullPath(Path.Combine(ProjectDir, "..", "wwwroot"));
     private static string ProjectDir => Path.GetDirectoryName(GetThisFilePath())!;
     private static string GetThisFilePath([System.Runtime.CompilerServices.CallerFilePath] string? path = null) => path!;
 #else

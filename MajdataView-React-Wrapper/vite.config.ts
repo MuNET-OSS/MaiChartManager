@@ -6,7 +6,14 @@ export default defineConfig({
   publicDir: '../MajdataView-js/skin',
   plugins: [tailwindcss()],
   build: {
-    outDir: '../MaiChartManager.Front/public/chart-preview',
+    outDir: '../wwwroot/chart-preview',
     emptyOutDir: true,
+  },
+  server: {
+    port: 5183,
+    strictPort: true,
+    proxy: {
+      '/MaiChartManagerServlet': 'http://localhost:5181',
+    },
   },
 });

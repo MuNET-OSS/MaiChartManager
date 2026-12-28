@@ -19,8 +19,7 @@ MaiChartManager/
 ├── Python/               # ⚠️ 嵌入式 Python 运行时（勿修改）
 ├── FFMpeg/               # ⚠️ 嵌入式 FFmpeg（勿修改）
 ├── WannaCRI/             # ⚠️ CRI 音频工具（勿修改）
-├── Resources/            # 应用资源（JudgeDisplay4B 等）
-└── wwwroot/              # ⚠️ 前端构建产物（勿手动修改）
+└── Resources/            # 应用资源（JudgeDisplay4B 等）
 ```
 
 ## WHERE TO LOOK
@@ -53,14 +52,14 @@ MaiChartManager/
 - `*.Designer.cs` 是 WinForms 自动生成文件，**不要手动编辑**
 - Controllers 按领域分 7 个子目录：App / AssetDir / Catagory / Charts / Mod / Music / Tools
 - `Catagory` 是已知 typo（应为 Category），**保持一致，不要修改**
-- `wwwroot/` 是根目录 `MaiChartManager.Front/` 的构建产物，通过 `pnpm build` 生成
+- 根目录 `wwwroot/` 是前端构建产物，应通过仓库根目录的 `pnpm build` 生成，由 csproj 链接并复制到程序输出目录
 - 服务注册在 `ServerManager.cs`：`StaticSettings`、导入服务、`MuModService`、`ModConfigService`、HttpClient
 - DI 模式：控制器构造注入服务，业务逻辑不用复杂中间层
 
 ## ANTI-PATTERNS
 
 - 不要修改 `Python/`、`FFMpeg/`、`WannaCRI/` 目录内容（嵌入式运行时）
-- 不要手动编辑 `wwwroot/`（前端构建产物）
+- 不要手动编辑根目录 `wwwroot/`（前端构建产物）
 - 不要手动编辑 `*.Designer.cs`（WinForms 自动生成）
 - 不要在 `Models/` 里写业务逻辑，只放纯数据结构
 - 不要将 `AppMain.g.cs` 加入版本控制（由 `Packaging/Build.ps1` 生成版本号）

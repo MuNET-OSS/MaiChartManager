@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="VcsDirectoryMappings">
-    <mapping directory="$PROJECT_DIR$/../.." vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/../../AquaMai" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/../../MuConvert" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/../../MuNET-UI" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/../../SonicAudioTools" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/../../XV2-Tools" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/.." vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../AquaMai" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../MajdataView-js" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../MuConvert" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../MuNET-UI" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../SonicAudioTools" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../XV2-Tools" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/../Mai2-TouchTest" vcs="Git" />
   </component>
 </project>
