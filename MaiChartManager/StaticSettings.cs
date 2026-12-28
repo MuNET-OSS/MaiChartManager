@@ -101,6 +101,21 @@ public partial class StaticSettings
     public static Dictionary<int, string> MovieDataMap { get; set; } = new();
     public static Dictionary<string, string> AcbAwb { get; set; } = new();
 
+    private static int GetMovieDataPriority(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".dat" => 3,
+        ".usm" => 2,
+        ".mp4" => -1,
+        _ => 0,
+    };
+
+    public static void UpdateMovieDataMap(int id, string path)
+    {
+        if (MovieDataMap.TryGetValue(id, out var currentPath) &&
+            GetMovieDataPriority(currentPath) > GetMovieDataPriority(path)) return; // 已有记录的优先级比自己高（已有的是dat我是mp4），则不要覆盖记录
+        MovieDataMap[id] = path;
+    }
+
     public MusicXmlWithABJacket? GetMusic(int id, string assetDir)
     {
         return _musicList.FirstOrDefault(it => it.Id == id && it.AssetDir == assetDir);
@@ -288,7 +303,7 @@ public partial class StaticSettings
             foreach (var dat in Directory.EnumerateFiles(movieDir))
             {
                 if (!int.TryParse(Path.GetFileNameWithoutExtension(dat), out var id)) continue;
-                MovieDataMap[id] = dat;
+                UpdateMovieDataMap(id, dat);
             }
         }
 

@@ -80,7 +80,7 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
             Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
             await using var stream = System.IO.File.Open(targetPath, FileMode.Create);
             await file.CopyToAsync(stream);
-            StaticSettings.MovieDataMap[id] = targetPath;
+            StaticSettings.UpdateMovieDataMap(id, targetPath);
             return;
         }
 
@@ -121,7 +121,7 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
                 }
             });
 
-            StaticSettings.MovieDataMap[id] = targetPath;
+            StaticSettings.UpdateMovieDataMap(id, targetPath);
             await Response.WriteAsync($"event: {SetMovieEventType.Success}\ndata: {SetMovieEventType.Success}\n\n");
             await Response.Body.FlushAsync();
         }
