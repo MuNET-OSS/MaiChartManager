@@ -167,4 +167,35 @@ public class MelonLoaderProxyDetectorTests : IDisposable
         Assert.Equal("version.dll", result.ProxyName);
         Assert.True(result.CanRenameToWinHttp);
     }
+
+    [Fact]
+    public void IsNativeMelonLoaderInstalled_RequiresAllBootstrapFiles()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+
+        var gameDir = CreateGameDir();
+        var melonLoaderDll = Path.Combine(gameDir, "MelonLoader", "net35", "MelonLoader.dll");
+        var preloadLibrary = Path.Combine(gameDir, "Sinmai_Data", "Plugins", "x86_64", "libPreLoad.so");
+        Directory.CreateDirectory(Path.GetDirectoryName(melonLoaderDll)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(preloadLibrary)!);
+        File.WriteAllBytes(melonLoaderDll, []);
+        File.WriteAllBytes(preloadLibrary, []);
+
+        Assert.False(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gameDir));
+
+        File.WriteAllBytes(Path.Combine(gameDir, "Sinmai.x86_64"), []);
+        Assert.True(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gameDir));
+
+        File.Delete(preloadLibrary);
+        Assert.False(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gameDir));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void IsNativeMelonLoaderInstalled_EmptyGamePath_ReturnsFalse(string? gamePath)
+    {
+        Assert.False(MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gamePath));
+    }
 }

@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using MaiChartManager.Models;
+using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Mvc;
 #if WINDOWS
 using MaiChartManager.Services.HardwareBridge;
@@ -61,7 +62,9 @@ public class AppStatusController(
 
     private static (bool Running, int? Pid, bool? PathMatches) GetSinmaiProcessStatus()
     {
-        var processes = Process.GetProcessesByName("Sinmai");
+        var processes = OperatingSystem.IsLinux()
+            ? SinmaiProcessLocator.GetProcesses()
+            : Process.GetProcessesByName("Sinmai");
         try
         {
             if (processes.Length == 0)
@@ -95,8 +98,16 @@ public class AppStatusController(
                 {
                     try
                     {
-                        var exePath = proc.MainModule?.FileName;
-                        var procDir = string.IsNullOrWhiteSpace(exePath) ? null : Path.GetDirectoryName(exePath);
+                        string? procDir;
+                        if (OperatingSystem.IsLinux())
+                        {
+                            procDir = SinmaiProcessLocator.GetProcessDirectory(proc);
+                        }
+                        else
+                        {
+                            var exePath = proc.MainModule?.FileName;
+                            procDir = string.IsNullOrWhiteSpace(exePath) ? null : Path.GetDirectoryName(exePath);
+                        }
                         if (!string.IsNullOrWhiteSpace(procDir))
                         {
                             var normalizedProcDir = Path.GetFullPath(procDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

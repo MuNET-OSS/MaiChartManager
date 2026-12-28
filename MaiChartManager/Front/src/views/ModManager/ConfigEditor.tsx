@@ -256,22 +256,29 @@ export default defineComponent({
           <div class="flex gap-2 items-center flex-wrap">
             {modInfo.value.melonLoaderInstalled ? (
               modInfo.value.isMelonLoaderRecommendedVersion ? (
-                <div class="max-[1060px]:hidden">
-                  <DropMenu options={melonLoaderMenuOptions.value}>
-                    {{
-                      trigger: (toggle: (val?: boolean) => void) => (
-                        <div
-                          class="flex gap-2 items-center cursor-pointer select-none"
-                          onClick={() => !reinstallingMelonLoader.value && toggle()}
-                        >
-                          <span>MelonLoader:</span>
-                          <span class="c-green-6">{t('mod.installed')}</span>
-                          {reinstallingMelonLoader.value && <span class="i-mdi-loading animate-spin text-sm c-green-6" />}
-                        </div>
-                      ),
-                    }}
-                  </DropMenu>
-                </div>
+                modInfo.value.melonLoaderProxy === 'native' ? (
+                  <div class="max-[1060px]:hidden flex gap-2 items-center">
+                    <span>MelonLoader:</span>
+                    <span class="c-green-6">{t('mod.installed')}</span>
+                  </div>
+                ) : (
+                  <div class="max-[1060px]:hidden">
+                    <DropMenu options={melonLoaderMenuOptions.value}>
+                      {{
+                        trigger: (toggle: (val?: boolean) => void) => (
+                          <div
+                            class="flex gap-2 items-center cursor-pointer select-none"
+                            onClick={() => !reinstallingMelonLoader.value && toggle()}
+                          >
+                            <span>MelonLoader:</span>
+                            <span class="c-green-6">{t('mod.installed')}</span>
+                            {reinstallingMelonLoader.value && <span class="i-mdi-loading animate-spin text-sm c-green-6" />}
+                          </div>
+                        ),
+                      }}
+                    </DropMenu>
+                  </div>
+                )
               ) : (
                 <>
                   <span class="max-[1060px]:hidden">MelonLoader:</span>
