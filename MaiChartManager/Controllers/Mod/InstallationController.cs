@@ -52,7 +52,6 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
             var gamePath = StaticSettings.GamePath;
             var proxy = MelonLoaderProxyDetector.Detect(gamePath);
             var nativePresent = MelonLoaderProxyDetector.IsNativeMelonLoaderPresent(gamePath);
-            var nativeInstalled = MelonLoaderProxyDetector.IsNativeMelonLoaderInstalled(gamePath);
             if (!proxy.HasAnyProxy && !nativePresent) return (false, null, false, null, false);
             var proxyName = nativePresent ? "native" : proxy.ProxyName;
             var canRename = !nativePresent && proxy.CanRenameToWinHttp;
