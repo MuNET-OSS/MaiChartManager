@@ -28,9 +28,9 @@ function readPreview() {
   return {
     songId,
     chartUrl: chartUrl.toString(),
-    trackUrl: getApiUrl(`GetMusicWavApi/${assetDir}/${songId}`),
+    trackUrl: getApiUrl(`GetMusicWavApi/${songId}`),
     jacketUrl: getApiUrl(`GetJacketApi/${assetDir}/${songId}`),
-    videoUrl: getApiUrl(`GetPreviewMovieApi/${assetDir}/${songId}`),
+    videoUrl: getApiUrl(`GetPreviewMovieApi/${songId}`),
   };
 }
 

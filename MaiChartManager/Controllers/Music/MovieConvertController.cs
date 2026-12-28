@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MaiChartManager.Controllers.Music;
 
 [ApiController]
-[Route("MaiChartManagerServlet/[action]Api/{assetDir}/{id:int}")]
+[Route("MaiChartManagerServlet/[action]Api")]
 public class MovieConvertController(ILogger<MovieConvertController> logger) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -18,19 +18,19 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
 
     private record SseErrorPayload(string Message, string? Detail);
 
-    [HttpGet]
-    [HttpHead]
-    public async Task<ActionResult> GetPreviewMovie(int id, string assetDir)
-    {
+    [HttpGet("{id:int}")]
+    [HttpHead("{id:int}")]
+    public async Task<ActionResult> GetPreviewMovie(int id)
+    { // 直接根据ID从全局字典中读取音频视频封面资源，而不是具体的读特定assetDir下的资源，这是正确的预期行为，适配的是通过OPT修复A000中资源的“bug”的场景。
         if (!StaticSettings.Config.EnablePreviewMovie) return NotFound(); // 如果配置项被关闭，则一律按没有PV处理
 
-        var mp4Path = await GetMovieCachedMp4Path(id, assetDir);
+        var mp4Path = await GetMovieCachedMp4Path(id);
         if (mp4Path != null) return PhysicalFile(mp4Path, "video/mp4", enableRangeProcessing: true); 
         else return NotFound();
     }
     
     [NonAction]
-    public async Task<string?> GetMovieCachedMp4Path(int id, string assetDir)
+    public async Task<string?> GetMovieCachedMp4Path(int id)
     {
         id %= 10000;
         if (!StaticSettings.MovieDataMap.TryGetValue(id, out var moviePath) || !System.IO.File.Exists(moviePath))
@@ -68,7 +68,7 @@ public class MovieConvertController(ILogger<MovieConvertController> logger) : Co
         Error
     }
 
-    [HttpPut]
+    [HttpPut("{assetDir}/{id:int}")]
     [DisableRequestSizeLimit]
     public async Task SetMovie(int id, [FromForm] double padding, IFormFile file, string assetDir)
     {

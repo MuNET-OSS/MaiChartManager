@@ -206,7 +206,7 @@ export default defineComponent({
           // 因此，直接给startTime和endTime都加上audioPadding即可。
           music.previewTime.startTime! += audioPadding;
           music.previewTime.endTime! += audioPadding
-          await api.SetAudioPreview(music.id, importDir, music.previewTime);
+          await api.SetAudioPreview(music.id, music.previewTime);
         }
 
         if (music.movie && !tempOptions.value.disableBga) {

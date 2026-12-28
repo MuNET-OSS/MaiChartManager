@@ -20,7 +20,7 @@ export default defineComponent({
   },
   setup(props) {
     const updateTime = ref(0)
-    const url = computed(() => getUrl(`GetMusicWavApi/${selectedADir.value}/${props.song.cueId}?${updateTime.value}`))
+    const url = computed(() => getUrl(`GetMusicWavApi/${props.song.cueId}?${updateTime.value}`))
     const tipShow = ref(false)
     const tipSelectAwbShow = ref(false)
     const setOffsetShow = ref(false)

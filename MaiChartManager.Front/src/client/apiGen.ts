@@ -135,6 +135,18 @@ export interface AquaMaiHints {
   pdxTouchEnabled?: boolean | null;
   pdxPath1p?: string | null;
   pdxPath2p?: string | null;
+  modInstalled?: boolean;
+  adxDisableButtons1p?: boolean;
+  adxDisableButtons2p?: boolean;
+  maimollerTouch1p?: boolean;
+  maimollerButton1p?: boolean;
+  maimollerLed1p?: boolean;
+  maimollerTouch2p?: boolean;
+  maimollerButton2p?: boolean;
+  maimollerLed2p?: boolean;
+  disableIo4_1p?: boolean;
+  disableIo4_2p?: boolean;
+  singlePlayerEnabled?: boolean;
 }
 
 export interface AudioPreviewTime {
@@ -1587,11 +1599,11 @@ export class Api<
      *
      * @tags CueConvert
      * @name GetMusicWav
-     * @request GET:/MaiChartManagerServlet/GetMusicWavApi/{assetDir}/{id}
+     * @request GET:/MaiChartManagerServlet/GetMusicWavApi/{id}
      */
-    GetMusicWav: (id: number, assetDir: string, params: RequestParams = {}) =>
+    GetMusicWav: (id: number, params: RequestParams = {}) =>
       this.request<void, any>({
-        path: `/MaiChartManagerServlet/GetMusicWavApi/${assetDir}/${id}`,
+        path: `/MaiChartManagerServlet/GetMusicWavApi/${id}`,
         method: "GET",
         ...params,
       }),
@@ -1633,16 +1645,15 @@ export class Api<
      *
      * @tags CueConvert
      * @name SetAudioPreview
-     * @request POST:/MaiChartManagerServlet/SetAudioPreviewApi/{assetDir}/{id}
+     * @request POST:/MaiChartManagerServlet/SetAudioPreviewApi/{id}
      */
     SetAudioPreview: (
       id: number,
-      assetDir: string,
       data: SetAudioPreviewRequest,
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
-        path: `/MaiChartManagerServlet/SetAudioPreviewApi/${assetDir}/${id}`,
+        path: `/MaiChartManagerServlet/SetAudioPreviewApi/${id}`,
         method: "POST",
         body: data,
         type: ContentType.Json,
@@ -1654,15 +1665,11 @@ export class Api<
      *
      * @tags CueConvert
      * @name GetAudioPreviewTime
-     * @request GET:/MaiChartManagerServlet/GetAudioPreviewTimeApi/{assetDir}/{id}
+     * @request GET:/MaiChartManagerServlet/GetAudioPreviewTimeApi/{id}
      */
-    GetAudioPreviewTime: (
-      id: number,
-      assetDir: string,
-      params: RequestParams = {},
-    ) =>
+    GetAudioPreviewTime: (id: number, params: RequestParams = {}) =>
       this.request<AudioPreviewTime, any>({
-        path: `/MaiChartManagerServlet/GetAudioPreviewTimeApi/${assetDir}/${id}`,
+        path: `/MaiChartManagerServlet/GetAudioPreviewTimeApi/${id}`,
         method: "GET",
         format: "json",
         ...params,
@@ -2579,15 +2586,11 @@ export class Api<
      *
      * @tags MovieConvert
      * @name GetPreviewMovie
-     * @request GET:/MaiChartManagerServlet/GetPreviewMovieApi/{assetDir}/{id}
+     * @request GET:/MaiChartManagerServlet/GetPreviewMovieApi/{id}
      */
-    GetPreviewMovie: (
-      id: number,
-      assetDir: string,
-      params: RequestParams = {},
-    ) =>
+    GetPreviewMovie: (id: number, params: RequestParams = {}) =>
       this.request<void, any>({
-        path: `/MaiChartManagerServlet/GetPreviewMovieApi/${assetDir}/${id}`,
+        path: `/MaiChartManagerServlet/GetPreviewMovieApi/${id}`,
         method: "GET",
         ...params,
       }),
@@ -2597,17 +2600,13 @@ export class Api<
      *
      * @tags MovieConvert
      * @name GetPreviewMovie2
-     * @request HEAD:/MaiChartManagerServlet/GetPreviewMovieApi/{assetDir}/{id}
+     * @request HEAD:/MaiChartManagerServlet/GetPreviewMovieApi/{id}
      * @originalName GetPreviewMovie
      * @duplicate
      */
-    GetPreviewMovie2: (
-      id: number,
-      assetDir: string,
-      params: RequestParams = {},
-    ) =>
+    GetPreviewMovie2: (id: number, params: RequestParams = {}) =>
       this.request<void, any>({
-        path: `/MaiChartManagerServlet/GetPreviewMovieApi/${assetDir}/${id}`,
+        path: `/MaiChartManagerServlet/GetPreviewMovieApi/${id}`,
         method: "HEAD",
         ...params,
       }),

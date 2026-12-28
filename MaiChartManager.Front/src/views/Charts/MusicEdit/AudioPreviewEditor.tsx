@@ -1,7 +1,7 @@
 import { computed, defineComponent, onMounted, ref, watch } from "vue";
 import { Button, NumberInput, addToast } from "@munet/ui";
 import WaveSurfer from "wavesurfer.js";
-import { globalCapture, selectedADir, selectMusicId } from "@/store/refs";
+import { globalCapture, selectMusicId } from "@/store/refs";
 import ZoomPlugin from 'wavesurfer.js/dist/plugins/zoom'
 import Hover from 'wavesurfer.js/dist/plugins/hover'
 import TimelinePlugin from 'wavesurfer.js/dist/plugins/timeline'
@@ -66,7 +66,7 @@ export default defineComponent({
       dataLoad.value = true
       let savedRegion: AudioPreviewTime | null = null
       try {
-        const req = await api.GetAudioPreviewTime(selectMusicId.value, selectedADir.value)
+        const req = await api.GetAudioPreviewTime(selectMusicId.value)
         savedRegion = req.data
         if (savedRegion.startTime! >= savedRegion.endTime!) {
           throw new Error(t('music.edit.audioPreviewError'))
@@ -80,7 +80,7 @@ export default defineComponent({
         container: waveSurferContainer.value,
         waveColor: 'rgb(107,203,152)',
         progressColor: 'rgb(33,194,118)',
-        url: getUrl(`GetMusicWavApi/${selectedADir.value}/${selectMusicId.value}`),
+        url: getUrl(`GetMusicWavApi/${selectMusicId.value}`),
         plugins: [
           regions,
           ZoomPlugin.create({
@@ -142,7 +142,7 @@ export default defineComponent({
     const save = async () => {
       load.value = true
       try {
-        await api.SetAudioPreview(selectMusicId.value, selectedADir.value, {startTime: region.value!.start, endTime: region.value!.end})
+        await api.SetAudioPreview(selectMusicId.value, {startTime: region.value!.start, endTime: region.value!.end})
         props.closeModel()
       } catch (e) {
         globalCapture(e, t('music.edit.audioPreviewSaveFailed'))
