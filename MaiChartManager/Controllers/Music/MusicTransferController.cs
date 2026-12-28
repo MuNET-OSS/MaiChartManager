@@ -942,8 +942,7 @@ public partial class MusicTransferController(
         
         // 导出视频
         byte[]? video = null;
-        var movieUsmPath = ignoreVideo ? null : VideoConvert.ResolveMoviePath(music.NonDxId, music.AssetDir);
-        if (movieUsmPath is not null)
+        if (!ignoreVideo && StaticSettings.MovieDataMap.TryGetValue(music.NonDxId, out var movieUsmPath))
         {
             DirectoryInfo? tmpDir = null;
             try
