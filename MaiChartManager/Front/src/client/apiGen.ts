@@ -296,6 +296,16 @@ export interface DisplayContextDto {
   isPrimary?: boolean;
 }
 
+export interface DisplayLatencyPointDto {
+  /** @format int64 */
+  timestampMs?: number;
+  /** @format double */
+  avgMs?: number;
+  /** @format double */
+  p95Ms?: number;
+  category?: PresentModeCategory;
+}
+
 export interface EnsureCacheResultDto {
   success?: boolean;
   version?: string | null;
@@ -598,6 +608,8 @@ export interface PresentModeStatsDto {
   percentage?: number;
   /** @format int64 */
   frameCount?: number;
+  /** @format double */
+  avgDisplayLatencyMs?: number | null;
 }
 
 export interface PresentMonitorEventDto {
@@ -630,6 +642,11 @@ export interface PresentMonitorSnapshotDto {
   currentFps?: number | null;
   /** @format double */
   avgFrameTimeMs?: number | null;
+  /** @format double */
+  avgDisplayLatencyMs?: number | null;
+  /** @format double */
+  p95DisplayLatencyMs?: number | null;
+  latencyHistory?: DisplayLatencyPointDto[] | null;
   /** @format double */
   foregroundTotalSeconds?: number;
   /** @format double */

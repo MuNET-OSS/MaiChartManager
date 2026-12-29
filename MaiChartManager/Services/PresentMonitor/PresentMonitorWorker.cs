@@ -10,7 +10,8 @@ internal readonly record struct PresentFrameSample(
     string PresentMode,
     string PresentRuntime,
     bool? AllowsTearing,
-    double? MsBetweenPresents
+    double? MsBetweenPresents,
+    double? MsUntilDisplayed
 );
 
 /// <summary>
@@ -81,6 +82,7 @@ internal static class PresentMonRunner
             int idxRuntime = -1;
             int idxTearing = -1;
             int idxMsBetween = -1;
+            int idxMsUntilDisplayed = -1;
             var headerParsed = false;
 
             while (!ct.IsCancellationRequested)
@@ -113,6 +115,8 @@ internal static class PresentMonRunner
                     {
                         idxMsBetween = -1;
                     }
+                    if (!headerMap.TryGetValue("MsUntilDisplayed", out idxMsUntilDisplayed))
+                        idxMsUntilDisplayed = -1;
 
                     headerParsed = true;
                     continue;
@@ -147,7 +151,17 @@ internal static class PresentMonRunner
                     msBetween = ms;
                 }
 
-                onFrame(new PresentFrameSample(pid, mode, runtime, allowsTearing, msBetween));
+                // 未上屏/丢弃帧在 PresentMon CSV 中为 NA，非有限值或 <= 0 视为无显示延迟数据
+                double? msUntilDisplayed = null;
+                if (idxMsUntilDisplayed >= 0 && idxMsUntilDisplayed < fields.Count &&
+                    double.TryParse(fields[idxMsUntilDisplayed].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var displayedMs) &&
+                    double.IsFinite(displayedMs) &&
+                    displayedMs > 0)
+                {
+                    msUntilDisplayed = displayedMs;
+                }
+
+                onFrame(new PresentFrameSample(pid, mode, runtime, allowsTearing, msBetween, msUntilDisplayed));
             }
         }
         catch (OperationCanceledException) { }
@@ -442,8 +456,9 @@ public static class PresentMonitorWorker
             {
                 var tearing = sample.AllowsTearing switch { true => "1", false => "0", _ => "" };
                 var ms = sample.MsBetweenPresents?.ToString("F3", CultureInfo.InvariantCulture) ?? "";
+                var displayedMs = sample.MsUntilDisplayed?.ToString("F3", CultureInfo.InvariantCulture) ?? "";
                 var line = string.Create(CultureInfo.InvariantCulture,
-                    $"FRAME\t{sample.Pid}\t{Sanitize(sample.PresentMode)}\t{Sanitize(sample.PresentRuntime)}\t{tearing}\t{ms}");
+                    $"FRAME\t{sample.Pid}\t{Sanitize(sample.PresentMode)}\t{Sanitize(sample.PresentRuntime)}\t{tearing}\t{ms}\t{displayedMs}");
 
                 var now = Environment.TickCount64;
                 var modeChanged = !string.Equals(lastMode, sample.PresentMode, StringComparison.Ordinal);

@@ -839,7 +839,10 @@ presentMonitor:
   processLabel: Sinmai Process
   currentMode: Present Mode
   foregroundDirectRatio: Foreground Direct Ratio
-  frameRate: FPS / Frame Time
+  frameRate: FPS / Display Latency
+  displayLatency: Display Latency
+  latencyTrend: Display Latency
+  waitingLatency: Waiting for display latency samples
   display: Display
   recentEvents: Recent Events
   none: None

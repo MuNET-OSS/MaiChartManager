@@ -19,6 +19,7 @@ import {
 } from '@/store/presentMonitor';
 import { getEventKindMeta, getStateMeta } from '@/utils/presentMonitorVisual';
 import { ensureBackendUrl } from '@/utils/ensureBackendUrl';
+import LatencySparkline from './LatencySparkline';
 
 type EventFilter = 'all' | PresentMonitorEventKind;
 
@@ -71,6 +72,25 @@ export default defineComponent({
       const running = !!status?.running;
       const meta = getStateMeta(status, t);
       const stats = status?.foregroundModeStats ?? [];
+      const modeStatsText = stats.length > 0
+        ? stats
+            .map((s) => (
+              s.avgDisplayLatencyMs != null
+                ? `${s.mode} ${s.percentage?.toFixed(0)}% (${s.avgDisplayLatencyMs.toFixed(1)} ms)`
+                : `${s.mode} ${s.percentage?.toFixed(0)}%`
+            ))
+            .join(' / ')
+        : '';
+
+      const framePrimaryParts: string[] = [];
+      if (status?.currentFps != null) framePrimaryParts.push(`${status.currentFps.toFixed(1)} FPS`);
+      if (status?.avgDisplayLatencyMs != null) framePrimaryParts.push(`${status.avgDisplayLatencyMs.toFixed(1)} ms`);
+
+      const frameSubParts: string[] = [];
+      if (status?.p95DisplayLatencyMs != null) frameSubParts.push(`P95 ${status.p95DisplayLatencyMs.toFixed(1)} ms`);
+      if (status?.avgFrameTimeMs != null) frameSubParts.push(`${status.avgFrameTimeMs.toFixed(2)} ms`);
+      if (status?.presentRuntime) frameSubParts.push(status.presentRuntime);
+      if (status?.allowsTearing != null) frameSubParts.push(t(status.allowsTearing ? 'presentMonitor.tearingOn' : 'presentMonitor.tearingOff'));
 
       return (
         <div class="flex flex-col h-100dvh of-hidden text-gray-800">
@@ -95,7 +115,15 @@ export default defineComponent({
                 {t('presentMonitor.enable')}
               </Button>
             )}
-            <Button variant="ghost" onClick={() => void clearPresentMonitorEvents()} disabled={events.value.length === 0 && (status?.foregroundTotalSeconds ?? 0) === 0}>
+            <Button
+              variant="ghost"
+              onClick={() => void clearPresentMonitorEvents()}
+              disabled={
+                events.value.length === 0
+                && (status?.foregroundTotalSeconds ?? 0) === 0
+                && (status?.latencyHistory?.length ?? 0) === 0
+              }
+            >
               {t('presentMonitor.clearEvents')}
             </Button>
           </div>
@@ -152,27 +180,23 @@ export default defineComponent({
                   ({formatDuration(status?.foregroundTotalSeconds)})
                 </span>
               </div>
-              <div class="text-xs op-65 truncate">
-                {stats.length > 0
-                  ? stats.map((s) => `${s.mode} ${s.percentage?.toFixed(0)}%`).join(' / ')
-                  : t('presentMonitor.noForegroundData')}
+              <div class="text-xs op-65 truncate" title={modeStatsText || undefined}>
+                {modeStatsText || t('presentMonitor.noForegroundData')}
               </div>
             </div>
 
             <div class="flex flex-col gap-1 min-w-0">
               <div class="text-xs op-55">{t('presentMonitor.frameRate')}</div>
               <div class="text-sm font-600 tabular-nums">
-                {status?.currentFps != null ? `${status.currentFps.toFixed(1)} FPS` : t('presentMonitor.none')}
+                {framePrimaryParts.length > 0 ? framePrimaryParts.join(' · ') : t('presentMonitor.none')}
               </div>
-              <div class="text-xs op-65 tabular-nums">
-                {status?.avgFrameTimeMs != null
-                  ? `${status.avgFrameTimeMs.toFixed(2)} ms`
-                  : t('presentMonitor.none')}
-                {status?.presentRuntime ? ` · ${status.presentRuntime}` : ''}
-                {status?.allowsTearing != null ? ` · ${t(status.allowsTearing ? 'presentMonitor.tearingOn' : 'presentMonitor.tearingOff')}` : ''}
+              <div class="text-xs op-65 tabular-nums truncate" title={frameSubParts.length > 0 ? frameSubParts.join(' · ') : undefined}>
+                {frameSubParts.length > 0 ? frameSubParts.join(' · ') : t('presentMonitor.none')}
               </div>
             </div>
           </div>
+
+          <LatencySparkline history={status?.latencyHistory ?? []} running={running} />
 
           {/* 筛选条 */}
           <div class="flex items-center gap-1.5 px-4 py-2 border-b border-b-solid border-b-[oklch(0.9_0.02_var(--hue))] shrink-0 overflow-x-auto">

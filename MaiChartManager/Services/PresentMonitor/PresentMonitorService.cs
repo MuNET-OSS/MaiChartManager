@@ -31,6 +31,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
     private readonly Queue<PresentMonitorEventDto> _events = new(MaxEvents);
     private readonly Dictionary<string, ModeAccumulator> _foregroundStats = new(StringComparer.Ordinal);
     private readonly Queue<(long TickMs, double FrameMs)> _fpsWindow = new();
+    private readonly PresentLatencyTracker _latencyTracker = new();
 
     private long _nextEventId = 1;
     private bool _running;
@@ -71,6 +72,8 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         public required PresentModeCategory Category { get; init; }
         public double DurationSeconds { get; set; }
         public long FrameCount { get; set; }
+        public double DisplayLatencySumMs { get; set; }
+        public long DisplayLatencyFrameCount { get; set; }
     }
 
     public PresentMonitorSnapshotDto GetSnapshot()
@@ -356,11 +359,17 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
         double? msBetween = double.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && double.IsFinite(ms)
             ? ms
             : null;
+        double? msUntilDisplayed = parts.Length > 6 &&
+            double.TryParse(parts[6], NumberStyles.Float, CultureInfo.InvariantCulture, out var displayedMs) &&
+            double.IsFinite(displayedMs) &&
+            displayedMs > 0
+                ? displayedMs
+                : null;
 
         if (string.IsNullOrEmpty(mode))
             return false;
 
-        sample = new PresentFrameSample(pid, mode, runtime, tearing, msBetween);
+        sample = new PresentFrameSample(pid, mode, runtime, tearing, msBetween, msUntilDisplayed);
         return true;
     }
 
@@ -436,6 +445,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             _pendingMode = null;
             _pendingFrames = 0;
             _fpsWindow.Clear();
+            _latencyTracker.ResetRealtime();
             _lastFrameTickMs = 0;
 
             if (wasRunning)
@@ -531,6 +541,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             _events.Clear();
             _foregroundStats.Clear();
             _foregroundTotalSeconds = 0;
+            _latencyTracker.ClearAll();
             BroadcastLocked();
         }
     }
@@ -599,6 +610,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                     _pendingMode = null;
                     _pendingFrames = 0;
                     _fpsWindow.Clear();
+                    _latencyTracker.ResetRealtime();
                     _lastFrameTickMs = 0;
 
                     AppendEventLocked(PresentMonitorEventKind.Process, PresentMonitorEventLevel.Neutral,
@@ -688,6 +700,9 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             if (sample.AllowsTearing.HasValue)
                 _allowsTearing = sample.AllowsTearing;
 
+            var nowUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            _latencyTracker.RecordSample(nowTick, nowUnixMs, sample.MsUntilDisplayed, category);
+
             // 滑动窗口计算 FPS 与平均帧时间
             if (sample.MsBetweenPresents is > 0 and <= 1000)
             {
@@ -708,6 +723,11 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                     }
                     acc.DurationSeconds += dtSeconds;
                     acc.FrameCount++;
+                    if (sample.MsUntilDisplayed is > 0 and <= PresentLatencyTracker.MaxValidLatencyMs)
+                    {
+                        acc.DisplayLatencySumMs += sample.MsUntilDisplayed.Value;
+                        acc.DisplayLatencyFrameCount++;
+                    }
                 }
                 _lastFrameTickMs = nowTick;
             }
@@ -833,6 +853,7 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             _pendingMode = null;
             _pendingFrames = 0;
             _fpsWindow.Clear();
+            _latencyTracker.ResetRealtime();
             _lastFrameTickMs = 0;
             _lastGlitchEventTickMs = 0;
         }
@@ -913,6 +934,9 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
                 fps = Math.Round(1000.0 / avgFrameMs.Value, 1);
         }
 
+        var (avgDisplayLatencyMs, p95DisplayLatencyMs) = _latencyTracker.GetRealtimeStats(nowTick);
+        var latencyHistory = _latencyTracker.GetHistorySnapshot(nowTick);
+
         double directSeconds = 0;
         var statsList = new List<PresentModeStatsDto>(_foregroundStats.Count);
         foreach (var (mode, acc) in _foregroundStats)
@@ -923,12 +947,16 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             var pct = _foregroundTotalSeconds > 0
                 ? Math.Round(acc.DurationSeconds / _foregroundTotalSeconds * 100.0, 1)
                 : 0;
+            double? modeAvgLatency = acc.DisplayLatencyFrameCount > 0
+                ? Math.Round(acc.DisplayLatencySumMs / acc.DisplayLatencyFrameCount, 2)
+                : null;
             statsList.Add(new PresentModeStatsDto(
                 Mode: mode,
                 Category: acc.Category,
                 DurationSeconds: Math.Round(acc.DurationSeconds, 1),
                 Percentage: pct,
-                FrameCount: acc.FrameCount));
+                FrameCount: acc.FrameCount,
+                AvgDisplayLatencyMs: modeAvgLatency));
         }
         statsList.Sort((a, b) => b.DurationSeconds.CompareTo(a.DurationSeconds));
 
@@ -955,6 +983,9 @@ public sealed class PresentMonitorService(ILogger<PresentMonitorService> logger)
             AllowsTearing: _allowsTearing,
             CurrentFps: fps,
             AvgFrameTimeMs: avgFrameMs,
+            AvgDisplayLatencyMs: avgDisplayLatencyMs,
+            P95DisplayLatencyMs: p95DisplayLatencyMs,
+            LatencyHistory: latencyHistory,
             ForegroundTotalSeconds: Math.Round(_foregroundTotalSeconds, 1),
             ForegroundDirectRatio: directRatio,
             ForegroundModeStats: [.. statsList],
