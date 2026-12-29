@@ -1,4 +1,4 @@
-﻿using AquaMai.Config.Interfaces;
+using AquaMai.Config.Interfaces;
 
 namespace MaiChartManager.Utils;
 
@@ -6,15 +6,8 @@ public static class AquaMaiConfigExtensions
 {
     public static IConfig.IEntryState? GetEntryState(this IConfig config, string path)
     {
-        try
-        {
-            var entry = config.ReflectionManager.GetEntry(path);
-            return entry is null ? null : config.GetEntryState(entry);
-        }
-        catch (Exception e)
-        {
-            Console.WriteLine(e);
-            return null;
-        }
+        // 配置升级后旧键可能已删除，按“不存在”处理，不打印异常日志。
+        if (!config.ReflectionManager.TryGetEntry(path, out var entry)) return null;
+        return config.GetEntryState(entry);
     }
 }

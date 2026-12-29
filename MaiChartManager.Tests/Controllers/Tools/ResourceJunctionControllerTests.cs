@@ -42,7 +42,8 @@ public sealed class ResourceJunctionControllerTests
         var result = controller.SelectResourceJunctionSource();
 
         Assert.IsType<OkObjectResult>(result.Result);
-        Assert.Equal(1, dialogService.PickFolderCalls);
+        // Windows 会打开选目录对话框；Linux 的 junction 功能不受支持，会直接返回 Unsupported。
+        Assert.Equal(OperatingSystem.IsWindows() ? 1 : 0, dialogService.PickFolderCalls);
     }
 
     [Fact]

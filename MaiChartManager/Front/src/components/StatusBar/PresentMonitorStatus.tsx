@@ -85,6 +85,16 @@ export default defineComponent({
                     <span class="font-mono break-all">{status.currentPresentMode || t('presentMonitor.none')}</span>
                   </div>
                   <div class="flex gap-1.5">
+                    <span class="op-60 shrink-0">{t('presentMonitor.displayLatency')}:</span>
+                    <span class="tabular-nums">
+                      {status.avgDisplayLatencyMs != null
+                        ? status.p95DisplayLatencyMs != null
+                          ? `${status.avgDisplayLatencyMs.toFixed(1)} ms (P95 ${status.p95DisplayLatencyMs.toFixed(1)} ms)`
+                          : `${status.avgDisplayLatencyMs.toFixed(1)} ms`
+                        : t('presentMonitor.none')}
+                    </span>
+                  </div>
+                  <div class="flex gap-1.5">
                     <span class="op-60 shrink-0">{t('presentMonitor.foregroundDirectRatio')}:</span>
                     <span class="tabular-nums">
                       {(status.foregroundTotalSeconds ?? 0) > 0

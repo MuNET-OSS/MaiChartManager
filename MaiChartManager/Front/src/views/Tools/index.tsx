@@ -146,7 +146,7 @@ export default defineComponent({
           <PvConvertDropMenu />
           {renderToolCard(tools[1])}
           {isLocalHost && renderToolCard(assetBundleViewerTool)}
-          {renderToolCard(tools[2])}
+          {version.value?.platform === 'Windows' && renderToolCard(tools[2])}
           {renderToolCard(tools[3])}
           {renderToolCard(tools[4])}
           {presentMonitorStatus.value?.available && renderToolCard(tools[5])}

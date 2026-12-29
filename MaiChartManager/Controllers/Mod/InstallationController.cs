@@ -587,14 +587,13 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     [HttpPost]
     public IActionResult KillGameProcess()
     {
-        if (OperatingSystem.IsLinux() && string.IsNullOrWhiteSpace(StaticSettings.GamePath))
+        var gamePath = StaticSettings.GamePath;
+        if (string.IsNullOrWhiteSpace(gamePath))
         {
             return BadRequest("未配置游戏目录");
         }
 
-        var processes = OperatingSystem.IsLinux()
-            ? SinmaiProcessLocator.GetProcesses(StaticSettings.GamePath)
-            : Process.GetProcessesByName("Sinmai");
+        var processes = SinmaiProcessLocator.GetProcesses(gamePath);
         try
         {
             foreach (var process in processes)
@@ -618,9 +617,7 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
             }
         }
 
-        var remaining = OperatingSystem.IsLinux()
-            ? SinmaiProcessLocator.GetProcesses(StaticSettings.GamePath)
-            : Process.GetProcessesByName("Sinmai");
+        var remaining = SinmaiProcessLocator.GetProcesses(gamePath);
         try
         {
             if (remaining.Length > 0)
