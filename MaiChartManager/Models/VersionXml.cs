@@ -15,7 +15,7 @@ public class VersionXml
     public int Id { get; }
     public string FilePath => _isBuiltIn
         ? ""
-        : MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(AssetDir), "musicVersion", $"MusicVersion{Id:000000}", "MusicVersion.xml");
+        : MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(AssetDir, GamePath), "musicVersion", $"MusicVersion{Id:000000}", "MusicVersion.xml");
 
     public VersionXml(int id, string assetDir, string gamePath)
     {
@@ -64,7 +64,7 @@ public class VersionXml
 
     public static VersionXml CreateNew(int id, string assetDir, string gamePath)
     {
-        var dir = MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(assetDir), "musicVersion", $"MusicVersion{id:000000}");
+        var dir = MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(assetDir, gamePath), "musicVersion", $"MusicVersion{id:000000}");
         Directory.CreateDirectory(dir);
         var text = $"""
                     <?xml version="1.0" encoding="utf-8"?>
@@ -145,6 +145,6 @@ public class VersionXml
     {
         if (_isBuiltIn) throw new InvalidOperationException("Cannot delete built-in version.");
         // 跨平台删除（Windows 进回收站，Linux 直接删除）
-        MaiChartManager.Platform.PlatformFile.DeleteDirectory(MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(AssetDir), "musicVersion", $"MusicVersion{Id:000000}"));
+        MaiChartManager.Platform.PlatformFile.DeleteDirectory(MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(AssetDir, GamePath), "musicVersion", $"MusicVersion{Id:000000}"));
     }
 }

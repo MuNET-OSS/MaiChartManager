@@ -15,7 +15,7 @@ public class GenreXml
     public int Id { get; }
     public string FilePath => _isBuiltIn
         ? ""
-        : MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(AssetDir), "musicGenre", $"musicgenre{Id:000000}", "MusicGenre.xml");
+        : MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(AssetDir, GamePath), "musicGenre", $"musicgenre{Id:000000}", "MusicGenre.xml");
 
     public GenreXml(int id, string assetDir, string gamePath)
     {
@@ -63,7 +63,7 @@ public class GenreXml
 
     public static GenreXml CreateNew(int id, string assetDir, string gamePath)
     {
-        var dir = MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(assetDir), "musicGenre", $"musicgenre{id:000000}");
+        var dir = MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(assetDir, gamePath), "musicGenre", $"musicgenre{id:000000}");
         Directory.CreateDirectory(dir);
         var text = $"""
                     <?xml version="1.0" encoding="utf-8"?>
@@ -137,6 +137,6 @@ public class GenreXml
     {
         if (_isBuiltIn) throw new InvalidOperationException("Cannot delete built-in genre.");
         // 跨平台删除（Windows 进回收站，Linux 直接删除）
-        MaiChartManager.Platform.PlatformFile.DeleteDirectory(MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(AssetDir), "musicGenre", $"musicgenre{Id:000000}"));
+        MaiChartManager.Platform.PlatformFile.DeleteDirectory(MaiChartManager.Utils.PathUtils.ResolveIgnoreCase(StaticSettings.GetAssetDirPath(AssetDir, GamePath), "musicGenre", $"musicgenre{Id:000000}"));
     }
 }

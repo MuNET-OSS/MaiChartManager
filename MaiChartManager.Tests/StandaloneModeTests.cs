@@ -12,10 +12,7 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace MaiChartManager.Tests;
 
-[CollectionDefinition("StaticSettingsSerial", DisableParallelization = true)]
-public class StaticSettingsSerialCollection;
-
-[Collection("StaticSettingsSerial")]
+[Collection("Static settings")]
 public class StandaloneModeTests : IDisposable
 {
     private readonly string _tempRoot;
@@ -77,12 +74,17 @@ public class StandaloneModeTests : IDisposable
 
         var optDir = Path.Combine(_tempRoot, "MyOpt");
         Directory.CreateDirectory(optDir);
+
+        // 完整模式下即使全局 StaticSettings.GamePath 为空，显式传入 gamePath 仍能正确解析
+        StaticSettings.GamePath = "";
+        Assert.Equal(Path.Combine(gameDir, "Sinmai_Data", "StreamingAssets", "A001"), StaticSettings.GetAssetDirPath("A001", gameDir));
+
         StaticSettings.IsStandaloneMode = true;
         StaticSettings.StandaloneOptPath = optDir;
         StaticSettings.GamePath = "";
 
         Assert.Equal(optDir, StaticSettings.GetAssetDirPath(StaticSettings.StandaloneAssetDirName));
-        Assert.Equal(optDir, StaticSettings.GetAssetDirPath("A000"));
+        Assert.Equal(optDir, StaticSettings.GetAssetDirPath("A000", gameDir));
         Assert.Equal([StaticSettings.StandaloneAssetDirName], StaticSettings.AssetsDirs.ToArray());
     }
 
@@ -141,6 +143,19 @@ public class StandaloneModeTests : IDisposable
         File.WriteAllText(Path.Combine(fallbackDir, "fallback_icon.png"), "png");
         var fallbackResult = Assert.IsType<PhysicalFileResult>(localAssetsController.GetLocalAsset("fallback_icon"));
         Assert.Equal("image/png", fallbackResult.ContentType);
+
+        // Linux 大小写兼容：opt 里已有小写目录 common/sprites/tab/title 时直接复用而非新建兄弟目录
+        var lowerOptDir = Path.Combine(_tempRoot, "OptLowerTitle");
+        var existingLowerTitleDir = Path.Combine(lowerOptDir, "common", "sprites", "tab", "title");
+        Directory.CreateDirectory(existingLowerTitleDir);
+        StaticSettings.IsStandaloneMode = true;
+        StaticSettings.StandaloneOptPath = lowerOptDir;
+        StaticSettings.GamePath = "";
+        var lowerGenre = GenreXml.CreateNew(201, StaticSettings.StandaloneAssetDirName, "");
+        StaticSettings.GenreList = [lowerGenre];
+        genreController.SetGenreTitleImage(201, CreateFormFile("tab.png", Encoding.UTF8.GetBytes("png-data")));
+        Assert.True(File.Exists(Path.Combine(existingLowerTitleDir, "UI_CMN_TabTitle_201.png")));
+        Assert.False(Directory.Exists(Path.Combine(lowerOptDir, "Common")));
 
         // 完整模式下未在 ImageAssetsDir 找到时，从高优先级 AssetDir 兜底查找
         var gameDir = Path.Combine(_tempRoot, "FullGame");

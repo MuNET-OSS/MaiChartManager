@@ -82,10 +82,14 @@ public partial class StaticSettings
 
     /// <summary>
     /// 返回指定 assetDir 在磁盘上的根目录路径。
-    /// 独立转谱模式下直接映射到用户选中的单个 opt 目录，完整模式下映射到 StreamingAssets/&lt;assetDir&gt;。
+    /// 独立转谱模式下直接映射到用户选中的单个 opt 目录，完整模式下优先使用显式传入的 gamePath，否则回退全局 StreamingAssets/&lt;assetDir&gt;。
     /// </summary>
-    public static string GetAssetDirPath(string assetDir) =>
-        IsStandaloneMode ? StandaloneOptPath : Path.Combine(StreamingAssets, assetDir);
+    public static string GetAssetDirPath(string assetDir, string? gamePath = null) =>
+        IsStandaloneMode
+            ? StandaloneOptPath
+            : !string.IsNullOrEmpty(gamePath)
+                ? Path.Combine(gamePath, "Sinmai_Data", "StreamingAssets", assetDir)
+                : Path.Combine(StreamingAssets, assetDir);
 
     /// <summary>
     /// 生成当前运行模式对应的主窗口标题（跨 Windows / Linux 统一格式）。

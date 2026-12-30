@@ -1,4 +1,5 @@
 ﻿using MaiChartManager.Models;
+using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MaiChartManager.Controllers.Catagory;
@@ -97,8 +98,9 @@ public class GenreController(StaticSettings settings, ILogger<StaticSettings> lo
         var ext = Path.GetExtension(image.FileName);
         if (StaticSettings.IsStandaloneMode)
         {
-            // 独立转谱模式写入 opt 标准资源路径，打包后可直接放入游戏生效
-            var targetDir = Path.Combine(StaticSettings.StandaloneOptPath, "Common", "Sprites", "Tab", "Title");
+            // 独立转谱模式写入 opt 标准资源路径，打包后可直接放入游戏生效；
+            // 用 ResolveIgnoreCase 复用 Linux 下已存在的不同大小写目录，避免建出兄弟目录
+            var targetDir = PathUtils.ResolveIgnoreCase(StaticSettings.StandaloneOptPath, "Common", "Sprites", "Tab", "Title");
             Directory.CreateDirectory(targetDir);
             // 清理同名不同扩展名的旧图，避免同一标题图同时存在 png 和 jpg 导致冲突
             foreach (var existing in Directory.EnumerateFiles(targetDir))
