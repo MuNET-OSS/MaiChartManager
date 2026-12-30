@@ -20,8 +20,38 @@ public static class AssetBundleCreator
     /// </summary>
     public const int MaxJacketDimension = 400;
 
-    private static string TemplateAbPath =>
-        Path.Combine(StaticSettings.StreamingAssets, "A000", "AssetBundleImages", "jacket", "ui_jacket_000000.ab");
+    private const string TemplateAbFileName = "template_jacket.ab";
+
+    /// <summary>
+    /// 解析封面模板 AB 路径。优先使用随程序打包的内置干净模板，避免独立转谱模式下
+    /// 硬依赖游戏目录 A000/AssetBundleImages/jacket/ui_jacket_000000.ab。
+    /// </summary>
+    private static string ResolveTemplateAbPath()
+    {
+        // MaiChartManager.csproj 中 Resources/* 配置了 TargetPath=%(Filename)%(Extension)，
+        // 会平铺复制到输出目录根下（与 template.acb / templateV3.acb 一致）；
+        // 同时兼容 Resources/ 子目录与 AppContext.BaseDirectory（如 dotnet test 下 ProcessPath 指向 dotnet 宿主）。
+        string[] candidates =
+        [
+            Path.Combine(StaticSettings.exeDir, TemplateAbFileName),
+            Path.Combine(StaticSettings.exeDir, "Resources", TemplateAbFileName),
+            Path.Combine(AppContext.BaseDirectory, TemplateAbFileName),
+            Path.Combine(AppContext.BaseDirectory, "Resources", TemplateAbFileName),
+        ];
+
+        foreach (var path in candidates)
+        {
+            if (File.Exists(path)) return path;
+        }
+
+        if (!string.IsNullOrEmpty(StaticSettings.GamePath))
+        {
+            var legacyPath = Path.Combine(StaticSettings.StreamingAssets, "A000", "AssetBundleImages", "jacket", "ui_jacket_000000.ab");
+            if (File.Exists(legacyPath)) return legacyPath;
+        }
+
+        return candidates[0];
+    }
 
     public static void CreateTextureAssetBundle(
         string imagePath,
@@ -98,8 +128,9 @@ public static class AssetBundleCreator
         string containerPath,
         string abName)
     {
-        if (!File.Exists(TemplateAbPath))
-            throw new FileNotFoundException($"Template AB not found: {TemplateAbPath}", TemplateAbPath);
+        var templateAbPath = ResolveTemplateAbPath();
+        if (!File.Exists(templateAbPath))
+            throw new FileNotFoundException($"Template AB not found: {templateAbPath}", templateAbPath);
 
         var outputDir = Path.GetDirectoryName(outputAbPath);
         if (!string.IsNullOrWhiteSpace(outputDir))
@@ -107,77 +138,85 @@ public static class AssetBundleCreator
 
         // 加载模板 AB 并解包
         var am = new AssetsManager();
-        var bunInst = am.LoadBundleFile(TemplateAbPath, true);
-        var afileInst = am.LoadAssetsFileFromBundle(bunInst, 0, false);
-        var afile = afileInst.file;
-
-        // 修改 assets
-        foreach (var info in afile.Metadata.AssetInfos)
+        byte[] newAssetsData;
+        try
         {
-            var baseField = am.GetBaseField(afileInst, info);
-            if (baseField.IsDummy) continue;
+            var bunInst = am.LoadBundleFile(templateAbPath, true);
+            var afileInst = am.LoadAssetsFileFromBundle(bunInst, 0, false);
+            var afile = afileInst.file;
 
-            if (baseField.TypeName == "Texture2D")
+            // 修改 assets
+            foreach (var info in afile.Metadata.AssetInfos)
             {
-                baseField["m_Name"].AsString = assetName;
-                baseField["m_Width"].AsInt = width;
-                baseField["m_Height"].AsInt = height;
-                baseField["m_CompleteImageSize"].AsInt = rgbaData.Length;
-                baseField["m_TextureFormat"].AsInt = TextureFormatRgba32;
-                baseField["m_MipCount"].AsInt = 1;
-                baseField["m_IsReadable"].AsBool = false;
-                baseField["m_ImageCount"].AsInt = 1;
-                baseField["m_TextureDimension"].AsInt = 2;
-                baseField["m_ColorSpace"].AsInt = 1;
+                var baseField = am.GetBaseField(afileInst, info);
+                if (baseField.IsDummy) continue;
 
-                // inline 图片数据，不使用外部 .resS
-                baseField["image data"].AsByteArray = rgbaData;
-                baseField["m_StreamData"]["offset"].AsUInt = 0;
-                baseField["m_StreamData"]["size"].AsUInt = 0;
-                baseField["m_StreamData"]["path"].AsString = string.Empty;
+                if (baseField.TypeName == "Texture2D")
+                {
+                    baseField["m_Name"].AsString = assetName;
+                    baseField["m_Width"].AsInt = width;
+                    baseField["m_Height"].AsInt = height;
+                    baseField["m_CompleteImageSize"].AsInt = rgbaData.Length;
+                    baseField["m_TextureFormat"].AsInt = TextureFormatRgba32;
+                    baseField["m_MipCount"].AsInt = 1;
+                    baseField["m_IsReadable"].AsBool = false;
+                    baseField["m_ImageCount"].AsInt = 1;
+                    baseField["m_TextureDimension"].AsInt = 2;
+                    baseField["m_ColorSpace"].AsInt = 1;
 
-                info.SetNewData(baseField);
+                    // inline 图片数据，不使用外部 .resS
+                    baseField["image data"].AsByteArray = rgbaData;
+                    baseField["m_StreamData"]["offset"].AsUInt = 0;
+                    baseField["m_StreamData"]["size"].AsUInt = 0;
+                    baseField["m_StreamData"]["path"].AsString = string.Empty;
+
+                    info.SetNewData(baseField);
+                }
+                else if (baseField.TypeName == "AssetBundle")
+                {
+                    baseField["m_Name"].AsString = abName;
+                    baseField["m_AssetBundleName"].AsString = abName;
+
+                    // 找到 Texture2D 的 pathId 用于 container 和 preload
+                    var texPathId = afile.Metadata.AssetInfos
+                        .First(i => am.GetBaseField(afileInst, i).TypeName == "Texture2D").PathId;
+
+                    // 只保留 Texture2D 的 container 条目
+                    var containerTemplate = ValueBuilder.DefaultValueFieldFromArrayTemplate(
+                        baseField["m_Container"]["Array"].TemplateField);
+                    containerTemplate["first"].AsString = containerPath;
+                    containerTemplate["second"]["preloadIndex"].AsInt = 0;
+                    containerTemplate["second"]["preloadSize"].AsInt = 1;
+                    containerTemplate["second"]["asset"]["m_FileID"].AsInt = 0;
+                    containerTemplate["second"]["asset"]["m_PathID"].AsLong = texPathId;
+                    baseField["m_Container"]["Array"].Children = [containerTemplate];
+                    baseField["m_Container"]["Array"].AsArray = new AssetTypeArrayInfo(1);
+
+                    // preload 也只保留 Texture2D
+                    var preloadTemplate = ValueBuilder.DefaultValueFieldFromArrayTemplate(
+                        baseField["m_PreloadTable"]["Array"].TemplateField);
+                    preloadTemplate["m_FileID"].AsInt = 0;
+                    preloadTemplate["m_PathID"].AsLong = texPathId;
+                    baseField["m_PreloadTable"]["Array"].Children = [preloadTemplate];
+                    baseField["m_PreloadTable"]["Array"].AsArray = new AssetTypeArrayInfo(1);
+
+                    info.SetNewData(baseField);
+                }
+                else if (baseField.TypeName == "Sprite")
+                {
+                    info.SetRemoved();
+                }
             }
-            else if (baseField.TypeName == "AssetBundle")
-            {
-                baseField["m_Name"].AsString = abName;
-                baseField["m_AssetBundleName"].AsString = abName;
 
-                // 找到 Texture2D 的 pathId 用于 container 和 preload
-                var texPathId = afile.Metadata.AssetInfos
-                    .First(i => am.GetBaseField(afileInst, i).TypeName == "Texture2D").PathId;
-
-                // 只保留 Texture2D 的 container 条目
-                var containerTemplate = ValueBuilder.DefaultValueFieldFromArrayTemplate(
-                    baseField["m_Container"]["Array"].TemplateField);
-                containerTemplate["first"].AsString = containerPath;
-                containerTemplate["second"]["preloadIndex"].AsInt = 0;
-                containerTemplate["second"]["preloadSize"].AsInt = 1;
-                containerTemplate["second"]["asset"]["m_FileID"].AsInt = 0;
-                containerTemplate["second"]["asset"]["m_PathID"].AsLong = texPathId;
-                baseField["m_Container"]["Array"].Children = [containerTemplate];
-                baseField["m_Container"]["Array"].AsArray = new AssetTypeArrayInfo(1);
-
-                // preload 也只保留 Texture2D
-                var preloadTemplate = ValueBuilder.DefaultValueFieldFromArrayTemplate(
-                    baseField["m_PreloadTable"]["Array"].TemplateField);
-                preloadTemplate["m_FileID"].AsInt = 0;
-                preloadTemplate["m_PathID"].AsLong = texPathId;
-                baseField["m_PreloadTable"]["Array"].Children = [preloadTemplate];
-                baseField["m_PreloadTable"]["Array"].AsArray = new AssetTypeArrayInfo(1);
-
-                info.SetNewData(baseField);
-            }
-            else if (baseField.TypeName == "Sprite")
-            {
-                info.SetRemoved();
-            }
+            // 写出修改后的 AssetsFile
+            using var newAssetsStream = new MemoryStream();
+            afile.Write(new AssetsFileWriter(newAssetsStream), 0);
+            newAssetsData = newAssetsStream.ToArray();
         }
-
-        // 写出修改后的 AssetsFile
-        using var newAssetsStream = new MemoryStream();
-        afile.Write(new AssetsFileWriter(newAssetsStream), 0);
-        var newAssetsData = newAssetsStream.ToArray();
+        finally
+        {
+            am.UnloadAll();
+        }
 
         // 构建未压缩 bundle → 回读 → 压缩
         var newCabName = $"MCM-{ComputeMd5Hex(abName)}";
