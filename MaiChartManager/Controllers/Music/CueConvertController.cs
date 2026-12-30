@@ -1,18 +1,17 @@
-﻿using System.Security.Cryptography;
-using MaiChartManager.Attributes;
+﻿using MaiChartManager.Attributes;
 using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MaiChartManager.Controllers.Music;
 
 [ApiController]
-[Route("MaiChartManagerServlet/[action]Api/{assetDir}/{id:int}")]
+[Route("MaiChartManagerServlet/[action]Api")]
 public class CueConvertController(StaticSettings settings, ILogger<CueConvertController> logger) : ControllerBase
 {
     [NoCache]
-    [HttpGet]
-    public async Task<ActionResult> GetMusicWav(int id, string assetDir)
-    {
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult> GetMusicWav(int id)
+    { // 直接根据ID从全局字典中读取音频视频封面资源，而不是具体的读特定assetDir下的资源，这是正确的预期行为，适配的是通过OPT修复A000中资源的“bug”的场景。
         var cachePath = await AudioConvert.GetCachedWavPath(id);
         if (cachePath is null)
         {
@@ -22,7 +21,7 @@ public class CueConvertController(StaticSettings settings, ILogger<CueConvertCon
         return PhysicalFile(cachePath, "audio/wav", enableRangeProcessing: true);
     }
 
-    [HttpPut]
+    [HttpPut("{assetDir}/{id:int}")]
     [DisableRequestSizeLimit]
     public void SetAudio(int id, [FromForm] float padding, IFormFile file, IFormFile? awb, IFormFile? preview, string assetDir, [FromForm] bool ignoreGapless = false)
     {
@@ -50,8 +49,8 @@ public class CueConvertController(StaticSettings settings, ILogger<CueConvertCon
 
     public record SetAudioPreviewRequest(double StartTime, double EndTime);
 
-    [HttpPost]
-    public async Task SetAudioPreview(int id, [FromBody] SetAudioPreviewRequest request, string assetDir)
+    [HttpPost("{id:int}")]
+    public async Task SetAudioPreview(int id, [FromBody] SetAudioPreviewRequest request)
     {
 #if WINDOWS
         if (IapManager.License != IapManager.LicenseStatus.Active) return;
@@ -68,8 +67,8 @@ public class CueConvertController(StaticSettings settings, ILogger<CueConvertCon
         await System.IO.File.WriteAllBytesAsync(targetAcbPath, acbBytes);
     }
 
-    [HttpGet]
-    public CriUtils.AudioPreviewTime GetAudioPreviewTime(int id, string assetDir)
+    [HttpGet("{id:int}")]
+    public CriUtils.AudioPreviewTime GetAudioPreviewTime(int id)
     {
         id %= 10000;
         try

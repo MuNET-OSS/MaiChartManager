@@ -12,7 +12,7 @@ public partial class StaticSettings
     public static readonly string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiChartManager");
     public static readonly string exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
 #if DEBUG
-    public static readonly string wwwroot = Path.Combine(ProjectDir, "wwwroot");
+    public static readonly string wwwroot = Path.GetFullPath(Path.Combine(ProjectDir, "..", "wwwroot"));
     private static string ProjectDir => Path.GetDirectoryName(GetThisFilePath())!;
     private static string GetThisFilePath([System.Runtime.CompilerServices.CallerFilePath] string? path = null) => path!;
 #else
@@ -100,6 +100,21 @@ public partial class StaticSettings
     public static Dictionary<int, string> PseudoAssetBundleJacketMap { get; set; } = new();
     public static Dictionary<int, string> MovieDataMap { get; set; } = new();
     public static Dictionary<string, string> AcbAwb { get; set; } = new();
+
+    private static int GetMovieDataPriority(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".dat" => 3,
+        ".usm" => 2,
+        ".mp4" => -1,
+        _ => 0,
+    };
+
+    public static void UpdateMovieDataMap(int id, string path)
+    {
+        if (MovieDataMap.TryGetValue(id, out var currentPath) &&
+            GetMovieDataPriority(currentPath) > GetMovieDataPriority(path)) return; // 已有记录的优先级比自己高（已有的是dat我是mp4），则不要覆盖记录
+        MovieDataMap[id] = path;
+    }
 
     public MusicXmlWithABJacket? GetMusic(int id, string assetDir)
     {
@@ -288,7 +303,7 @@ public partial class StaticSettings
             foreach (var dat in Directory.EnumerateFiles(movieDir))
             {
                 if (!int.TryParse(Path.GetFileNameWithoutExtension(dat), out var id)) continue;
-                MovieDataMap[id] = dat;
+                UpdateMovieDataMap(id, dat);
             }
         }
 

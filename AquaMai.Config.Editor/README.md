@@ -12,7 +12,7 @@ MCM 的后端从已安装的 AquaMai.dll 里解析出配置，通过 `GetAquaMai
 分区面板分两层，两边的面板都按 `<分区 path>/index.tsx` 的目录约定被 `import.meta.glob`
 收录（新建目录即生效，不用登记），查表返回 `SectionPanelOverride`（`{ component, position }`）：
 需要宿主能力（读写游戏目录、驱动状态、装资源）的面板在 MCM 那边
-（`MaiChartManager/Front/src/views/ModManager/sectionPanelOverride/`），通过
+（`MaiChartManager.Front/src/views/ModManager/sectionPanelOverride/`），通过
 `getSectionPanelOverride` prop 传进来；纯配置项的面板（键位、音量路由、解锁、窗口预设等）
 在本组件自带的 `src/overrides/` 里，宿主那层没命中时自动回退。
 
@@ -29,7 +29,7 @@ MCM 的后端从已安装的 AquaMai.dll 里解析出配置，通过 `GetAquaMai
 
 界面的文案（编辑器自己渲染的所有 `mod.*`）在 `src/locales/{zh,zh-TW,en}.yaml`，**只写这一份**，
 宿主不要再抄：用本包导出的 `mergeEditorMessages(messages, locale)` 合并进自己的 messages 即可
-（MCM 前端在 `MaiChartManager/Front/src/locales/index.ts` 里就是这么用的）。必须用它做递归合并——
+（MCM 前端在 `MaiChartManager.Front/src/locales/index.ts` 里就是这么用的）。必须用它做递归合并——
 `mod.keyMap` 这类命名空间两边的 yaml 里各有一半键，浅拷贝会让其中一半整个消失，界面上直接显示 key。
 
 **2. 独立网页**

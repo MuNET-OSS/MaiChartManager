@@ -8,20 +8,20 @@ namespace MaiChartManager.Controllers.Charts;
 public class ChartPreviewController(StaticSettings settings) : ControllerBase
 {
     [HttpGet]
-    public string Maidata(int id, int level, string assetDir, [FromQuery] string? side = null)
+    public ActionResult<string> Maidata(int id, int level, string assetDir, [FromQuery] string? side = null)
     {
         var music = settings.GetMusic(id, assetDir);
         var chart = music?.Charts[level];
         if (chart == null)
         {
-            return "No chart found";
+            return BadRequest("No chart found");
         }
 
         var chartPath = side is "L" or "R" ? chart.Path.Replace(".ma2", $"_{side}.ma2") : chart.Path;
         var path = Path.Combine(Path.GetDirectoryName(music!.FilePath)!, chartPath);
         if (!System.IO.File.Exists(path))
         {
-            return "No chart found";
+            return BadRequest("No chart found");
         }
 
         var ma2Content = System.IO.File.ReadAllText(path);

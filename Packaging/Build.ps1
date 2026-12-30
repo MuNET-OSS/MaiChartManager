@@ -78,13 +78,13 @@ Remove-Item "$PSScriptRoot\*.msix" -ErrorAction SilentlyContinue
 
 # Canary 模式下 wwwroot 由 CI 的 Linux job 预构建，跳过前端构建
 # Release 模式下（本地构建）始终构建前端
-if ($Mode -ne "Canary" -or -not (Test-Path "$ProjectRoot\MaiChartManager\wwwroot\index.html")) {
+if ($Mode -ne "Canary" -or -not (Test-Path "$ProjectRoot\wwwroot\index.html")) {
     Write-Host "Building Frontend..." -ForegroundColor Cyan
     Push-Location "$ProjectRoot"
     try {
         pnpm install
         if ($LASTEXITCODE -ne 0) { throw "pnpm install failed with exit code $LASTEXITCODE" }
-        pnpm --filter mcm-frontend build
+        pnpm build
         if ($LASTEXITCODE -ne 0) { throw "Frontend build failed with exit code $LASTEXITCODE" }
 
         Write-Host "Building Mai2-TouchTest..." -ForegroundColor Cyan
@@ -92,7 +92,7 @@ if ($Mode -ne "Canary" -or -not (Test-Path "$ProjectRoot\MaiChartManager\wwwroot
         if ($LASTEXITCODE -ne 0) { throw "Mai2-TouchTest install failed with exit code $LASTEXITCODE" }
         pnpm --dir Mai2-TouchTest --filter @mai2-touchtest/webtest build
         if ($LASTEXITCODE -ne 0) { throw "Mai2-TouchTest build failed with exit code $LASTEXITCODE" }
-        $TouchTestOut = "$ProjectRoot\MaiChartManager\wwwroot\touch-test"
+        $TouchTestOut = "$ProjectRoot\wwwroot\touch-test"
         if (Test-Path $TouchTestOut) { Remove-Item $TouchTestOut -Recurse -Force }
         Copy-Item "$ProjectRoot\Mai2-TouchTest\apps\webtest\dist" $TouchTestOut -Recurse -Force
     } finally {

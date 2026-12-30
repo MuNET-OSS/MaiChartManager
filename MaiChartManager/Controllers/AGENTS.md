@@ -51,7 +51,7 @@ ASP.NET Core REST API 控制器，按业务领域分 7 个子目录。所有控�
 - **路由风格**：`[Route("MaiChartManagerServlet/[action]Api")]`，部分带参数如 `{assetDir}/{id:int}/{level:int}`
 - 新增控制器请放入对应业务子目录，不要堆在根目录
 - `Catagory/` 是历史 typo（正确拼写应为 Category），已是既定命名，保持一致，勿重命名
-- 前端 API client（`Front/src/client/apiGen.ts`）由 `genClient.ts` 从这些控制器自动生成，修改接口后需重新运行 `pnpm genClient`
+- 前端 API client（`MaiChartManager.Front/src/client/apiGen.ts`）由 `genClient.ts` 从这些控制器自动生成，修改接口后需重新运行 `pnpm genClient`
 - `Mod/ModPaths.cs` 不是控制器，是 Mod 子目录的路径常量辅助类
 - `Charts/Services/`、`Music/Services/` 是领域内私有服务层（非全局 `Services/`），仅各自的控制器使用
 - 控制器通过构造注入获取服务，返回强类型 DTO（非统一包装），部分 action 自行 try/catch 转业务结果

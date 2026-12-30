@@ -2,7 +2,7 @@
 
 ## Photino 静态资源
 
-- `Front` 的 `pnpm build` 只更新 `MaiChartManager/wwwroot`；LinuxDebug 运行时的 ContentRoot 是 `bin/LinuxDebug/net10.0/linux-x64`。
+- 根目录的 `pnpm build` 更新根目录 `wwwroot`；LinuxDebug 运行时的 ContentRoot 是 `bin/LinuxDebug/net10.0/linux-x64`。
 - 浏览器 QA 前还要执行 `dotnet build MaiChartManager/MaiChartManager.csproj -c LinuxDebug`，否则后端仍会提供旧的 `bin/.../wwwroot`。
 - 可用首页引用的 `assets/index-*.js` 哈希确认运行中的服务是否已加载最新前端。
 
@@ -55,7 +55,7 @@
 - 判断一个 `@ts-ignore` 是不是承重不能靠读代码。临时把所有 `@ts-ignore` 一次失效再跑一次 `tsc` 最快；注意 **TS 认的是「以 `@ts-ignore` 开头的行注释」**，把 `@ts-ignore` 改成 `@ts-ignore-defused` 仍然是生效的指令，要让行号不变地把指令挪到注释中间（例如 `// DISABLED @ts-ignore`）。
 - **最大的一条**：`skipLibCheck: true` 不只跳过 node_modules，它会跳过程序里**所有** `.d.ts`，包括我们自己写的 `env.d.ts` / `shims-vue.d.ts`。实测在 `.d.ts` 里写 `declare const x: ThisTypeDoesNotExist;` → `tsc` exit 0 无任何输出；同一行放进 `.ts` → TS2304。这次真的被这个坑咬到过：第一版把 `*.svg` 声明进 `env.d.ts`，与 `vite/client` 的同名 ambient module 合并产生重复 `export default`（TS2300），恰好被 skipLibCheck 吞掉，表现为 JSX 属性莫名不认、改 tsconfig 都没用。解法是把环境声明从 `.d.ts` 改名成 `.ts`（没有任何代码 import 它们，纯声明文件，改后缀不影响运行时），这样既保留 skipLibCheck 挡三方噪音，自家的声明又照常被检查。
 - `Button` 这类组件补事件 props 有个坑：**声明过的 prop 会从 `$attrs` 里被摘掉，不再走 fallthrough**，所以补 props 时必须同时在组件内部的根元素上显式绑定，否则调用方的 handler 静默失效（不报错、也不生效）。用 `@munet/ui` 的 Button + `onMouseleave` 做过正反对照：只声明不绑定 → 事件不触发；补上显式绑定 → 触发。
-- 验证「事件到底有没有绑上」，可以在 `MaiChartManager/Front` 下临时放一个 `verify-btn/index.html` + `main.tsx`，用项目自己的 `vite --port 5199 --strictPort` 起 dev server（能直接解析 `@munet/ui` 的 TSX 源码），再用 `chromium --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=10000 --dump-dom <url>` 把页面内 `dispatchEvent` 的结果写进 `<pre>` 读出来；`--dump-dom` 会等模块执行完，`--virtual-time-budget` 足够。改完记得删临时目录并 kill 掉 dev server（`pkill -f vite` 会连带杀掉自己的 shell，用 PID kill 更稳）。
+- 验证「事件到底有没有绑上」，可以在 `MaiChartManager.Front` 下临时放一个 `verify-btn/index.html` + `main.tsx`，用项目自己的 `vite --port 5199 --strictPort` 起 dev server（能直接解析 `@munet/ui` 的 TSX 源码），再用 `chromium --headless --no-sandbox --disable-dev-shm-usage --virtual-time-budget=10000 --dump-dom <url>` 把页面内 `dispatchEvent` 的结果写进 `<pre>` 读出来；`--dump-dom` 会等模块执行完，`--virtual-time-budget` 足够。改完记得删临时目录并 kill 掉 dev server（`pkill -f vite` 会连带杀掉自己的 shell，用 PID kill 更稳）。
 
 ## 子模块 bump 之后必须重新同步 pnpm lockfile（2026-10-09）
 

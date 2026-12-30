@@ -7,7 +7,7 @@ namespace MaiChartManager.Controllers.AssetDir;
 // maidata 导入用的后端目录浏览接口。
 // 背景：WebKitGTK（Linux/Photino）既没有 showDirectoryPicker，<input webkitdirectory> 也只能选单文件，
 // 所以前端没法在浏览器侧拿到目录内容。改为：后端弹原生选文件夹对话框，再通过下面 3 个接口
-// 把所选目录的内容提供给前端的 ImportDirectory 适配器（见 Front/src/utils/httpImportDirectory.ts）。
+// 把所选目录的内容提供给前端的 ImportDirectory 适配器（见 MaiChartManager.Front/src/utils/httpImportDirectory.ts）。
 //
 // 安全说明：这些接口可以读取任意本地路径，仅限 loopback 连接使用。
 // 授权必须依据实际连接来源，不能依赖可变的 export 配置，否则模式切换期间会产生竞态窗口。

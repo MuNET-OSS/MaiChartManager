@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using MaiChartManager;
 
-var frontDir = Path.GetFullPath(Path.Combine(GetProjectDir(), "..", "MaiChartManager", "Front"));
+var frontDir = Path.GetFullPath(Path.Combine(GetProjectDir(), "..", "MaiChartManager.Front"));
 if (!Directory.Exists(frontDir))
 {
     Console.Error.WriteLine($"Front directory not found: {frontDir}");

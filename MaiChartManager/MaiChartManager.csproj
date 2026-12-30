@@ -5,7 +5,8 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <Platforms>x64</Platforms>
     <IsTransformWebConfigDisabled>True</IsTransformWebConfigDisabled>
-    <StaticWebAssetsEnabled>True</StaticWebAssetsEnabled>
+    <!-- 项目通过 UseFileServer / WebView2 直接使用 StaticSettings.wwwroot，不加载 Static Web Assets 清单。根目录 wwwroot 由下方 Content 显式复制。 -->
+    <StaticWebAssetsEnabled>False</StaticWebAssetsEnabled>
     <ValidateExecutableReferencesMatchSelfContained>False</ValidateExecutableReferencesMatchSelfContained>
     <PublishTrimmed>False</PublishTrimmed>
     <PublishAot>False</PublishAot>
@@ -38,10 +39,6 @@
          仍保留 RID 以带上 Photino.Native.so 等 RID 专属原生库。开启 ReadyToRun 预编译
          应用程序集，显著加快冷启动（框架依赖下仍有效）。 -->
     <SelfContained>false</SelfContained>
-    <!-- 关掉静态 Web 资产清单：Linux 发布(Production)下它生成的 endpoints.json 会干扰
-         我们用 UseFileServer 显式伺服 wwwroot 的方式，导致 SPA/静态文件 404。
-         wwwroot 仍由下方显式 Content 复制到输出，伺服走 UseFileServer。 -->
-    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)'=='Debug'">
     <IsPublishable>False</IsPublishable>
@@ -126,7 +123,6 @@
     <Compile Update="Launcher.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Remove="Front\**" />
     <Compile Update="Browser.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -141,11 +137,13 @@
       <DependentUpon>Locale.resx</DependentUpon>
     </Compile>
   </ItemGroup>
-  <!-- Linux 下把已构建好的 Vue SPA（wwwroot）复制到输出目录，使其位于 exe 同级，
-       与 StaticSettings.wwwroot（非 DEBUG 时为 exeDir/wwwroot）的查找路径一致，供 Kestrel 伺服。
-       使用 Update 而非 Include：wwwroot 已被 Web SDK 隐式作为 Content 包含，这里只补充复制元数据，避免重复项。 -->
-  <ItemGroup Condition="'$(IsLinuxBuild)' == 'true'">
-    <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+  <!-- 需要把根目录下的wwwroot手动添加进项目里。
+       Link这行的作用：确保CopyToOutputDirectory能把文件复制到正确的目标位置。不加这个的话， ..\wwwroot\index.html和..\wwwroot\chart-preview\index.html 都会被复制到输出目录的index.html，行为是不正确的。 -->
+  <ItemGroup>
+    <Content Include="..\wwwroot\**"
+             Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(IsLinuxBuild)' == 'true'">
     <Compile Remove="Program.cs" />
@@ -168,7 +166,6 @@
     <Compile Include="Services\PresentMonitor\PresentLatencyTracker.cs" />
   </ItemGroup>
   <ItemGroup>
-    <Content Remove="Front\**" />
     <Content Remove="WannaCRI\**" />
     <None Include="..\LICENSE">
       <Link>LICENSE</Link>
@@ -176,7 +173,6 @@
     </None>
   </ItemGroup>
   <ItemGroup>
-    <None Remove="Front\**" />
     <None Remove="WannaCRI\**" />
     <None Update="AquaMai\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
