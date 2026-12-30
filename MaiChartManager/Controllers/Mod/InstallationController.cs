@@ -30,7 +30,9 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     [NonAction]
     private static bool IsMelonInstalledCore(string? gamePath = null)
     {
-        return MelonLoaderProxyDetector.Detect(gamePath ?? StaticSettings.GamePath).HasAnyProxy;
+        var path = gamePath ?? StaticSettings.GamePath;
+        return MelonLoaderProxyDetector.Detect(path).HasAnyProxy
+            || MelonLoaderProxyDetector.IsNativeMelonLoaderPresent(path);
     }
 
     [HttpGet]
@@ -49,7 +51,10 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
         {
             var gamePath = StaticSettings.GamePath;
             var proxy = MelonLoaderProxyDetector.Detect(gamePath);
-            if (!proxy.HasAnyProxy) return (false, null, false, null, false);
+            var nativePresent = MelonLoaderProxyDetector.IsNativeMelonLoaderPresent(gamePath);
+            if (!proxy.HasAnyProxy && !nativePresent) return (false, null, false, null, false);
+            var proxyName = nativePresent ? "native" : proxy.ProxyName;
+            var canRename = !nativePresent && proxy.CanRenameToWinHttp;
 
             var melonLoaderDllPath = Path.Combine(gamePath, "MelonLoader", "net35", "MelonLoader.dll");
             var legacyDllPath = Path.Combine(gamePath, "MelonLoader", "MelonLoader.dll");
@@ -58,7 +63,7 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
                 : System.IO.File.Exists(legacyDllPath)
                     ? legacyDllPath
                     : null;
-            if (dllPath is null) return (true, null, false, proxy.ProxyName, proxy.CanRenameToWinHttp);
+            if (dllPath is null) return (true, null, false, proxyName, canRename);
 
             try
             {
@@ -69,12 +74,12 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
                 var isRecommended = dllPath == melonLoaderDllPath
                     && string.Equals(version, RecommendedMelonLoaderVersion, StringComparison.Ordinal)
                     && info.ProductVersion?.Contains('-') != true;
-                return (true, version, isRecommended, proxy.ProxyName, proxy.CanRenameToWinHttp);
+                return (true, version, isRecommended, proxyName, canRename);
             }
             catch (Exception e)
             {
                 logger.LogWarning(e, "读取 MelonLoader 版本失败：{Path}", dllPath);
-                return (true, null, false, proxy.ProxyName, proxy.CanRenameToWinHttp);
+                return (true, null, false, proxyName, canRename);
             }
         }
     }
@@ -582,7 +587,13 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
     [HttpPost]
     public IActionResult KillGameProcess()
     {
-        var processes = Process.GetProcessesByName("Sinmai");
+        var gamePath = StaticSettings.GamePath;
+        if (string.IsNullOrWhiteSpace(gamePath))
+        {
+            return BadRequest("未配置游戏目录");
+        }
+
+        var processes = SinmaiProcessLocator.GetProcesses(gamePath);
         try
         {
             foreach (var process in processes)
@@ -606,7 +617,7 @@ public class InstallationController(StaticSettings settings, ILogger<Installatio
             }
         }
 
-        var remaining = Process.GetProcessesByName("Sinmai");
+        var remaining = SinmaiProcessLocator.GetProcesses(gamePath);
         try
         {
             if (remaining.Length > 0)

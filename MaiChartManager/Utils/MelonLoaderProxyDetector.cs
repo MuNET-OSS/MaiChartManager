@@ -97,4 +97,30 @@ public static class MelonLoaderProxyDetector
 
         return new MelonLoaderProxySnapshot(hasVersionDll, isVersionMultiProxy, hasWinHttpProxy);
     }
+
+    /// <summary>
+    /// Native Linux MelonLoader bootstrap used by the maimai-linux runtime:
+    /// Sinmai.x86_64 + MelonLoader/net35 + the libPreLoad.so preload hook.
+    /// It does not use the Windows version.dll/winhttp.dll proxies.
+    /// </summary>
+    public static bool IsNativeMelonLoaderInstalled(string? gamePath)
+    {
+        if (!OperatingSystem.IsLinux() || string.IsNullOrWhiteSpace(gamePath)) return false;
+        return File.Exists(Path.Combine(gamePath, "Sinmai.x86_64"))
+            && File.Exists(Path.Combine(gamePath, "MelonLoader", "net35", "MelonLoader.dll"))
+            && File.Exists(Path.Combine(gamePath, "Sinmai_Data", "Plugins", "x86_64", "libPreLoad.so"));
+    }
+
+    /// <summary>
+    /// Detects a native Linux bootstrap even when installation was interrupted.
+    /// This prevents the Windows proxy installer from replacing a partially
+    /// installed native MelonLoader tree.
+    /// </summary>
+    public static bool IsNativeMelonLoaderPresent(string? gamePath)
+    {
+        if (!OperatingSystem.IsLinux() || string.IsNullOrWhiteSpace(gamePath)) return false;
+        return File.Exists(Path.Combine(gamePath, "Sinmai.x86_64"))
+            && (File.Exists(Path.Combine(gamePath, "MelonLoader", "net35", "MelonLoader.dll"))
+                || File.Exists(Path.Combine(gamePath, "Sinmai_Data", "Plugins", "x86_64", "libPreLoad.so")));
+    }
 }

@@ -1,6 +1,7 @@
-import { defineComponent, ref, PropType } from 'vue';
+import { defineComponent, onMounted, ref, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { TransitionVertical, TextInput, CheckBox, Button } from '@munet/ui';
+import api from '@/client/api';
 
 export default defineComponent({
   props: {
@@ -16,6 +17,15 @@ export default defineComponent({
     const authPassword = ref('');
 
     const startupEnabled = ref(false);
+    const isWindows = ref(false);
+
+    onMounted(async () => {
+      try {
+        isWindows.value = (await api.GetAppVersion()).data.platform === 'Windows';
+      } catch {
+        // 无法确认平台时，不显示 Windows 专用选项。
+      }
+    });
 
     const handleComplete = () => {
       props.onComplete({
@@ -73,9 +83,11 @@ export default defineComponent({
                     </div>
                   )}
                 </TransitionVertical>
-                <CheckBox v-model:value={startupEnabled.value}>
-                  {t('oobe.startupOnBoot')}
-                </CheckBox>
+                {isWindows.value && (
+                  <CheckBox v-model:value={startupEnabled.value}>
+                    {t('oobe.startupOnBoot')}
+                  </CheckBox>
+                )}
               </div>
             )}
           </TransitionVertical>
