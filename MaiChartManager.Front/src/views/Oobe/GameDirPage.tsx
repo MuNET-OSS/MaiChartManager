@@ -1,6 +1,7 @@
 import { defineComponent, ref, Transition } from 'vue';
 import { useI18n } from 'vue-i18n';
-import api from '@/client/api';
+import { useRouter } from 'vue-router';
+import api, { isPhotino, isWebView } from '@/client/api';
 import { Button, TransitionVertical } from '@munet/ui';
 
 export default defineComponent({
@@ -12,6 +13,7 @@ export default defineComponent({
   emits: ['update:gamePath', 'update:pathValid', 'update:initializing'],
   setup(props, { emit }) {
     const { t } = useI18n();
+    const router = useRouter();
     const pathError = ref('');
     const initializingText = ref('');
 
@@ -47,8 +49,13 @@ export default defineComponent({
       emit('update:initializing', true);
       try {
         await api.InitializeGameData();
-        // 独立模式强制本机运行，跳过局域网模式页，直接由后端壳切入主界面
+        // 独立模式强制本机运行，跳过局域网模式页；桌面宿主由后端壳切入主界面，普通/开发浏览器由前端直接导航
         await api.CompleteStandaloneSetup();
+        if (!isWebView && !isPhotino) {
+          initializingText.value = '';
+          emit('update:initializing', false);
+          await router.replace('/');
+        }
       } catch {
         initializingText.value = '';
         emit('update:initializing', false);
