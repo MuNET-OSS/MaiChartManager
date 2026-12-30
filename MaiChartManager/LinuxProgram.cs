@@ -17,7 +17,8 @@ public static class LinuxProgram
         InitConfiguration();
         ConfigureFfmpeg();
 
-        var exportMode = StaticSettings.Config.Export;
+        // 独立转谱模式不走局域网 Export，强制本机模式启动
+        var exportMode = !StaticSettings.IsStandaloneMode && StaticSettings.Config.Export;
         var serverReady = new ManualResetEventSlim(false);
         string? backendUrl = null;
         var serverTask = ServerManager.StartApp(export: exportMode, serveSpa: true, onStart: url =>
@@ -37,13 +38,14 @@ public static class LinuxProgram
         Console.WriteLine($"MaiChartManager backend listening at {backendUrl}");
 
         // 决定初始路由（对齐 Windows AppMain 的逻辑）：
-        // 未配置有效游戏目录时加载 OOBE 引导页（#/oobe），否则加载主界面（根路由）。
-        // 直接加载主界面会让 SPA 立刻调用依赖 GamePath 的接口，导致一连串异常。
-        var startUrl = exportMode
-            ? $"{backendUrl.TrimEnd('/')}/#/server"
-            : string.IsNullOrEmpty(StaticSettings.GamePath)
-            ? $"{backendUrl.TrimEnd('/')}/#/oobe"
-            : backendUrl;
+        // 独立转谱模式直接进主界面；完整模式下未配置有效游戏目录时加载 OOBE 引导页（#/oobe）。
+        var startUrl = StaticSettings.IsStandaloneMode
+            ? backendUrl
+            : exportMode
+                ? $"{backendUrl.TrimEnd('/')}/#/server"
+                : string.IsNullOrEmpty(StaticSettings.GamePath)
+                    ? $"{backendUrl.TrimEnd('/')}/#/oobe"
+                    : backendUrl;
 
 #if BACKENDONLY
         await serverTask;
@@ -51,7 +53,7 @@ public static class LinuxProgram
         // Photino 必须在主线程创建并显示窗口。Linux 下底层走系统 WebKitGTK。
         // 加载 Kestrel 的 loopback 地址：SPA 与 API 同源，前端无需注入 backendUrl。
         var window = new PhotinoWindow()
-            .SetTitle("MaiChartManager")
+            .SetTitle(StaticSettings.GetMainWindowTitle())
             .SetUseOsDefaultSize(false)
             .SetSize(1600, 800)
             .Center()
@@ -178,8 +180,26 @@ public static class LinuxProgram
         CultureInfo.CurrentUICulture = culture;
         MuConvert.utils.Utils.SetLocale(new CultureInfo(locale));
 
-        // 如果已持久化有效的游戏路径，则恢复它，使应用以管理模式启动。
-        if (!string.IsNullOrWhiteSpace(StaticSettings.Config.GamePath) && Directory.Exists(StaticSettings.Config.GamePath))
+        // 恢复持久化的运行模式：独立转谱模式优先校验 opt 路径，失效时重置并落回 OOBE
+        if (StaticSettings.Config.StandaloneMode)
+        {
+            if (!string.IsNullOrWhiteSpace(StaticSettings.Config.StandaloneOptPath) && Directory.Exists(StaticSettings.Config.StandaloneOptPath))
+            {
+                StaticSettings.IsStandaloneMode = true;
+                StaticSettings.StandaloneOptPath = StaticSettings.Config.StandaloneOptPath;
+                StaticSettings.GamePath = "";
+            }
+            else
+            {
+                StaticSettings.Config.StandaloneMode = false;
+                StaticSettings.Config.StandaloneOptPath = "";
+                StaticSettings.IsStandaloneMode = false;
+                StaticSettings.StandaloneOptPath = "";
+                StaticSettings.GamePath = "";
+                StaticSettings.Config.Save();
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(StaticSettings.Config.GamePath) && Directory.Exists(StaticSettings.Config.GamePath))
         {
             StaticSettings.GamePath = StaticSettings.Config.GamePath;
         }

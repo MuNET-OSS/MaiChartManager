@@ -1,4 +1,5 @@
 ﻿using MaiChartManager.Models;
+using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MaiChartManager.Controllers.Catagory;
@@ -23,6 +24,10 @@ public class GenreController(StaticSettings settings, ILogger<StaticSettings> lo
         if (genre == null)
         {
             throw new Exception("Genre not found");
+        }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot edit built-in genre.");
         }
 
         genre.GenreName = request.Name;
@@ -78,10 +83,41 @@ public class GenreController(StaticSettings settings, ILogger<StaticSettings> lo
         {
             throw new Exception("Genre not found");
         }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot set title image for built-in genre.");
+        }
 
         genre.FileName = $"UI_CMN_TabTitle_{id}";
         genre.Save();
-        var path = Path.Combine(StaticSettings.ImageAssetsDir, genre.FileName + Path.GetExtension(image.FileName));
+        SaveTitleImage(genre.FileName, image);
+    }
+
+    internal static void SaveTitleImage(string fileName, IFormFile image)
+    {
+        var ext = Path.GetExtension(image.FileName);
+        if (StaticSettings.IsStandaloneMode)
+        {
+            // 独立转谱模式写入 opt 标准资源路径，打包后可直接放入游戏生效；
+            // 用 ResolveIgnoreCase 复用 Linux 下已存在的不同大小写目录，避免建出兄弟目录
+            var targetDir = PathUtils.ResolveIgnoreCase(StaticSettings.StandaloneOptPath, "Common", "Sprites", "Tab", "Title");
+            Directory.CreateDirectory(targetDir);
+            // 清理同名不同扩展名的旧图，避免同一标题图同时存在 png 和 jpg 导致冲突
+            foreach (var existing in Directory.EnumerateFiles(targetDir))
+            {
+                if (string.Equals(Path.GetFileNameWithoutExtension(existing), fileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    System.IO.File.Delete(existing);
+                }
+            }
+
+            var standalonePath = Path.Combine(targetDir, fileName + ext.ToLowerInvariant());
+            using var standaloneStream = new FileStream(standalonePath, FileMode.Create);
+            image.CopyTo(standaloneStream);
+            return;
+        }
+
+        var path = Path.Combine(StaticSettings.ImageAssetsDir, fileName + ext);
         using var stream = new FileStream(path, FileMode.Create);
         image.CopyTo(stream);
     }
@@ -94,6 +130,10 @@ public class GenreController(StaticSettings settings, ILogger<StaticSettings> lo
         if (genre == null)
         {
             throw new Exception("Genre not found");
+        }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot delete built-in genre.");
         }
 
         genre.Delete();

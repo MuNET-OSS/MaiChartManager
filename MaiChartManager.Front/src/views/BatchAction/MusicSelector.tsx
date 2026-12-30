@@ -1,7 +1,7 @@
 import { computed, defineComponent, PropType, reactive, ref } from "vue";
 import { DataTableBaseColumn, DataTableColumns, NDataTable } from "naive-ui";
 import { Button, TextInput } from "@munet/ui";
-import { addVersionList, b15ver, genreList, musicList, musicListAll, selectedADir, selectMusicId, sidebarActive, version } from "@/store/refs";
+import { addVersionList, b15ver, genreList, isStandaloneMode, musicList, musicListAll, selectedADir, selectMusicId, sidebarActive, version } from "@/store/refs";
 import { MusicXmlWithABJacket } from "@/client/apiGen";
 import JacketBox from "@/components/JacketBox";
 import { GenreOption } from "@/components/GenreInput";
@@ -27,9 +27,11 @@ export default defineComponent({
       filterOptionValue: null as string | null,
       filter: (value, row) => matchMusicKeyword(row, value?.toString() ?? ''),
     } satisfies DataTableBaseColumn<MusicXmlWithABJacket>)
-    const columns = computed(() => [
+    const columns = computed<DataTableColumns<MusicXmlWithABJacket>>(() => [
       { type: 'selection' },
-      { title: 'Opt', key: 'assetDir', width: '8em', filter: "default", filterOptions: _.uniq(musicListAll.value.map(it => it.assetDir!)).map(it => ({ label: it, value: it })) },
+      ...(isStandaloneMode.value ? [] : [
+        { title: 'Opt', key: 'assetDir', width: '8em', filter: "default" as const, filterOptions: _.uniq(musicListAll.value.map(it => it.assetDir!)).map(it => ({ label: it, value: it })) },
+      ]),
       {
         title: 'ID',
         key: 'id',
@@ -102,7 +104,7 @@ export default defineComponent({
           <span class="i-tabler:external-link c-neutral-5"/>
         </Button>,
       },
-    ] satisfies DataTableColumns<MusicXmlWithABJacket>)
+    ])
 
     watchDebounced(
       filter,

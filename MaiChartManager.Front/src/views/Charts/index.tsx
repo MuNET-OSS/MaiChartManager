@@ -8,7 +8,7 @@ import CopyToButton from './CopyToButton';
 import MemoBox from './AssetDirsManager/MemoBox';
 import TransitionOpacity from '@/components/TransitionOpacity';
 import { useI18n } from 'vue-i18n';
-import { isReadOnlyDir, selectedMusic } from '@/store/refs';
+import { isReadOnlyDir, isStandaloneMode, selectedMusic } from '@/store/refs';
 import { leftPanel, musicDrawerOpen, rightPanel } from './refs';
 import styles from './index.module.sass';
 
@@ -19,6 +19,14 @@ export default defineComponent({
     watch(leftPanel, (val) => {
       isForward.value = val === 'assetDirs';
     });
+
+    // 独立模式没有多目录管理与备注页，切入时强制回到曲目列表与编辑视图
+    watch(isStandaloneMode, (standalone) => {
+      if (standalone) {
+        leftPanel.value = 'musicList';
+        rightPanel.value = 'musicEdit';
+      }
+    }, { immediate: true });
 
     // 抽屉状态是模块级的，切到别的侧栏页再回来不该还开着
     onUnmounted(() => (musicDrawerOpen.value = false));
@@ -40,7 +48,7 @@ export default defineComponent({
             enterFromClass={isForward.value ? styles.forwardEnterFrom : styles.backwardEnterFrom}
             leaveToClass={isForward.value ? styles.forwardLeaveTo : styles.backwardLeaveTo}
           >
-            {leftPanel.value === 'musicList'
+            {isStandaloneMode.value || leftPanel.value === 'musicList'
               ? <MusicList toggleMenu={() => (musicDrawerOpen.value = false)} key="musicList" />
               : <AssetDirsManager key="assetDirs" />
             }

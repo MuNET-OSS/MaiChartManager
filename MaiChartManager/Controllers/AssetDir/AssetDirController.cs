@@ -14,13 +14,13 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
     [HttpPost]
     public void CreateAssetDir([FromBody] string dir)
     {
-        Directory.CreateDirectory(Path.Combine(StaticSettings.StreamingAssets, dir));
+        Directory.CreateDirectory(StaticSettings.GetAssetDirPath(dir));
     }
 
     [HttpDelete]
     public void DeleteAssetDir([FromBody] string dir)
     {
-        PlatformFile.DeleteDirectory(Path.Combine(StaticSettings.StreamingAssets, dir), showDialog: true);
+        PlatformFile.DeleteDirectory(StaticSettings.GetAssetDirPath(dir), showDialog: true);
     }
 
     public record GetAssetsDirsResult(string DirName, IEnumerable<string> SubFiles, string Version);
@@ -54,8 +54,9 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
     {
         foreach (var path in StaticSettings.AssetsDirs)
         {
+            var dirPath = StaticSettings.GetAssetDirPath(path);
             var version = "";
-            var dataConfig = Path.Combine(StaticSettings.StreamingAssets, path, "DataConfig.xml");
+            var dataConfig = Path.Combine(dirPath, "DataConfig.xml");
             if (System.IO.File.Exists(dataConfig))
             {
                 try
@@ -76,7 +77,7 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
                     logger.LogWarning(ex, "Failed to read version from {dataConfig}", dataConfig);
                 }
             }
-            yield return new GetAssetsDirsResult(path, Directory.EnumerateFiles(Path.Combine(StaticSettings.StreamingAssets, path)).Select(Path.GetFileName)!, version);
+            yield return new GetAssetsDirsResult(path, Directory.EnumerateFiles(dirPath).Select(Path.GetFileName)!, version);
         }
     }
 
@@ -85,13 +86,13 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
     [HttpPost]
     public string GetAssetDirTxtValue([FromBody] GetAssetDirTxtValueRequest req)
     {
-        return System.IO.File.ReadAllText(Path.Combine(StaticSettings.StreamingAssets, req.DirName, req.FileName));
+        return System.IO.File.ReadAllText(Path.Combine(StaticSettings.GetAssetDirPath(req.DirName), req.FileName));
     }
 
     [HttpDelete]
     public void DeleteAssetDirTxt([FromBody] GetAssetDirTxtValueRequest req)
     {
-        PlatformFile.DeleteFile(Path.Combine(StaticSettings.StreamingAssets, req.DirName, req.FileName));
+        PlatformFile.DeleteFile(Path.Combine(StaticSettings.GetAssetDirPath(req.DirName), req.FileName));
     }
 
     public record PutAssetDirTxtValueRequest(string DirName, string FileName, string Content);
@@ -99,7 +100,7 @@ public class AssetDirController(StaticSettings settings, ILogger<AssetDirControl
     [HttpPut]
     public void PutAssetDirTxtValue([FromBody] PutAssetDirTxtValueRequest req)
     {
-        System.IO.File.WriteAllText(Path.Combine(StaticSettings.StreamingAssets, req.DirName, req.FileName), req.Content);
+        System.IO.File.WriteAllText(Path.Combine(StaticSettings.GetAssetDirPath(req.DirName), req.FileName), req.Content);
     }
 
     [HttpPost]

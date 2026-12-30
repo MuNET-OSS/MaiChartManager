@@ -22,6 +22,10 @@ public class AddVersionController(StaticSettings settings, ILogger<StaticSetting
         {
             throw new Exception("Version not found");
         }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot edit built-in version.");
+        }
 
         genre.GenreName = request.Name;
         genre.GenreNameTwoLine = request.NameTwoLine;
@@ -68,12 +72,14 @@ public class AddVersionController(StaticSettings settings, ILogger<StaticSetting
         {
             throw new Exception("Version not found");
         }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot set title image for built-in version.");
+        }
 
         genre.FileName = $"UI_CMN_TabTitle_MaimaiTitle_VerCustom{id}";
         genre.Save();
-        var path = Path.Combine(StaticSettings.ImageAssetsDir, genre.FileName + Path.GetExtension(image.FileName));
-        using var stream = new FileStream(path, FileMode.Create);
-        image.CopyTo(stream);
+        GenreController.SaveTitleImage(genre.FileName, image);
     }
 
     [HttpDelete]
@@ -84,6 +90,10 @@ public class AddVersionController(StaticSettings settings, ILogger<StaticSetting
         if (genre == null)
         {
             throw new Exception("Version not found");
+        }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot delete built-in version.");
         }
 
         genre.Delete();

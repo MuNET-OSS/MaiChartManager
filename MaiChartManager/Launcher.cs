@@ -148,6 +148,8 @@ public partial class Launcher : Form
             return;
         }
 
+        StaticSettings.IsStandaloneMode = false;
+        StaticSettings.StandaloneOptPath = "";
         StaticSettings.GamePath = textBox1.Text;
         if (!Directory.Exists(StaticSettings.StreamingAssets) && Directory.Exists(Path.Combine(StaticSettings.GamePath, "Package")))
         {
@@ -171,6 +173,7 @@ public partial class Launcher : Form
         }
 
 # if !DEBUG
+        StaticSettings.Config.StandaloneMode = false;
         StaticSettings.Config.GamePath = textBox1.Text;
         StaticSettings.Config.HistoryPath.Add(textBox1.Text);
         StaticSettings.Config.UseAuth = checkBoxLanAuth.Checked;

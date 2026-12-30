@@ -792,6 +792,8 @@ oobe:
   lanAddresses: LAN Addresses
   openMainUI: Open Main UI
   initializingData: Initializing game data...
+  initializingStandalone: Initializing directory...
+  standaloneMode: Use Standalone Mode
   startupOnBoot: Start on boot
 statusBar:
   running: Running
@@ -888,3 +890,10 @@ presentMonitor:
   evPresentModeGlitch: "Brief fallback to {mode} ({frames} frames, ~{durationMs} ms)"
   tearingOn: "Tearing: On"
   tearingOff: "Tearing: Off"
+standalone:
+  modeName: Standalone Mode
+  optDirectory: Opt Directory
+  openFolder: Open Folder
+  switchOptDir: Switch Opt Directory
+  switchToStandalone: Switch to Standalone Mode
+  switchToFull: Switch to Full Mode

@@ -2,7 +2,7 @@ import { computed, defineComponent, PropType, ref } from "vue";
 import { GenreXml, HttpResponse } from "@/client/apiGen";
 import { Button, showTransactionalDialog } from "@munet/ui";
 import api from "@/client/api";
-import { updateAddVersionList, updateGenreList } from "@/store/refs";
+import { isStandaloneMode, updateAddVersionList, updateGenreList } from "@/store/refs";
 import Color from "color";
 import SetImageButton from "./SetImageButton";
 import { EDIT_TYPE } from "./index";
@@ -65,8 +65,8 @@ export default defineComponent({
     const Buttons = defineComponent({
       render() {
         if (props.genre.assetDir === 'A000') {
-          // 旧版本的 bug 会把流派创建到 A000 里，残留的空名流派无法使用，只放开删除方便清理
-          if (!props.genre.genreName) {
+          // 独立模式下内置分类/版本全部只读；完整模式下仅放开清理旧版本 bug 残留的空名项
+          if (!isStandaloneMode.value && !props.genre.genreName) {
             if (confirmDelete.value)
               return <Button danger={!deleteLoad.value} variant="secondary" onClick={del} ing={deleteLoad.value}
                              onMouseleave={() => confirmDelete.value = false}>

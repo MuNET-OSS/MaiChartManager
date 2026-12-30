@@ -135,6 +135,8 @@ export interface AppVersionResult {
   locale?: string | null;
   platform?: string | null;
   export?: boolean;
+  standaloneMode?: boolean;
+  standaloneOptPath?: string | null;
 }
 
 export interface AquaMaiConfigBackupDto {
@@ -3446,6 +3448,61 @@ export class Api<
      * No description
      *
      * @tags Oobe
+     * @name SetStandaloneOptPath
+     * @request POST:/MaiChartManagerServlet/SetStandaloneOptPathApi
+     */
+    SetStandaloneOptPath: (
+      data: string,
+      query?: {
+        /** @default false */
+        save?: boolean;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/SetStandaloneOptPathApi`,
+        method: "POST",
+        query: query,
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Oobe
+     * @name GetOptPathHistory
+     * @request GET:/MaiChartManagerServlet/GetOptPathHistoryApi
+     */
+    GetOptPathHistory: (params: RequestParams = {}) =>
+      this.request<string[], any>({
+        path: `/MaiChartManagerServlet/GetOptPathHistoryApi`,
+        method: "GET",
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Oobe
+     * @name DeleteOptPathHistory
+     * @request POST:/MaiChartManagerServlet/DeleteOptPathHistoryApi
+     */
+    DeleteOptPathHistory: (data: string, params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/DeleteOptPathHistoryApi`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Oobe
      * @name GetGamePathHistory
      * @request GET:/MaiChartManagerServlet/GetGamePathHistoryApi
      */
@@ -3530,6 +3587,20 @@ export class Api<
         method: "POST",
         body: data,
         type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Oobe
+     * @name CompleteStandaloneSetup
+     * @request POST:/MaiChartManagerServlet/CompleteStandaloneSetupApi
+     */
+    CompleteStandaloneSetup: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/CompleteStandaloneSetupApi`,
+        method: "POST",
         ...params,
       }),
 
@@ -3820,6 +3891,20 @@ export class Api<
         method: "POST",
         body: data,
         type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Shell
+     * @name OpenStandaloneOptFolder
+     * @request POST:/MaiChartManagerServlet/OpenStandaloneOptFolderApi
+     */
+    OpenStandaloneOptFolder: (params: RequestParams = {}) =>
+      this.request<void, any>({
+        path: `/MaiChartManagerServlet/OpenStandaloneOptFolderApi`,
+        method: "POST",
         ...params,
       }),
 

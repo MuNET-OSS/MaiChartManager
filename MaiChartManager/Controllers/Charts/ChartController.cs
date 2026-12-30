@@ -113,7 +113,8 @@ public class ChartController(StaticSettings settings, ILogger<StaticSettings> lo
             if (music.UtagePlayStyle == 1 && side is not ("L" or "R"))
                 return new ImportChartResult([new ImportChartMessage("双人宴谱必须指定要替换的左侧或右侧谱面", MessageLevel.Fatal)], true);
             var outputPath = side is "L" or "R" ? targetChart.Path.Replace(".ma2", $"_{side}.ma2") : targetChart.Path;
-            using var stream = System.IO.File.Open(Path.Combine(StaticSettings.StreamingAssets, assetDir, "music", $"music{id:000000}", outputPath), FileMode.Create);
+            var assetDirPath = StaticSettings.GetAssetDirPath(assetDir);
+            using var stream = System.IO.File.Open(Path.Combine(assetDirPath, "music", $"music{id:000000}", outputPath), FileMode.Create);
             file.CopyTo(stream);
             targetChart.Problems.Clear();
 
@@ -127,7 +128,7 @@ public class ChartController(StaticSettings settings, ILogger<StaticSettings> lo
             if (music.UtagePlayStyle == 1)
             {
                 var otherSide = side == "L" ? "R" : "L";
-                var otherPath = Path.Combine(StaticSettings.StreamingAssets, assetDir, "music", $"music{id:000000}",
+                var otherPath = Path.Combine(assetDirPath, "music", $"music{id:000000}",
                     targetChart.Path.Replace(".ma2", $"_{otherSide}.ma2"));
                 if (System.IO.File.Exists(otherPath))
                     newMaxNotes += MaidataImportService.ParseTNumAllFromMa2(System.IO.File.ReadAllText(otherPath));

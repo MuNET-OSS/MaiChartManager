@@ -915,6 +915,15 @@ namespace MaiChartManager {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Standalone Mode.
+        /// </summary>
+        internal static string StandaloneModeTitle {
+            get {
+                return ResourceManager.GetString("StandaloneModeTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to WebView2 Not Installed.
         /// </summary>
         internal static string WebView2NotInstalledTitle {

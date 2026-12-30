@@ -58,6 +58,8 @@ export const musicListAll = ref<MusicXmlWithABJacket[]>([]);
 export const assetDirs = ref<GetAssetsDirsResult[]>([]);
 export const version = ref<AppVersionResult>();
 export const modInfo = ref<GameModInfo>();
+export const isStandaloneMode = computed(() => !!version.value?.standaloneMode);
+export const standaloneOptPath = computed(() => version.value?.standaloneOptPath || '');
 
 export type MusicSortMode = 'id' | 'name' | 'version';
 export const musicSortMode = useStorage<MusicSortMode>('musicSortMode', 'id');
@@ -147,18 +149,32 @@ export const updateModInfo = async () => {
   modInfo.value = (await api.GetGameModInfo()).data;
 }
 
-export const updateAll = async () => Promise.all([
-  updateVersion(),
-  updateGenreList(),
-  updateAddVersionList(),
-  updateAssetDirs(),
-  updateMusicList(),
-  updateModInfo(),
-  updateModUpdateInfo(),
-  updateAppUpdateInfo(),
-  updateAquaMaiConfig(),
-  updateSettings(),
-])
+export const updateAll = async () => {
+  // 先获取版本与运行模式，独立转谱模式下跳过所有依赖游戏目录的 Mod 接口
+  await updateVersion();
+  if (isStandaloneMode.value && sidebarActive.value === 'mods') {
+    sidebarActive.value = 'charts';
+  }
+  const tasks: Promise<unknown>[] = [
+    updateGenreList(),
+    updateAddVersionList(),
+    updateAssetDirs(),
+    updateMusicList(),
+    updateAppUpdateInfo(),
+    updateSettings(),
+  ];
+  if (isStandaloneMode.value) {
+    // 切入独立模式时清空旧状态，避免残留先前完整模式的 Mod 信息
+    modInfo.value = undefined;
+  } else {
+    tasks.push(
+      updateModInfo(),
+      updateModUpdateInfo(),
+      updateAquaMaiConfig(),
+    );
+  }
+  await Promise.all(tasks);
+}
 
 export const gameVersion = computed(() => version.value?.gameVersion || 45)
 // 从1.60起，b15算最近两个版本

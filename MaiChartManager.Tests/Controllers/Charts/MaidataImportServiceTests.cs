@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MaiChartManager.Tests.Controllers.Charts;
 
+[Collection("Static settings")]
 public sealed class MaidataImportServiceTests : IDisposable
 {
     private readonly string _gamePath = Path.Combine(Path.GetTempPath(), $"mcm-utage-{Guid.NewGuid():N}");

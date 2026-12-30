@@ -19,8 +19,8 @@ public interface IAppShell
     /// <summary>向 OOBE 浏览器窗口注入（可能已更新的）后端地址。</summary>
     void InjectOobeBackendUrl(string loopbackUrl);
 
-    /// <summary>根据当前游戏路径更新主窗口标题。</summary>
-    void UpdateMainWindowTitle(string gamePath);
+    /// <summary>更新主窗口标题。</summary>
+    void UpdateMainWindowTitle(string title);
 
     /// <summary>显示 / 隐藏托盘图标（导出模式 + 开机启动模式）。</summary>
     void DisposeTrayIcon();

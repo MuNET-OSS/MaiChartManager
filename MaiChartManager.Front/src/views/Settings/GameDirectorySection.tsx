@@ -1,10 +1,18 @@
-import { defineComponent, ref, onMounted } from "vue";
-import { Button, Section } from "@munet/ui";
-import { theme } from "@munet/ui";
+import { computed, defineComponent, ref, watch } from "vue";
+import { Button, Section, theme } from "@munet/ui";
 import { useI18n } from "vue-i18n";
 import api from "@/client/api";
-import { assetDirs, selectedADir, selectMusicId, splashLoading, updateAll } from "@/store/refs";
+import {
+  assetDirs,
+  isStandaloneMode,
+  selectedADir,
+  selectMusicId,
+  splashLoading,
+  standaloneOptPath,
+  updateAll,
+} from "@/store/refs";
 import { refreshSystemStatus } from "@/store/systemStatus";
+import { switchToStandaloneOpt } from "@/utils/standaloneMode";
 
 export default defineComponent({
   setup() {
@@ -15,7 +23,18 @@ export default defineComponent({
     const error = ref('');
     const historyPaths = ref<string[]>([]);
 
-    onMounted(async () => {
+    const currentPath = computed(() => (isStandaloneMode.value ? standaloneOptPath.value : gamePath.value));
+
+    const loadDirectoryState = async () => {
+      if (isStandaloneMode.value) {
+        try {
+          const res = await api.GetOptPathHistory();
+          historyPaths.value = res.data || [];
+        } catch {
+          historyPaths.value = [];
+        }
+        return;
+      }
       try {
         const res = await api.GetGamePath();
         gamePath.value = res.data || '';
@@ -23,8 +42,14 @@ export default defineComponent({
       try {
         const res = await api.GetGamePathHistory();
         historyPaths.value = res.data || [];
-      } catch {}
-    });
+      } catch {
+        historyPaths.value = [];
+      }
+    };
+
+    watch(isStandaloneMode, () => {
+      void loadDirectoryState();
+    }, { immediate: true });
 
     const switchGameDirectory = async (path: string) => {
       if (switching.value) return;
@@ -43,9 +68,7 @@ export default defineComponent({
           selectedADir.value = assetDirs.value[assetDirs.value.length - 1].dirName!;
         }
         gamePath.value = path;
-        if (!historyPaths.value.includes(path)) {
-          historyPaths.value.push(path);
-        }
+        await loadDirectoryState();
       } catch {
         error.value = t('settings.changeDirectoryFailed');
       } finally {
@@ -54,7 +77,37 @@ export default defineComponent({
       }
     };
 
+    const switchStandaloneDirectory = async (path: string) => {
+      if (switching.value) return;
+      error.value = '';
+      switching.value = true;
+      try {
+        await switchToStandaloneOpt(path);
+        await loadDirectoryState();
+      } catch {
+        error.value = t('settings.changeDirectoryFailed');
+      } finally {
+        switching.value = false;
+      }
+    };
+
     const handleChangeDirectory = async () => {
+      if (switching.value) return;
+      error.value = '';
+      try {
+        const res = await api.OpenFolderDialog();
+        if (!res.data) return;
+        if (isStandaloneMode.value) {
+          await switchStandaloneDirectory(res.data);
+        } else {
+          await switchGameDirectory(res.data);
+        }
+      } catch {
+        error.value = t('settings.changeDirectoryFailed');
+      }
+    };
+
+    const handleSwitchToFullMode = async () => {
       if (switching.value) return;
       error.value = '';
       try {
@@ -66,39 +119,97 @@ export default defineComponent({
       }
     };
 
+    const handleSwitchToStandaloneMode = async () => {
+      if (switching.value) return;
+      error.value = '';
+      try {
+        const res = await api.OpenFolderDialog();
+        if (!res.data) return;
+        await switchStandaloneDirectory(res.data);
+      } catch {
+        error.value = t('settings.changeDirectoryFailed');
+      }
+    };
+
     const handleSwitchToHistory = async (path: string) => {
-      if (path === gamePath.value || switching.value) return;
-      await switchGameDirectory(path);
+      if (path === currentPath.value || switching.value) return;
+      if (isStandaloneMode.value) {
+        await switchStandaloneDirectory(path);
+      } else {
+        await switchGameDirectory(path);
+      }
     };
 
     const handleDeleteHistory = async (path: string) => {
       try {
-        await api.DeleteGamePathHistory(path);
+        if (isStandaloneMode.value) {
+          await api.DeleteOptPathHistory(path);
+        } else {
+          await api.DeleteGamePathHistory(path);
+        }
         historyPaths.value = historyPaths.value.filter(p => p !== path);
       } catch {}
     };
 
     return () => (
       <div class="mb-6">
-        <div class="text-lg font-semibold mb-3 text-[var(--link-color)]">{t('settings.gameDirectory')}</div>
+        <div class="text-lg font-semibold mb-3 text-[var(--link-color)]">
+          {isStandaloneMode.value ? t('standalone.optDirectory') : t('settings.gameDirectory')}
+        </div>
         <div class="rounded-xl bg-white/60 p-4 flex flex-col gap-4 border border-gray-200 border-solid">
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3 flex-wrap">
+            {isStandaloneMode.value && (
+              <span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300 border-solid">
+                <span class="i-mdi-package-variant-closed text-sm" />
+                {t('standalone.modeName')}
+              </span>
+            )}
             <span class="shrink-0 op-60">{t('settings.currentPath')}</span>
-            <span class="text-sm break-all">{gamePath.value || '—'}</span>
+            <span class="text-sm break-all">{currentPath.value || '—'}</span>
           </div>
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3 flex-wrap">
             <Button
               disabled={switching.value}
               onClick={handleChangeDirectory}
               ing={switching.value}
             >
-              {t('settings.changeDirectory')}
+              {isStandaloneMode.value ? t('standalone.switchOptDir') : t('settings.changeDirectory')}
             </Button>
-            <button
-              onClick={()=>api.SwitchToSetMode()}
-            >
-              {t('settings.switchMode')}
-            </button>
+            {isStandaloneMode.value ? (
+              <>
+                <Button
+                  variant="secondary"
+                  disabled={switching.value}
+                  onClick={() => void api.OpenStandaloneOptFolder()}
+                >
+                  {t('standalone.openFolder')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={switching.value}
+                  onClick={handleSwitchToFullMode}
+                >
+                  {t('standalone.switchToFull')}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="secondary"
+                  disabled={switching.value}
+                  onClick={() => void api.SwitchToSetMode()}
+                >
+                  {t('settings.switchMode')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={switching.value}
+                  onClick={handleSwitchToStandaloneMode}
+                >
+                  {t('standalone.switchToStandalone')}
+                </Button>
+              </>
+            )}
             {error.value && <span class="text-red-500 text-sm">{error.value}</span>}
           </div>
           {/* History */}
@@ -110,7 +221,7 @@ export default defineComponent({
                   class={[
                     'flex items-center gap-2 px-3 py-1 rounded-lg cursor-pointer',
                     theme.value.listItemHover,
-                    path === gamePath.value && theme.value.listItem,
+                    path === currentPath.value && theme.value.listItem,
                   ]}
                   key={path}
                   onClick={() => handleSwitchToHistory(path)}

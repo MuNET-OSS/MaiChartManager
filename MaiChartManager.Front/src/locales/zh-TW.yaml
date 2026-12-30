@@ -751,6 +751,8 @@ oobe:
   lanAddresses: 區域網路位址
   openMainUI: 開啟主介面
   initializingData: 正在初始化遊戲資料...
+  initializingStandalone: 正在初始化目錄...
+  standaloneMode: 使用獨立轉譜模式
   startupOnBoot: 開機自動啟動
 statusBar:
   running: 執行中
@@ -847,3 +849,10 @@ presentMonitor:
   evPresentModeGlitch: "短暫回退為 {mode}（{frames} 幀，約 {durationMs} ms）"
   tearingOn: "允許撕裂：開"
   tearingOff: "允許撕裂：關"
+standalone:
+  modeName: 獨立轉譜模式
+  optDirectory: Opt 目錄
+  openFolder: 開啟資料夾
+  switchOptDir: 切換 Opt 目錄
+  switchToStandalone: 切換到獨立轉譜模式
+  switchToFull: 切換到完整模式

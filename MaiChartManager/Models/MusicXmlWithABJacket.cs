@@ -28,13 +28,17 @@ public class MusicXmlWithABJacket(string filePath, string gamePath, string asset
             Charts[i] = new Chart(notes[i], this);
         }
 
-        foreach (var ext in jacketExtensions)
+        // 独立模式没有游戏根目录 LocalAssets，跳过读取避免空 GamePath 拼出相对路径误扫
+        if (!StaticSettings.IsStandaloneMode)
         {
-            var path = Path.Combine(StaticSettings.ImageAssetsDir, $"{NonDxId:000000}.{ext}");
-            if (File.Exists(path))
+            foreach (var ext in jacketExtensions)
             {
-                JacketPath = path;
-                break;
+                var path = Path.Combine(StaticSettings.ImageAssetsDir, $"{NonDxId:000000}.{ext}");
+                if (File.Exists(path))
+                {
+                    JacketPath = path;
+                    break;
+                }
             }
         }
     }
@@ -122,9 +126,13 @@ public class MusicXmlWithABJacket(string filePath, string gamePath, string asset
         }
     }
 
+    // 独立转谱模式下整个 opt 目录均归用户可写，跳过 A000 只读段判断（避免用户文件夹恰巧命名为 A000 时误拦截删除）
+    private static bool IsProtectedA000Path(string? path) =>
+        !StaticSettings.IsStandaloneMode && PathUtils.ContainsSegment(path, "A000");
+
     internal bool DeleteJacket()
     {
-        bool shouldDelete = HasJacket && PathUtils.ContainsSegment(RealJacketPath, "A000") == false;
+        bool shouldDelete = HasJacket && !IsProtectedA000Path(RealJacketPath);
         if (!shouldDelete) return false;
         var assetBundleJacket = this.AssetBundleJacket;
         
@@ -153,7 +161,7 @@ public class MusicXmlWithABJacket(string filePath, string gamePath, string asset
             {
                 var jacketSPath = Path.Combine(parentDir, "jacket_s",
                     Path.GetFileNameWithoutExtension(assetBundleJacket) + "_s" + Path.GetExtension(assetBundleJacket));
-                if (File.Exists(jacketSPath) && !PathUtils.ContainsSegment(jacketSPath, "A000"))
+                if (File.Exists(jacketSPath) && !IsProtectedA000Path(jacketSPath))
                 {
                     Console.WriteLine("删除 jacket_s: " + jacketSPath);
                     try
@@ -176,7 +184,7 @@ public class MusicXmlWithABJacket(string filePath, string gamePath, string asset
     {
         DeleteJacket();
 
-        if (StaticSettings.AcbAwb.TryGetValue($"music{NonDxId:000000}.acb", out var acb) && PathUtils.ContainsSegment(acb, "A000") == false)
+        if (StaticSettings.AcbAwb.TryGetValue($"music{NonDxId:000000}.acb", out var acb) && !IsProtectedA000Path(acb))
         {
             Console.WriteLine("删除 acb: " + acb);
             try
@@ -189,7 +197,7 @@ public class MusicXmlWithABJacket(string filePath, string gamePath, string asset
             }
         }
 
-        if (StaticSettings.AcbAwb.TryGetValue($"music{NonDxId:000000}.awb", out var awb) && PathUtils.ContainsSegment(awb, "A000") == false)
+        if (StaticSettings.AcbAwb.TryGetValue($"music{NonDxId:000000}.awb", out var awb) && !IsProtectedA000Path(awb))
         {
             Console.WriteLine("删除 awb: " + awb);
             try
@@ -202,7 +210,7 @@ public class MusicXmlWithABJacket(string filePath, string gamePath, string asset
             }
         }
 
-        if (StaticSettings.MovieDataMap.TryGetValue(NonDxId, out var movieData) && PathUtils.ContainsSegment(movieData, "A000") == false)
+        if (StaticSettings.MovieDataMap.TryGetValue(NonDxId, out var movieData) && !IsProtectedA000Path(movieData))
         {
             Console.WriteLine("删除 movieData: " + movieData);
             try

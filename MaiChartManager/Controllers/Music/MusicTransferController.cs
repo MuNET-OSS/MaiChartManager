@@ -493,14 +493,15 @@ public partial class MusicTransferController(
         // 当新ID和旧ID的 NonDx部分相同时（例如 5003 -> 15003），封面、音频、视频文件的目标路径与源路径完全一致，因此既不需要也不应该删除/移动它们。
         if (newNonDxId == music.NonDxId) return;
         
-        var abiDir = Path.Combine(StaticSettings.StreamingAssets, assetDir, "AssetBundleImages", "jacket");
-        var abiSDir = Path.Combine(StaticSettings.StreamingAssets, assetDir, "AssetBundleImages", "jacket_s");
+        var assetDirPath = StaticSettings.GetAssetDirPath(assetDir);
+        var abiDir = Path.Combine(assetDirPath, "AssetBundleImages", "jacket");
+        var abiSDir = Path.Combine(assetDirPath, "AssetBundleImages", "jacket_s");
         Directory.CreateDirectory(abiDir);
         Directory.CreateDirectory(abiSDir);
         var abJacketTarget = Path.Combine(abiDir, $"ui_jacket_{newNonDxId:000000}.ab");
         var abJacketSTarget = Path.Combine(abiSDir, $"ui_jacket_{newNonDxId:000000}_s.ab");
-        var acbawbTarget = Path.Combine(StaticSettings.StreamingAssets, assetDir, "SoundData", $"music{newNonDxId:000000}");
-        var movieTarget = Path.Combine(StaticSettings.StreamingAssets, assetDir, "MovieData", $"{newNonDxId:000000}");
+        var acbawbTarget = Path.Combine(assetDirPath, "SoundData", $"music{newNonDxId:000000}");
+        var movieTarget = Path.Combine(assetDirPath, "MovieData", $"{newNonDxId:000000}");
         DeleteIfExists(abJacketTarget, abJacketTarget + ".manifest", abJacketSTarget, abJacketSTarget + ".manifest", acbawbTarget + ".acb", acbawbTarget + ".awb", movieTarget + ".dat", movieTarget + ".mp4");
 
         #region 移动或重打包封面图
@@ -610,7 +611,8 @@ public partial class MusicTransferController(
         }
         if (music.Id == newId) return null;
 
-        var newMusicDir = Path.Combine(StaticSettings.StreamingAssets, assetDir, "music", $"music{newId:000000}");
+        var assetDirPath = StaticSettings.GetAssetDirPath(assetDir);
+        var newMusicDir = Path.Combine(assetDirPath, "music", $"music{newId:000000}");
         DeleteIfExists(newMusicDir);
 
         MoveJacketSoundVideo(music, newId, assetDir); // 移动封面图、音频、视频
@@ -649,7 +651,7 @@ public partial class MusicTransferController(
         music.Id = newId;
         SyncUtageBaseId(music, newId);
         music.Save();
-        Directory.CreateDirectory(Path.Combine(StaticSettings.StreamingAssets, assetDir, "music"));
+        Directory.CreateDirectory(Path.Combine(assetDirPath, "music"));
         logger.LogInformation("Move music dir: {oldMusicDir} -> {newMusicDir}", oldMusicDir, newMusicDir);
         PlatformFile.MoveDirectory(oldMusicDir, newMusicDir);
 

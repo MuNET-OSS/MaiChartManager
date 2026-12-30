@@ -35,4 +35,24 @@ public class ShellController(IShellService shellService, ILogger<ShellController
             return StatusCode(500, e.Message);
         }
     }
+
+    [HttpPost]
+    public IActionResult OpenStandaloneOptFolder()
+    {
+        if (!StaticSettings.IsStandaloneMode || string.IsNullOrWhiteSpace(StaticSettings.StandaloneOptPath) || !Directory.Exists(StaticSettings.StandaloneOptPath))
+        {
+            return BadRequest("Standalone opt folder is not available.");
+        }
+
+        try
+        {
+            shellService.OpenPath(StaticSettings.StandaloneOptPath);
+            return Ok();
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "打开独立模式 opt 目录失败：{Path}", StaticSettings.StandaloneOptPath);
+            return StatusCode(500, e.Message);
+        }
+    }
 }
