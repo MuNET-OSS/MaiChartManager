@@ -1,4 +1,5 @@
 import type {
+  ArrayElement as ApiArrayElement,
   Comment as ApiComment,
   ConfigDto as ApiConfigDto,
   Entry as ApiEntry,
@@ -9,7 +10,9 @@ import type {
 import type {
   AquaMaiConfigEntry,
   AquaMaiConfigSection,
+  ArrayElement,
   ConfigDto,
+  ConfigObjectValue,
   ConfigSaveDto,
   ConfigValue,
   EntryState,
@@ -25,6 +28,16 @@ export const toConfigValue = (value: unknown): ConfigValue => {
   if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return value;
   }
+  if (Array.isArray(value)) {
+    return value.map((item) => toConfigValue(item));
+  }
+  if (typeof value === 'object' && value !== undefined) {
+    const result: ConfigObjectValue = {};
+    for (const [k, v] of Object.entries(value)) {
+      result[k] = toConfigValue(v);
+    }
+    return result;
+  }
   return value === undefined ? null : String(value);
 };
 
@@ -34,6 +47,17 @@ const toComment = (comment: ApiComment | undefined) => ({
   nameZh: comment?.nameZh ?? null,
 });
 
+const toArrayElement = (raw: ApiArrayElement | null | undefined): ArrayElement | null => {
+  if (!raw) {
+    return null;
+  }
+  return {
+    fieldType: raw.fieldType ?? '',
+    defaultValue: toConfigValue(raw.defaultValue),
+    fields: raw.fields?.map(toEntry) ?? null,
+  };
+};
+
 const toEntry = (entry: ApiEntry): AquaMaiConfigEntry => ({
   path: entry.path ?? '',
   name: entry.name ?? '',
@@ -42,6 +66,7 @@ const toEntry = (entry: ApiEntry): AquaMaiConfigEntry => ({
     hideWhenDefault: entry.attribute?.hideWhenDefault ?? false,
   },
   fieldType: entry.fieldType ?? '',
+  arrayElement: toArrayElement(entry.arrayElement),
 });
 
 const toSection = (section: ApiSection): AquaMaiConfigSection => ({

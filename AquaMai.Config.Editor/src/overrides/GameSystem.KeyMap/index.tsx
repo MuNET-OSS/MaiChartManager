@@ -1,7 +1,7 @@
 import { defineComponent, onUnmounted, ref, type PropType } from 'vue';
 import { addToast, Button, CheckBox } from '@munet/ui';
 import { KeyCodeID } from '../../types/KeyCodeID';
-import type { ConfigSection, EntryState, SectionState } from '../../types';
+import type { ConfigScalarValue, ConfigSection, EntryState, SectionState } from '../../types';
 import { ConfigEntry } from '../../components/ConfigEntry';
 import { KeyCodeSelect } from '../../components/KeyCodeSelect';
 import { formatUnsupportedKey, startKeyRecording, stopKeyRecording } from '../../keyRecording';
@@ -118,6 +118,21 @@ export default defineComponent({
       }
     });
 
+    const renderKeySelect = (path: string, recording = false) => {
+      const state = props.entryStates[path]!;
+      return (
+        <KeyCodeSelect
+          value={state.value as ConfigScalarValue}
+          onUpdate:value={(val: ConfigScalarValue) => {
+            state.value = val;
+          }}
+          options={options}
+          kind="KeyCodeID"
+          recording={recording}
+        />
+      );
+    };
+
     return () => <div class="flex flex-col gap-2">
       <div class="grid grid-cols-1 min-[500px]:grid-cols-2 gap-y-12px">
         <div class={["flex flex-col gap-2", ENTRY_GROUP_PADDING]}>
@@ -125,21 +140,16 @@ export default defineComponent({
           {
             new Array(BUTTON_COUNT).fill(0).map((_, i) => <div key={i} class="flex gap-2 items-start">
               <div class={ENTRY_LABEL_CLASS}>{t('mod.keyMap.button1P', {index: i + 1})}</div>
-              <KeyCodeSelect
-                v-model:value={props.entryStates[`GameSystem.KeyMap.Button${i + 1}_1P`]!.value}
-                options={options}
-                kind="KeyCodeID"
-                recording={isSlotRecording('1P', i)}
-              />
+              {renderKeySelect(`GameSystem.KeyMap.Button${i + 1}_1P`, isSlotRecording('1P', i))}
             </div>)
           }
           <div class="flex gap-2 items-start">
             <div class={ENTRY_LABEL_CLASS}>{t('mod.keyMap.select1P')}</div>
-            <KeyCodeSelect v-model:value={props.entryStates['GameSystem.KeyMap.Select_1P']!.value} options={options} kind="KeyCodeID" />
+            {renderKeySelect('GameSystem.KeyMap.Select_1P')}
           </div>
           <div class="flex gap-2 items-start">
             <div class={ENTRY_LABEL_CLASS}>Test</div>
-            <KeyCodeSelect v-model:value={props.entryStates['GameSystem.KeyMap.Test']!.value} options={options} kind="KeyCodeID" />
+            {renderKeySelect('GameSystem.KeyMap.Test')}
           </div>
         </div>
         <div class="flex flex-col gap-2">
@@ -147,21 +157,16 @@ export default defineComponent({
           {
             new Array(BUTTON_COUNT).fill(0).map((_, i) => <div key={i} class="flex gap-2 items-start">
               <div class={ENTRY_LABEL_CLASS}>{t('mod.keyMap.button2P', {index: i + 1})}</div>
-              <KeyCodeSelect
-                v-model:value={props.entryStates[`GameSystem.KeyMap.Button${i + 1}_2P`]!.value}
-                options={options}
-                kind="KeyCodeID"
-                recording={isSlotRecording('2P', i)}
-              />
+              {renderKeySelect(`GameSystem.KeyMap.Button${i + 1}_2P`, isSlotRecording('2P', i))}
             </div>)
           }
           <div class="flex gap-2 items-start">
             <div class={ENTRY_LABEL_CLASS}>{t('mod.keyMap.select2P')}</div>
-            <KeyCodeSelect v-model:value={props.entryStates['GameSystem.KeyMap.Select_2P']!.value} options={options} kind="KeyCodeID" />
+            {renderKeySelect('GameSystem.KeyMap.Select_2P')}
           </div>
           <div class="flex gap-2 items-start">
             <div class={ENTRY_LABEL_CLASS}>Service</div>
-            <KeyCodeSelect v-model:value={props.entryStates['GameSystem.KeyMap.Service']!.value} options={options} kind="KeyCodeID" />
+            {renderKeySelect('GameSystem.KeyMap.Service')}
           </div>
         </div>
       </div>

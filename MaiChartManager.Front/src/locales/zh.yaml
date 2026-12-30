@@ -793,7 +793,10 @@ presentMonitor:
   processLabel: Sinmai 进程
   currentMode: 当前呈现模式
   foregroundDirectRatio: 前台直出占比
-  frameRate: 帧率 / 帧时间
+  frameRate: 帧率 / 显示延迟
+  displayLatency: 显示延迟
+  latencyTrend: 显示延迟趋势
+  waitingLatency: 等待显示延迟采样
   display: 显示器
   recentEvents: 最近事件
   none: 暂无

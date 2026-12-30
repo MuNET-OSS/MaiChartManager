@@ -59,7 +59,15 @@ public record PresentModeStatsDto(
     PresentModeCategory Category,
     double DurationSeconds,
     double Percentage,
-    long FrameCount
+    long FrameCount,
+    double? AvgDisplayLatencyMs
+);
+
+public record DisplayLatencyPointDto(
+    long TimestampMs,
+    double AvgMs,
+    double P95Ms,
+    PresentModeCategory Category
 );
 
 public record PresentMonitorEventDto(
@@ -86,6 +94,9 @@ public record PresentMonitorSnapshotDto(
     bool? AllowsTearing,
     double? CurrentFps,
     double? AvgFrameTimeMs,
+    double? AvgDisplayLatencyMs,
+    double? P95DisplayLatencyMs,
+    DisplayLatencyPointDto[] LatencyHistory,
     double ForegroundTotalSeconds,
     double ForegroundDirectRatio,
     PresentModeStatsDto[] ForegroundModeStats,

@@ -179,6 +179,12 @@ export interface AquaMaiHints {
   singlePlayerEnabled?: boolean;
 }
 
+export interface ArrayElement {
+  fieldType?: string | null;
+  defaultValue?: any;
+  fields?: Entry[] | null;
+}
+
 export interface AudioPreviewTime {
   /** @format double */
   startTime?: number;
@@ -296,6 +302,16 @@ export interface DisplayContextDto {
   isPrimary?: boolean;
 }
 
+export interface DisplayLatencyPointDto {
+  /** @format int64 */
+  timestampMs?: number;
+  /** @format double */
+  avgMs?: number;
+  /** @format double */
+  p95Ms?: number;
+  category?: PresentModeCategory;
+}
+
 export interface EnsureCacheResultDto {
   success?: boolean;
   version?: string | null;
@@ -307,6 +323,7 @@ export interface Entry {
   name?: string | null;
   attribute?: EntryAttribute;
   fieldType?: string | null;
+  arrayElement?: ArrayElement;
 }
 
 export interface EntryAttribute {
@@ -598,6 +615,8 @@ export interface PresentModeStatsDto {
   percentage?: number;
   /** @format int64 */
   frameCount?: number;
+  /** @format double */
+  avgDisplayLatencyMs?: number | null;
 }
 
 export interface PresentMonitorEventDto {
@@ -630,6 +649,11 @@ export interface PresentMonitorSnapshotDto {
   currentFps?: number | null;
   /** @format double */
   avgFrameTimeMs?: number | null;
+  /** @format double */
+  avgDisplayLatencyMs?: number | null;
+  /** @format double */
+  p95DisplayLatencyMs?: number | null;
+  latencyHistory?: DisplayLatencyPointDto[] | null;
   /** @format double */
   foregroundTotalSeconds?: number;
   /** @format double */

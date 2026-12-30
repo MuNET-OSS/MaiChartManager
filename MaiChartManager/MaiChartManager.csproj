@@ -162,6 +162,8 @@
     <!-- 纯 DTO record 无平台依赖，保留以便 Linux 下 GenClient 生成的 apiGen.ts 与 Windows 一致 -->
     <Compile Include="Services\HardwareBridge\HardwareBridgeModels.cs" />
     <Compile Remove="Services\PresentMonitor\**" />
+    <!-- 保留纯延迟聚合逻辑以便 Linux 单元测试覆盖 -->
+    <Compile Include="Services\PresentMonitor\PresentLatencyTracker.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Remove="WannaCRI\**" />

@@ -40,14 +40,7 @@ public class ModConfigService
 
     public void CheckConfigApiVersion(HeadlessConfigInterface configInterface)
     {
-        var currentSupportedApiVersion = new Version(1, 1);
-        var configApiVersion = new Version(configInterface.ApiVersion);
-        if (currentSupportedApiVersion.Major != configApiVersion.Major)
-        {
-            throw new UnsupportedConfigApiVersionException();
-        }
-
-        if (currentSupportedApiVersion.Minor > configApiVersion.Minor)
+        if (!AquaMaiConfigDto.IsSupportedApiVersion(configInterface.ApiVersion))
         {
             throw new UnsupportedConfigApiVersionException();
         }
@@ -232,7 +225,7 @@ public class ModConfigService
                     foreach (var entry in section.Entries)
                     {
                         var entryState = config.GetEntryState(entry);
-                        if (!Equals(entryState.Value, entryState.DefaultValue))
+                        if (!AquaMaiConfigDto.AreValuesEqual(entryState.Value, entryState.DefaultValue))
                         {
                             entryOverrides[entry.Path] = AquaMaiConfigDto.SerializeValue(entryState.Value);
                         }

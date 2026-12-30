@@ -1,5 +1,5 @@
 // uno.config.ts
-import { defineConfig, presetIcons, presetTypography, presetUno, presetAttributify, transformerDirectives, transformerVariantGroup } from 'unocss';
+import { defineConfig, presetIcons, presetTypography, presetUno, transformerDirectives, transformerVariantGroup } from 'unocss';
 
 export default defineConfig({
   content: {
@@ -13,7 +13,6 @@ export default defineConfig({
     presetUno(),
     presetTypography(),
     presetIcons(),
-    presetAttributify(),
   ],
   transformers: [
     transformerDirectives({
