@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n';
 import { CheckBox, Popover, TransitionVertical } from '@munet/ui';
 import { modComments } from '../modComments';
 import type { ConfigSection as ConfigSectionModel, EntryState, SectionState } from '../types';
-import { getNameForPath } from '../utils';
+import { cloneConfigValue, getNameForPath } from '../utils';
 import { ENTRY_GROUP_PADDING } from '../constants';
 import {
   getSectionPanelOverride as getBuiltInSectionPanelOverride,
@@ -56,7 +56,7 @@ export const ConfigSection = defineComponent({
       for (const entry of props.section.entries) {
         const state = props.entryStates[entry.path];
         if (state) {
-          state.value = state.defaultValue;
+          state.value = cloneConfigValue(state.defaultValue);
           state.isDefault = true;
         }
       }

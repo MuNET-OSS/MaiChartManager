@@ -4,7 +4,7 @@
     <attachedFolders />
     <explicitIncludes />
     <explicitExcludes>
-      <Path>MaiChartManager/wwwroot</Path>
+      <Path>wwwroot</Path>
     </explicitExcludes>
   </component>
 </project>

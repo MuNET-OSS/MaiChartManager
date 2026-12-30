@@ -7,5 +7,7 @@
     <mapping directory="$PROJECT_DIR$/XV2-Tools" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/MuNET-UI" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/MuConvert" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/MajdataView-js" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/Mai2-TouchTest" vcs="Git" />
   </component>
 </project>

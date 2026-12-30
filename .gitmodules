@@ -16,3 +16,6 @@
 [submodule "Mai2-TouchTest"]
 	path = Mai2-TouchTest
 	url = https://github.com/MuNET-OSS/Mai2-TouchTest.git
+[submodule "MajdataView-js"]
+	path = MajdataView-js
+	url = https://github.com/MuNET-OSS/MajdataView-js.git

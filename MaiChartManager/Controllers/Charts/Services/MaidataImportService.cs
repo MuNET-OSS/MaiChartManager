@@ -69,7 +69,7 @@ public class MaidataImportService : IMaidataImportService
         // 谱面导入时，会有两个地方涉及到时间的调整：
         // 1. 对谱面的调整。在下方的ImportMaidata函数中应用，对谱面进行相应的调整（chart.Shift）。
         // 2. 对音频的调整，通过向CueConverter.SetAudio API中传入padding参数，来对音频进行裁剪。
-        //    - 详见Front/src/views/Charts/ImportCreateChartButton/ImportChartButton/index.tsx
+        //    - 详见 MaiChartManager.Front/src/views/Charts/ImportCreateChartButton/ImportChartButton/index.tsx
         // 上述两个调整之间存在这样的关系：对音频的调整 一定等于 对谱面的调整 + 谱面本身蕴含的谱面相对于音频的偏移（即&first）。
         // 只要输入的谱面本身在simai的语义下正确，上述关系就必定是成立的。
         // PS：1. SetAudioApi和前端的显示文本是基于秒数的，但chart.Shift所需的参数是分数的小节时间+bpm。所以我们这里两种方式都进行计算、同时返回出来，各个API各取所需。

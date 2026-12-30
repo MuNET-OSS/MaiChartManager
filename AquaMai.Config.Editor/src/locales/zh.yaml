@@ -1,5 +1,10 @@
 mod:
   addFavorite: 添加到收藏
+  array:
+    add: 添加
+    moveDown: 下移
+    moveUp: 上移
+    remove: 删除
   commentOverrides:
     Fancy_GamePlay_JudgeDisplay4B: |-
       更精细的判定表示

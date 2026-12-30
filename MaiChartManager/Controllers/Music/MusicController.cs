@@ -195,7 +195,8 @@ public class MusicController(StaticSettings settings, ILogger<MusicController> l
 
     [HttpGet]
     public ActionResult GetJacket(int id, string assetDir)
-    {
+    { // 直接根据ID从全局字典中读取音频视频封面资源，而不是具体的读特定assetDir下的资源，这是正确的预期行为，适配的是通过OPT修复A000中资源的“bug”的场景。
+        // TODO 之后最好改成不需要assetDir的API签名。和之后的Music JacketPath大重构一起进行。
         var music = settings.GetMusic(id, assetDir);
         var data = ImageConvert.GetMusicJacketPngData(music);
         if (data is null)

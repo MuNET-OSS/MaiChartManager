@@ -12,8 +12,6 @@ namespace AquaMai.Config.Wasm;
 [SupportedOSPlatform("browser")]
 public static partial class MainClass
 {
-    private const string SupportedConfigApiVersion = "1.1";
-
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -122,10 +120,10 @@ public static partial class MainClass
                     }
 
                     var oldEntryState = config.GetEntryState(entry);
-                    var newValue = newEntryState.Value.Deserialize(entry.Field.FieldType, JsonOptions)
+                    var newValue = AquaMaiConfigDto.DeserializeValue(newEntryState.Value, entry.Field.FieldType)
                         ?? throw new InvalidOperationException($"配置项 {entry.Path} 的值不能为空");
 
-                    if (!oldEntryState.Value.Equals(newValue) || !newEntryState.IsDefault)
+                    if (!AquaMaiConfigDto.AreValuesEqual(oldEntryState.Value, newValue) || !newEntryState.IsDefault)
                     {
                         config.SetEntryValue(entry, newValue);
                     }
@@ -181,12 +179,9 @@ public static partial class MainClass
 
     private static void CheckConfigApiVersion(HeadlessConfigInterface configInterface)
     {
-        var supported = new Version(SupportedConfigApiVersion);
-        var current = new Version(configInterface.ApiVersion);
-
-        if (supported.Major != current.Major || supported.Minor > current.Minor)
+        if (!AquaMaiConfigDto.IsSupportedApiVersion(configInterface.ApiVersion))
         {
-            throw new InvalidOperationException($"不支持的 AquaMai 配置 API 版本: {current}");
+            throw new InvalidOperationException($"不支持的 AquaMai 配置 API 版本: {configInterface.ApiVersion}");
         }
     }
 

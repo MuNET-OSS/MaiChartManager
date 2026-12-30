@@ -1,14 +1,16 @@
 packages:
   - AquaMai.Config.Editor
-  - MaiChartManager/Front
+  - MaiChartManager.Front
+  - MajdataView-React-Wrapper
+  - MajdataView-js
   - MuNET-UI
 
-onlyBuiltDependencies:
-  - '@parcel/watcher'
-  - '@sentry/cli'
-  - core-js
-  - esbuild
-  - protobufjs
-  - vue-demi
+allowBuilds:
+  '@parcel/watcher': true
+  '@sentry/cli': true
+  core-js: true
+  esbuild: true
+  protobufjs: true
 
-enableGlobalVirtualStore: true
+virtualStoreType: global
+addMissingPeerTypes: true

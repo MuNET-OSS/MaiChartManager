@@ -31,7 +31,6 @@ jobs:
       uses: pnpm/action-setup@v4
 
     - name: Install and Build
-      working-directory: MaiChartManager/Front
       run: |
         pnpm install
         pnpm build
@@ -41,14 +40,14 @@ jobs:
       run: |
         pnpm install --frozen-lockfile
         pnpm --filter @mai2-touchtest/webtest build
-        rm -rf ../MaiChartManager/wwwroot/touch-test
-        cp -r apps/webtest/dist ../MaiChartManager/wwwroot/touch-test
+        rm -rf ../wwwroot/touch-test
+        cp -r apps/webtest/dist ../wwwroot/touch-test
 
     - name: Upload wwwroot
       uses: actions/upload-artifact@v4
       with:
         name: wwwroot
-        path: MaiChartManager/wwwroot
+        path: wwwroot
         retention-days: 1
 
   build-editor-web:
@@ -129,7 +128,7 @@ jobs:
       uses: actions/download-artifact@v4
       with:
         name: wwwroot
-        path: MaiChartManager/wwwroot
+        path: wwwroot
 
     - name: Build (Unsigned)
       shell: powershell

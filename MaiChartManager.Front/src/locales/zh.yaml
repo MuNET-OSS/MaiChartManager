@@ -1,0 +1,843 @@
+common:
+  save: 保存
+  cancel: 取消
+  confirm: 确认
+  delete: 删除
+  edit: 编辑
+  create: 创建
+  import: 导入
+  export: 导出
+  refresh: 刷新
+  close: 关闭
+  back: 返回
+  next: 下一步
+  previous: 上一步
+  selectAll: 全选
+  deselectAll: 取消全选
+  loading: 加载中…
+  processing: 处理中…
+  ok: 知道了
+  done: 完成
+  management: 管理
+  dismiss: 放弃
+  longMusic: 长乐曲
+  error: 错误
+  detail: 详情
+assetDir:
+  title: Opt 管理
+  create: 创建目录
+  delete: 删除目录
+  import: 导入本地目录
+  selectNonA000: 请选择一个 A000 以外的目录来编辑
+  conflictOverrides: 覆盖了以下目录中同 ID 的乐曲
+  conflictOverriddenBy: 被以下目录中同 ID 的乐曲覆盖
+  memo: 备注
+  memos: 备注
+  memoName: 名称
+  officialChart: 官谱
+  checkConflict: 检查冲突
+  conflictCheck: 资源冲突检查
+  checking: 检查中…
+  noConflict: 没有发现冲突
+  dirExists: 相同名称的目录已存在
+  storing: 存放
+  storingOfficial: 存放官谱
+  customChart: 自制谱
+  dataConfigExists: 由于存在 DataConfig.xml，该目录将标记为存放官谱
+  aquaMaiMarkDesc: 用于 AquaMai 标识此目录存放官谱
+  conflict:
+    musicId: 歌曲 ID
+    musicName: 歌曲名称
+    lowerDir: 被覆盖的资源
+    upperDir: 覆盖的资源
+    fileName: 文件名
+    checkError: 检查冲突时出错
+    deleteError: 删除冲突资源时出错
+    deleteSelected: 删除选中
+    noConflict: 没有冲突资源
+music:
+  list:
+    title: 谱面列表
+    searchPlaceholder: 搜索名称 / 作曲 / 谱师 / ID
+    tableTitle: 标题
+    tableCover: 封面
+    tableVersion: 版本
+    tableAddVersion: 添加版本
+    tableGenre: 流派
+    tableCharts: 谱面
+    tableJump: 跳转
+    filterStandard: 标准
+    filterDX: DX
+    filterUtage: 宴会场
+    noMatch: 没有匹配的曲目
+    clearSearch: 清空搜索
+    unknown: 未知
+    filterBasic: 绿
+    filterMaster: 紫
+    filterExpert: 红
+    filterReMaster: 白
+    filterAdvanced: 黄
+    sortById: ID
+    sortByName: 名称
+    sortByVersion: 更新时间
+  edit:
+    selectHint: 请选择谱面以编辑
+    name: 名称
+    artist: 作者
+    bpm: BPM
+    genre: 流派
+    version: 版本
+    versionCategory: 版本分类
+    addVersion: 追加版本
+    utageType: 宴谱种类
+    utageComment: 宴谱备注
+    sortName: 游戏内排序名
+    sortNameTips: 只能包含数字、大写字母、片假名（如有不合要求的字符，会被自动替换）
+    jacket: 封面
+    audioPreview: 试听
+    editPreview: 编辑预览
+    movie: 影片
+    charts: 谱面
+    chartEnable: 启用此难度
+    chartAuthor: 作者
+    chartLevel: 显示等级
+    chartConstant: 定数
+    chartNoteCount: 音符数量
+    supportedFileTypes: 支持的文件类型
+    selectFileTypes: 可以选择的文件类型
+    audioImportError: 导入音频出错
+    audioPreviewError: 音频预览时间错误
+    audioPreviewStartGtEnd: 开始时间不能大于结束时间
+    audioPreviewEndLtStart: 结束时间不能小于开始时间
+    audioPreviewSaveFailed: 保存音频预览失败
+    setAudio: 设置音频
+    replaceAudio: 替换音频
+    cueIdNotMatch: 由于 XML 内自行设置了不同的 CueID，不支持在这里替换音频
+    cueIdNotMatchPreview: 由于 XML 内自行设置了不同的 CueID，不支持在这里修改设置
+    movieIdNotMatch: 由于 XML 内自行设置了不同的 MovieID，不支持在这里替换 PV
+    selectAwb: 请选择对应的 AWB 文件
+    setOffsetSeconds: 设置偏移（秒）
+    audioOffsetHint: 设为正数可以在歌曲前面添加空白，设为负数则裁掉歌曲前面的一部分
+    setPv: 设置 PV
+    pvFileHint: 任何 FFmpeg 支持的视频格式或单张图片（赞助版功能），或者已经自行转换好的 DAT 文件
+    offsetHint: 设为正数可以在视频前面添加黑场空白，设为负数则裁掉视频前面的一部分
+    importPvError: 导入 PV 出错
+    previewChart: 预览谱面
+    previewChartTitle: 谱面预览 - {songName}
+    previewChartWarning: 谱面预览不代表上机效果，请以实际为准
+    audioPreviewCtrlShiftClick: Ctrl / Shift + 点击可直接将点击位置设为开始 / 结束时间
+    audioPreviewSelectRegion: 选区
+    audioPreviewStart: 起点时间（秒）
+    audioPreviewEnd: 终点时间（秒）
+    includeB35: 计入 B35
+    includeB15: 计入 B15
+    utageConvertTitle: 乐曲流派更改为宴会场
+    utageConvertConfirmPlain: 乐曲流派将更改为宴会场。是否继续？
+    utageConvertConfirmIdOnly: 乐曲流派将更改为宴会场，乐曲 ID 将改为该曲的宴会场 ID（末尾四位仍为 {last4}）。是否继续？
+    utageConvertConfirmChartOnly: 乐曲流派将更改为宴会场，并把已启用的 {difficulty} 谱面转换为 Basic 谱面。是否继续？
+    utageConvertConfirmBoth: 乐曲流派将更改为宴会场，乐曲 ID 将改为该曲的宴会场 ID（末尾四位仍为 {last4}），并把已启用的 {difficulty} 谱面转换为 Basic 谱面。是否继续？
+    utageConvertMultipleCharts: 谱面有多个难度，请只保留一个启用的难度再进行转换
+    utageConvertNoChart: 当前没有启用的谱面，请先启用一个难度再进行转换
+    utageConvertDoublePlayerChart: 该谱面包含宴会场特有的 L 谱面和 R 谱面，不支持自动转换，请手动处理后再操作
+    utageConvertIdExists: ID {newId} 已被占用，请先处理该 ID 上的乐曲
+    utageConvertNoAvailableId: 该曲可用的宴会场 ID 已全部被占用，无法转换为宴会场
+    utageConvertFailed: 更改为宴会场失败
+    utageRevertTitle: 乐曲流派更改
+    utageRevertConfirm: 乐曲流派将从宴会场更改为 {genreName}，并把乐曲 ID 从 {oldId} 改为 {newId}。是否继续？
+    utageRevertFailed: 从宴会场更改流派失败
+    utageRevertNotRestorable: 无法从宴会场 ID {oldId} 推回普通曲 ID，请先手动把乐曲 ID 改回普通曲 ID 再切换流派
+    utageConvertMusicNotFound: 找不到该乐曲，请刷新后重试
+    utageConvertLicenseRequired: 需要有效的授权才能更改乐曲 ID
+    utageConvertInvalidMusicDir: 乐曲目录不存在或不可访问
+    utageConvertIdChangeFailed: 修改乐曲 ID 失败，请查看日志
+    utageConvertInvalidChartPath: 谱面路径不合法，请检查 Music.xml 里的谱面文件名
+    utageConvertChartFileNotFound: 启用的难度找不到谱面文件，请先确认谱面文件完整
+    utageConvertSwapFailed: 交换谱面文件失败，谱面未被修改
+    utageConvertUnexpected: 切换流派失败，请查看日志
+    versionHint: >-
+      如果游戏版本是 1.{gameVersion} 的话，这里的数字大于等于 {b15ver} 就会让歌出现在 B15 里面，否则就会出现在 B35
+      里面。这个值还会控制按上线时间排序时的顺序
+    idConflictWarning: 以下目录中存在冲突的 ID
+    confirmSetMovie: 确认要使用 {filename} 替换当前的 PV 吗
+    replaceChart: 替换谱面
+    doublePlayerChart: 双人谱面
+    leftChart: 左侧（L）
+    rightChart: 右侧（R）
+    sharedChartSettings: 共用谱面信息
+    replaceChartConfirm: 确认要替换 {level} 谱面吗？
+    replaceChartFailed: 替换谱面失败
+    replaceChartSuccess: 替换谱面成功
+    notValidChartFile: 谱面文件必须是.ma2或maidata.txt
+    replaceChartShiftModeHint: 请确保这里选择的延迟调整模式和导入谱面时使用的一致，否则会导致音符位置不正确！
+  batch:
+    title: 批量操作
+    batchAndSearch: 批量操作与搜索
+    selectMusic: 选择乐曲
+    editProperties: 编辑属性
+    removeLevels: 移除定数，不计入 B50
+    exportOriginal: 导出为 Opt（原始）
+    exportPreserveFormat: 导出为 Opt（保持谱面格式，移除 Event 等）
+    exportMa2Format: 导出为 Opt（Ma2 103 格式，移除 Event 等）
+    convertToMaidata: 转换为 Maidata
+    convertToMaidataById: 转换为 Maidata（以 MusicID 命名）
+    convertToMaidataNoVideo: 转换为 Maidata（无 BGA）
+    subdirOption:
+      none: 平铺文件夹
+      genre: 按流派分组
+      version: 按版本分组
+    selectedA000Warning: 你选择了 A000 目录中的歌曲
+    chooseAction: 选择操作
+    progress: 进度
+    exporting: 导出中…
+    notChange: 不修改
+    editFailed: 批量修改失败
+    currentProgress: 当前进度
+    currentProcessing: 当前处理
+    exportFailed: 导出失败
+    exportSuccess: 导出成功
+    exportCompletedSummary: 已完成，成功导出了{success}/{total}首歌曲
+    exportFailedList: 导出失败的歌曲
+    deleteSuccess: 删除成功
+  delete:
+    confirm: 确认
+    confirmDelete: 确认删除
+    confirmMessage: 确定要删除这首乐曲吗？
+    deleteFailed: 删除失败
+    deleteError: 删除乐曲失败
+  save:
+    saving: 保存中…
+    saveSuccess: 保存配置文件成功
+genre:
+  title: 流派
+  management: 流派管理
+  categoryManagement: 分类管理
+  showBuiltIn: 显示内置
+  create: 创建流派
+  createFailed: 创建失败
+  assetDirRequired: 请选择要创建到的资源目录
+  edit: 编辑流派
+  delete: 删除流派
+  image: 流派图标
+  imageDescription: 图片
+  selectFileType: 选择文件类型
+  setImageFailed: 设置分类图片失败
+  setImage: 设置图片
+  imageHint: 图片比例无所谓，但是最好是差不多那个比例的横向透明 PNG 图片。分辨率在 332x160 左右最好。
+version:
+  title: 版本
+  management: 版本管理
+  create: 创建版本
+  edit: 编辑版本
+  delete: 删除版本
+  image: 版本图标
+  imageDescription: 图片
+  selectFileType: 选择文件类型
+  setImageFailed: 设置分类图片失败
+chart:
+  import:
+    title: 导入谱面
+    fromZip: 从 ZIP / ADX 导入
+    create: 创建乐曲
+    selectFiles: 选择文件
+    checking: 检查中…
+    checkingTitle: 正在检查...
+    importing: 导入中…
+    importingTitle: 正在导入...
+    importPrompt: 导入提示
+    chartType: 谱面类型
+    cancel: 取消
+    close: 关闭
+    step:
+      selectFolder: 选择文件夹
+      checking: 检查谱面
+      importing: 导入中
+      done: 完成
+      createMusic: 创建乐曲
+      convertChart: 转换谱面
+      convertAudio: 转码音频
+      convertVideo: 转码视频
+      importJacket: 导入封面
+    option:
+      advancedOptions: 高级选项
+      shiftMode: 延迟调整模式
+      shiftModeLocked: 延迟调整模式已被锁定为最初导入谱面时所使用的模式，无法修改
+      shiftByBar: 按小节
+      shiftByBarDesc: |-
+        如果谱面前面的休止符长度小于一小节，那就在前面加上一小节的空白
+        适用于大部分谱面，防止第一个音符出现的时机奇怪和平移谱面引起的奇怪问题
+        第一个音符会在第二小节之内出来
+      shiftLegacy: 旧版
+      shiftLegacyDesc: |-
+        将谱面的第一押对准第二小节的第一拍
+        v1.1.1 及以前版本默认的处理方式
+        可能会因为谱面非整数平移而引起一些比如说 BPM 变化的谱面出现问题
+      shiftNoMove: 不移动谱面
+      shiftNoMoveDesc: |-
+        完全不修改谱面，从音频中删除 &first 的长度（如果有）
+        可能会导致第一个音符出现的时机比较奇怪，比如说刚开始就有音符
+      ignoreGapless: MP3兼容模式（忽略Gapless）
+      ignoreGaplessTip: 如果你使用某些版本的Visual Maimai等制谱器制谱，然后发现导入的谱面有对音问题的话，可以尝试开启此项进行导入。
+      codecForceH264: H264
+      codecForceVP9: VP9 USM
+    assignId: 为新导入的歌曲指定 ID
+    utage:
+      singlePlayer: 单人谱面
+      doublePlayer: 双人谱面
+      basicChart: 映射为 Basic 的谱面
+      leftChart: 左侧（L）谱面
+      rightChart: 右侧（R）谱面
+      sameChartError: 左右两侧必须选择不同的谱面
+    currentProcessing: 当前正在处理的项目
+    folderHint: 包含以下文件的文件夹，或者，一个包含一些这样的文件夹的文件夹
+    addPadding: 将在音频前面加上 {padding} 秒空白以保证第一押在第二小节
+    trimPadding: 将裁剪 {padding} 秒音频以保证第一押在第二小节
+    addFirst: 将在音频前面加上 {padding} 秒空白以对应 &first 的值
+    trimFirst: 将裁剪 {padding} 秒音频以对应 &first 的值
+    addBar: 将在谱面开头加上1小节空白，以保证第一押出现在第二小节之后
+    error:
+      noMaidata: 未找到 maidata.txt
+      noAudio: 未找到音频文件
+      noBackground: 未找到背景图片
+      convertPaidFeature: 转换 PV 目前是赞助版功能，点击获取
+      videoConvertFailed: 视频转换失败
+      notFoundImportable: 没有找到可以导入的乐曲
+      zipEncrypted: 不支持导入加密的 ZIP 压缩包
+      importError: 导入乐曲出错
+      importErrorGlobal: 导入乐曲出错（全局）
+  preview:
+    title: 谱面预览
+    loading: 加载中…
+mod:
+  title: Mod 管理
+  notInstalled: 未安装
+  notInstalledWarning: AquaMai 或 MelonLoader 未安装
+  updateAvailable: 有可用更新
+  config: 配置
+  install: 安装
+  reinstall: 重新安装
+  installResources: 安装资源
+  resourcesInstalled: 资源已安装
+  resourcesNotInstalled: 资源未安装
+  update: 更新
+  search: 搜索
+  dontShowAgain: 不再提示
+  versionNotFound: 未找到对应版本
+  installFailed: 安装 AquaMai 失败，文件可能被占用了？
+  installMelonLoaderFailed: 安装 MelonLoader 失败
+  reinstallMelonLoaderSuccess: MelonLoader 重新安装成功
+  notRecommendedVersion: 非建议版本
+  fullscreenOptimizations:
+    label: 禁用全屏优化
+    setFailed: 设置“禁用全屏优化”失败
+  exclusiveFullscreenProxy:
+    renameTitle: 建议将 version.dll 重命名为 winhttp.dll
+    renameMessage: 禁用“全屏优化”在部分 Windows 系统上会导致 version.dll 无法加载，所有 Mod 将不会生效。将游戏目录下的 version.dll 重命名为 winhttp.dll 可避免此问题。
+    renameConfirm: 立即重命名
+    renameSuccess: 已将 version.dll 重命名为 winhttp.dll
+    renameFailed: 重命名 version.dll 失败
+    reinstallTitle: 建议重新安装 MelonLoader
+    reinstallMessage: 禁用“全屏优化”在部分 Windows 系统上会导致 version.dll 无法加载，所有 Mod 将不会生效。当前 MelonLoader 并非推荐版本或无法直接改名，建议重新安装推荐版本。
+    reinstallConfirm: 重新安装
+  saveConfigFailed: 保存 AquaMai 配置失败
+  reinstallUpdate: 重新安装 / 更新
+  versionTooLow: AquaMai 版本过低，请更新到 1.6.0 以上
+  installed: 已安装
+  installedVersion: 已安装
+  availableVersion: 最新
+  loaded: 已加载
+  killGameProcess: 关闭游戏进程
+  needInstallOrUpdate: AquaMai 未安装或需要更新
+  adxHid:
+    conflictDetected: 检测到冲突的 Mod
+    oneClickDelete: 一键删除
+    noConflict: 没有检测到冲突
+    button1: 按键 1
+    button1Desc: 向上的三角键
+    button2: 按键 2
+    button2Desc: 三角键中间的圆形按键
+    button3: 按键 3
+    button3Desc: 向下的三角键
+    button4: 按键 4
+    button4Desc: 最下方的圆形按键
+  keyMap:
+    disableIO4System: 系统按键（测试、服务）
+  judgeAccuracyInfo:
+    author: 作者：
+    viewDoc: 查看说明文件
+  configCorrupted: AquaMai 配置文件损坏
+  configCorruptedMessage: 请手动检查 AquaMai.toml 并尝试修复可能的问题
+  configVersionHigher: 配置文件版本高于 AquaMai 版本
+  aquaMaiSignatureVerificationFailed: AquaMai 签名验证失败
+  aquaMaiSignatureVerificationFailedMessage: 无法验证 AquaMai 来自官方来源。加载配置需要执行其中的代码，这可能存在安全风险。
+  loadConfigIgnoreSignature: 忽略签名验证并加载
+  signature:
+    verifiedOfficial: 已验证的 AquaMai 官方版本
+    verifiedCI: 已验证的 AquaMai 官方持续集成构建
+    notFound: 这个 AquaMai 没有有效的签名，很可能不是官方版本
+    invalid: 这个 AquaMai 的签名无效，很可能不是官方版本
+    verifiedOld: 已验证的 AquaMai 官方历史版本
+  manualInstall:
+    invalidAquaMaiFile: 无效的 AquaMai DLL
+    invalidAquaMaiFileMessage: 拖放有效的 AquaMai.dll 到这里来安装它
+    checkFailed: 检测 AquaMai 拖放时遇到错误
+    confirmInstallTitle: 安装这个 AquaMai.dll 吗？
+    version: 版本
+    buildDate: 构建日期
+    installFailed: 手动安装 AquaMai 失败
+    installSuccess: 安装成功
+  mmlIo:
+    notInstalled: 依赖库未安装或存在冲突
+    oneClickInstall: 一键安装
+    installed: 已正确安装
+    installFailed: 安装 Maimoller 依赖库时出现错误
+    button1: 按钮 1（三角形）
+    button2: 按钮 2（圆形）
+    button3: 按钮 3（圆形）
+    button4: 按钮 4（圆形）
+    Touch1p: 1P 触屏
+    Touch2p: 2P 触屏
+    Button1p: 1P 按键
+    Button2p: 2P 按键
+    Led1p: 1P 灯光
+    Led2p: 2P 灯光
+  mumod: MuMod
+  mumodDesc: 自动更新加载器
+  mumodInstalled: 已安装
+  mumodChannel: 更新通道
+  mumodChannelSlow: 稳定
+  mumodChannelFast: 快速
+  cacheUpdating: 正在更新缓存...
+  cacheFailed: 缓存更新失败
+  conflict:
+    title: 检测到冲突
+    message: AquaMai 和 MuMod 同时存在，请选择保留哪一个
+    deleteAquaMai: 删除 AquaMai
+    deleteMuMod: 删除 MuMod
+  backup:
+    title: 备份恢复
+    empty: 暂无历史备份
+    diffCount: '{count} 项差异'
+    noDiff: 无差异
+    parseFailed: 无法解析
+    identical: 与当前配置一致
+    item: 配置项
+    backupValue: 备份
+    currentValue: 当前
+    restore: 恢复
+    restoreSection: 恢复此栏目
+    restoreAll: 全部恢复
+    restored: 已恢复
+    undo: 撤销
+    emptyValue: (空)
+    loadFailed: 加载备份列表失败
+  pdx:
+    noDevice: 未检测到 PDX 设备
+    deviceCount: 检测到 {count} 个 PDX 设备
+    driverWinusb: '当前驱动: 独占模式'
+    driverDefault: '当前驱动: Windows 触摸模式'
+    switchToExclusive: 切换到独占模式
+    switchToWintouch: 切换到 Windows 触摸模式
+    switchSuccess: 驱动切换成功
+    switchFailed: 驱动切换失败
+    switchCancelled: 已取消权限请求
+    refresh: 刷新设备状态
+    unavailable: PDX 驱动工具不可用
+    selectDevice: 选择设备
+    path1P: 1P 设备标识
+    path2P: 2P 设备标识
+    pathDesc: USB 序列号或端口路径，例如 2.2。请使用配置工具中显示的标识。留空则使用第一个检测到的设备作为 1P
+tools:
+  fancy:
+    label: 开场视频与曲目伪装
+    pickMusic: 选择乐曲
+    filterPlaceholder: 过滤已有曲目
+    noEntries: 还没有做过开场视频或曲目伪装的曲目
+    noMatch: 没有匹配的曲目
+    searchHint: 点击任意一行即可编辑这首乐曲
+    restartHint: 修改后需重启游戏才会生效
+    badgeIntro: 有开场视频
+    badgeCamouflage: 有曲目伪装
+    preview: 预览
+    noPreview: 还没有文件
+    none: 暂无
+    introTab: 开场视频
+    camouflageTab: 曲目伪装
+    introModDisabled: AquaMai 的 Fancy.CustomIntroCinematic 没有开启，游戏里不会生效。去「Mod 配置」里打开后再来修改。
+    introSame: 左右屏使用同一视频
+    introLeft: 替换左侧视频（L）
+    introRight: 替换右侧视频（R）
+    introUpload: 选择视频
+    introReplace: 更换视频
+    introRemove: 删除开场视频
+    introRemoveConfirm: 确定要删除乐曲 {id} 的开场视频吗？
+    introAudio: 音频
+    introAudioYes: 有
+    introAudioNo: 无
+    introAudioAdd: 添加音频
+    introAudioReplace: 替换音频
+    introAudioRemove: 删除音频
+    introAudioRemoveConfirm: 确定要删除乐曲 {id} 的开场音频吗？
+    introAudioGenerated: 已保存：游戏内会有声音
+    introAudioSilent: 已保存：没有音频，将静音播放
+    introEncodingAudio: 正在生成音频…
+    camouflageHint: 在选曲和开始界面把乐曲显示成别的曲名、曲师和封面。
+    camoModDisabled: AquaMai 的 Fancy.TrackCamouflage 没有开启，游戏里不会生效。去「Mod 配置」里打开后再来修改。
+    camoName: 伪装后的曲名
+    camoArtist: 伪装后的曲师
+    camoNoteDesigner: 伪装后的谱师
+    camoHideNoteDesigner: 隐藏谱师（显示为 -）
+    camoUnlockScore: 解除伪装所需的达成率
+    camoUnlockScoreHint: 0 表示打过一个成绩就不再伪装；填 102 可以永久伪装
+    camoJacketUpload: 选择封面（jpg / png）
+    camoJacketReplace: 更换封面
+    camoJacketRemove: 删除封面
+    camoJacketRemoveConfirm: 确定要删除乐曲 {id} 的伪装封面吗？曲名等信息会保留
+    camoRemove: 清除伪装
+    camoRemoveConfirm: 确定要清除乐曲 {id} 的伪装信息和封面吗？
+    save: 保存
+    saved: 已保存
+    errorLoad: 读取配置失败
+    errorUnknown: 操作失败
+    errorInvalidId: 乐曲 ID 无效
+    errorInvalidSide: 视频位置无效
+    errorInvalidText: 曲名和曲师不能为空
+    errorInvalidImage: 只支持 jpg / png 图片
+    errorInvalidAudio: 音频文件无法识别或转换失败
+    errorGamePath: 未配置游戏目录
+    errorConvert: 视频转换失败
+    errorWrite: 写入文件失败
+    errorFileLocked: 文件仍被占用，请关闭预览后重试
+    errorDeleteFailed: 删除文件失败，请关闭预览后重试
+  title: 工具
+  touchTest:
+    label: 手台 / 机台测试
+  presentMonitor:
+    label: 性能监控
+  assetBundleViewer:
+    label: AssetBundle 查看器
+    launchFailed: 无法启动 AssetBundle 查看器
+  audioConvert: 音频转换（ACB + AWB）
+  videoConvert: 视频转换（DAT）
+  converting: 正在转换…
+  convertSuccess: 转换完成！
+  convertFailed: 转换失败
+  videoConvertError: 视频转换出错
+  imageToAb: 图片转 AssetBundle
+  imageToAbError: 图片转 AB 出错
+  resourceJunction:
+    warning: 此功能只适用于知道在做什么的高级用户
+    label: 游戏资源链接
+    title: 游戏资源链接
+    source: 只读源目录
+    target: 目标目录
+    noSource: 未自动选出源目录，请手动选择
+    selectSource: 手动选择源目录
+    selectTarget: 选择目标目录
+    fileCounts: 源目录资源文件数
+    total: 合计
+    refresh: 刷新状态
+    create: 建立链接
+    remove: 移除链接
+    loading: 正在读取状态…
+    requestFailed: 游戏资源链接操作失败
+    createConfirm: 只会在目标位置不存在时建立三个资源 Junction，确认继续？
+    removeConfirm: 只会移除正确指向当前源目录的 Junction，不会删除源文件，确认继续？
+    selection:
+      None: 未选择
+      Automatic: 自动选择
+      Manual: 手动选择
+      Tie: 文件数并列，请手动选择
+    status:
+      Ready: 可建立
+      Created: 已建立
+      AlreadyLinked: 已正确链接
+      Removed: 已移除
+      SourceMissing: 源目录缺失
+      TargetRootMissing: 目标根目录缺失
+      Conflict: 目标存在且不是 Junction
+      WrongTarget: Junction 指向错误
+      Failed: 操作失败
+      Unsupported: 当前系统不支持
+  pvConvert:
+    label: 转换 PV
+    single: 单个转换
+    singleHint: 选择一个 PV 文件，DAT/USM 转 MP4，其他视频转 DAT
+    batch: 批量转换
+    batchHint: 选择文件夹批量转换，可选择 DAT/USM 与 MP4 的转换方向
+  videoOptions:
+    processing: 还在处理，别急…
+  batchPv:
+    label: 批量转换 PV
+    title: 批量转换 PV
+    selectFolder: 选择文件夹
+    changeFolder: 重新选择
+    selectedFolder: 已选择的文件夹
+    folderNotFound: 选择的文件夹不存在
+    direction: 转换方向
+    directionUsmToMp4: USM / DAT → MP4
+    directionMp4ToUsm: MP4 → USM / DAT
+    directionUsmToMp4Hint: 在该文件夹内为每个 DAT/USM 生成对应的 MP4，原文件保留
+    directionMp4ToUsmHint: 在该文件夹内为每个 MP4 生成对应的 DAT，原 MP4 保留
+    start: 开始转换
+    cancel: 取消
+    cancelling: 正在取消…
+    cancelHint: 取消会在当前文件转换完成后生效
+    close: 关闭
+    overall: 总进度
+    currentFile: 当前文件
+    currentFileProgress: 当前文件进度
+    completedSummary: 转换完成：成功 {success} / {total}（失败 {failed}）
+    cancelledSummary: 已取消：已完成 {completed} / {total}
+    noFiles: 该文件夹下没有找到匹配方向的 PV 文件
+    needLicense: 此功能需要赞助激活
+    error: 批量转换 PV 出错
+    fileErrors: 处理过程中的文件错误：
+error:
+  title: 错误
+  unknown: 发生未知错误
+  initFailed: 初始化失败
+  deleteFailed: 删除失败
+  refreshFailed: 刷新失败
+  browserUnsupported:
+    title: 警告：不支持的浏览器
+    content: 部分功能可能受到限制，请使用最新版电脑端的 Chrome 或 Edge 浏览器
+    confirm: 知道了
+  exportFailed: 导出失败
+  feedbackError: 反馈错误
+  file:
+    notSelected: 未选择文件
+  unsupportedFileType: 不支持的文件类型
+message:
+  notice: 提示
+  saveSuccess: 保存成功
+  deleteSuccess: 删除成功
+  importSuccess: 导入成功
+  exportSuccess: 导出成功
+  convertSuccess: 转换完成！
+  refreshing: 刷新中…
+  refreshAll: 刷新全部
+copy:
+  copyAndExport: 复制与导出
+  title: 复制到
+  selectTarget: 选择目标目录
+  changeId: 修改 ID
+  newId: 新 ID
+  exportZip: 导出 Zip
+  exportMaidata: 导出为 Maidata
+  exportMaidataZip: 导出 Zip (Maidata)
+  exportMaidataNoVideo: 导出为 Maidata（无 BGA）
+  exportMaidataZipNoVideo: 导出 Zip (Maidata，无 BGA)
+  showInExplorer: 在资源管理器中显示
+  exportError: 导出歌曲失败（远程）
+  idExists: ID 已存在
+  idExistsConfirm: 要覆盖吗？
+  overwrite: 覆盖
+  idTypeChangeWarningTitle: 继续的话可能会改变乐曲属性
+  idTypeChangeWarning: 比如说 DX 和标准乐谱、宴会场之类。要继续吗？
+  changeIdError: 修改 ID 时出现错误
+  editXml: 编辑 XML
+purchase:
+  title: 赞助版功能
+  storePurchase: Store 购买
+  needPurchase: 此功能需要赞助版
+  description: 此功能为赞助版功能，赞助版用户可永久使用
+  featuresTitle: 目前已推出的赞助版功能包括：
+  moreComingSoon: 更多功能敬请期待
+  supportDev: 赞助以帮助开发并获取更多功能
+  afdian: 爱发电
+  qqGroup: QQ 群
+  needServerSide: 你需要在运行服务器端的设备上操作购买
+  continue: 继续
+  feature:
+    convertPv: 转换 PV
+    audioPreview: 设置音频的预览片段
+    changeId: 修改歌曲 ID
+    batchExport: 批量将乐曲导出成新的 Opt
+    batchMaidata: 批量将乐曲转换成 Maidata
+  ldxp: 链动小铺（推荐）
+startup:
+  error: 启动过程中发生错误
+  errorList: 错误列表
+  fixPrompt: 请尽量修复这些问题，否则 MaiChartManager 可能无法按预期工作
+feedback:
+  none: 无
+  thanks: 感谢大佬的反馈！
+about:
+  title: 关于
+  version: 版本
+  gameVersion: 游戏版本
+  vp9Enabled: VP9 硬件加速作用中
+  vp9Disabled: VP9 硬件加速不可用（开启英特尔核显可加速视频转码）
+  h264Encoder: H264 编码器
+  premiumActive: 感谢你的支持，赞助版功能已启用！
+  continueSupport: 如果还想继续赞助请点击
+  offlineActivation: 离线激活
+  enterActivationCode: 请输入激活码
+  activationCodeInvalid: 激活码无效
+  activationSuccess: 赞助版功能已启用，谢谢你！
+  updateAvailable: 有新版本可用 ({version})
+  viewChangelog: 查看更新日志
+  changelogTitle: 更新日志
+  updateHint: 前往 Microsoft Store 更新
+jacket:
+  upload: 上传封面
+  select: 选择封面
+  setFailed: 设置失败
+  replaceFailed: 替换图片失败
+sidebar:
+  refreshData: 刷新数据
+  charts: 谱面管理
+  mods: Mod 设置
+  batch: 批量操作
+  genres: 流派/版本管理
+  tools: 工具
+  settings: 设置
+  language: 语言
+settings:
+  title: 设置
+  appearance: 外观
+  themeHue: 主题色相
+  resetDefault: 重置默认
+  zoom: 界面缩放
+  zoomAuto: 自动
+  importOptions: 导入选项
+  ignoreLevel: 忽略定数，不参与 B50 计算
+  disableBga: 有 BGA 也不要导入
+  enablePreviewMovie: 预览谱面时加载PV（可能拖慢预览谱面时的加载速度，性能不佳的设备建议关闭）
+  videoOptions: 视频选项
+  movieCodec: PV 编码
+  yuv420p: 转换 USM 时使用 YUV420P 颜色空间
+  noScale: 不要缩放视频到 1080 宽度
+  convertJacketToAssetBundle: 歌曲封面图使用原生AssetBundle格式
+  updateChannel: 更新通道
+  updateChannelSlow: 稳定
+  updateChannelCi: 快速
+  updateChannelDesc: 稳定通道会延迟数天推送，适合不想踩坑的用户
+  gameDirectory: 游戏目录
+  currentPath: 当前路径
+  changeDirectory: 更换目录
+  changingDirectory: 正在切换...
+  changeDirectoryFailed: 切换目录失败
+  switchMode: 切换工作模式
+  historyPath: 历史记录
+  deleteHistory: 删除
+  noHistory: 暂无历史记录
+oobe:
+  welcome: 欢迎
+  welcomeMessage: 欢迎使用 MaiChartManager
+  selectGameDir: 选择游戏目录
+  selectGameDirDesc: 请选择 maimai DX 的游戏目录
+  browse: 浏览...
+  selectedPath: 已选择
+  pathNotValid: 路径无效
+  selectMode: 选择模式
+  localMode: 本机模式
+  localModeDesc: 在本机上管理谱面
+  remoteMode: 远程模式
+  remoteModeDesc: 通过局域网访问
+  username: 用户名
+  password: 密码
+  enableAuth: 启用认证
+  complete: 完成
+  completing: 正在完成设置...
+  remoteReady: 远程访问已就绪
+  remotePreparing: 远程访问准备中
+  lanAddresses: 局域网地址
+  openMainUI: 打开主界面
+  initializingData: 正在初始化游戏数据...
+  startupOnBoot: 开机自启动
+statusBar:
+  running: 运行中
+  stopped: 未运行
+  killProcess: 结束进程
+  killConfirmTitle: 结束游戏进程
+  killConfirmContent: 确定要结束当前运行中的 Sinmai.exe 进程吗？
+  killSuccess: 已结束 Sinmai.exe 进程
+  killFailed: 结束游戏进程失败
+  warnSinmaiDirMismatch: 进程目录与当前加载目录不一致
+  switchGameDir: 切换目录
+  noMod: 未安装 Mod
+  modConflictShort: Mod 冲突
+  installed: 已安装
+  notInstalled: 未安装
+  warnBothMods: 同时存在 AquaMai 与 MuMod
+  warnNoMelonLoader: 未安装 MelonLoader
+  warnMelonVersion: MelonLoader 非推荐版本
+  warnHidConflict: 检测到冲突的 HID Mod
+  warnAdxHidIoMod: 未删除 ADXHIDIOMod.dll
+  openModManager: 打开 Mod 管理
+  openModSettings: Mod 硬件设置
+  playerHardware: "{player} 硬件"
+  disconnected: 未连接
+  notDetected: 未检测到
+  slotButton: 按键
+  slotTouch: 触摸
+  slotLed: 灯光
+  slotButtonShort: 键
+  slotTouchShort: 触
+  slotLedShort: 灯
+  warnPdxDriver: PDX 设备未使用 WinUSB 驱动
+  warnPdxDriverShort: 未使用 WinUSB 驱动
+  clickToOpenTouchTestHint: 点击状态栏硬件区域也可直接打开硬件测试
+presentMonitor:
+  title: 性能监控
+  enable: 启用监控
+  showMonitor: 显示性能监控
+  stop: 停止监控
+  clearEvents: 清空日志
+  startFailed: "启动性能监控失败：{error}"
+  win26h2Title: Windows 11 26H2 兼容性提示
+  win26h2Content: "当前系统为 Windows 11 26H2（Build {build}），PresentMon 在该版本下可能无法正常采集呈现方式数据。"
+  tryAnyway: 仍要尝试
+  statusLabel: 当前状态
+  processLabel: Sinmai 进程
+  currentMode: 当前呈现模式
+  foregroundDirectRatio: 前台直出占比
+  frameRate: 帧率 / 显示延迟
+  displayLatency: 显示延迟
+  latencyTrend: 显示延迟趋势
+  waitingLatency: 等待显示延迟采样
+  display: 显示器
+  recentEvents: 最近事件
+  none: 暂无
+  unknown: 未知
+  stateStopped: 未启用
+  stateStarting: 启动中
+  stateWaiting: 等待 Sinmai
+  stateBackground: Sinmai 在后台
+  stateHardwareDirect: 硬件直出
+  stateDwmComposed: DWM 合成
+  inForeground: 前台
+  inBackground: 后台
+  sinmaiNotRunning: Sinmai 未运行
+  noForegroundData: 尚无前台采样数据
+  displayLabel: "显示器 {index}"
+  orientationLandscape: "横屏 {deg}°"
+  orientationPortrait: "竖屏 {deg}°"
+  windowModeFullscreen: 无边框全屏
+  windowModeWindowed: 窗口模式
+  windowModeMinimized: 已最小化
+  windowModeUnknown: 未知窗口形态
+  categoryDirect: 硬件直出
+  categoryComposed: DWM 合成
+  filterAll: 全部
+  kindMonitor: 监控
+  kindProcess: 进程
+  kindWindow: 窗口
+  kindDisplay: 显示
+  kindPresentMode: 呈现
+  emptyRunning: 监控已启动，等待事件
+  emptyStopped: 尚未启用性能监控
+  evMonitorStarted: 性能监控已启动，等待 Sinmai.exe
+  evMonitorStopped: 性能监控已停止
+  evMonitorError: "采集异常：{message}"
+  evProcessStarted: "检测到 Sinmai.exe 启动（PID {pid}）"
+  evProcessExited: "Sinmai.exe 已退出（PID {pid}）"
+  evWindowForeground: "Sinmai 进入前台（{display} · {windowMode}）"
+  evWindowBackground: Sinmai 离开前台
+  evWindowBackgroundWithProc: "Sinmai 离开前台（当前前台：{proc}）"
+  evDisplayChanged: "显示器变更：{display}"
+  evPresentModeChanged: "切换为 {mode}（{category}）"
+  evPresentModeGlitch: "短暂回退为 {mode}（{frames} 帧，约 {durationMs} ms）"
+  tearingOn: "允许撕裂：开"
+  tearingOff: "允许撕裂：关"

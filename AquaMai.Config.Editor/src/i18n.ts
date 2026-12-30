@@ -35,7 +35,7 @@ const deepMerge = (base: Record<string, any>, override: Record<string, any>): Re
  *
  * 必须递归合并：`mod.keyMap` 这样的命名空间两边的 yaml 里各有一半键，
  * 浅拷贝会让其中一半整个消失（表现是界面上直接显示 key）。
- * MCM 前端就是这么用的，见 MaiChartManager/Front/src/locales/index.ts */
+ * MCM 前端就是这么用的，见 MaiChartManager.Front/src/locales/index.ts */
 export const mergeEditorMessages = <T extends Record<string, any>>(messages: T, locale: string): T => {
   const editorMessages = aquaMaiEditorMessages[locale];
   if (!editorMessages) {
