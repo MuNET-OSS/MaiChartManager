@@ -9,10 +9,6 @@ namespace MaiChartManager;
 
 public static class LinuxProgram
 {
-    // Photino 子窗口关闭后，GTK 仍可能触发原生回调；必须保留托管窗口对象，
-    // 否则 GC 会回收回调委托并让进程触发 "A callback was made on a garbage collected delegate" abort。
-    private static readonly List<PhotinoWindow> RetainedChildWindows = [];
-
     public static async Task Main(string[] args)
     {
         Directory.CreateDirectory(StaticSettings.appData);
@@ -98,7 +94,6 @@ public static class LinuxProgram
                 .SetSize(width, height)
                 .Center()
                 .Load(new Uri(url));
-            RetainedChildWindows.Add(child);
             child.WaitForClose();
         }
         catch (Exception e)
