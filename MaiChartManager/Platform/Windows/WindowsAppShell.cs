@@ -29,12 +29,12 @@ public class WindowsAppShell : IAppShell
         AppMain.UiContext?.Post(_ => AppMain.OobeBrowser?.InjectBackendUrl(loopbackUrl), null);
     }
 
-    public void UpdateMainWindowTitle(string gamePath)
+    public void UpdateMainWindowTitle(string title)
     {
         AppMain.UiContext?.Post(_ =>
         {
             if (AppMain.BrowserWin is { IsDisposed: false })
-                AppMain.BrowserWin.Text = $"MaiChartManager ({gamePath})";
+                AppMain.BrowserWin.Text = title;
         }, null);
     }
 
@@ -59,8 +59,11 @@ public class WindowsAppShell : IAppShell
 
     public void ReloadLocale(string locale)
     {
-        // 语言区域状态（CurrentLocale/Config/Culture）已由 LocaleController 以平台无关的方式应用。
-        // WinForms 外壳目前不需要额外刷新任何内容。
+        // 独立模式标题包含本地化的模式名，切换语言时同步刷新主窗口标题
+        if (StaticSettings.IsStandaloneMode)
+        {
+            UpdateMainWindowTitle(StaticSettings.GetMainWindowTitle());
+        }
     }
 
     public double GetTargetDpiScale() => Browser.TargetDpiScale;

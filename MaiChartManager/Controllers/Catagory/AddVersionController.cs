@@ -71,9 +71,7 @@ public class AddVersionController(StaticSettings settings, ILogger<StaticSetting
 
         genre.FileName = $"UI_CMN_TabTitle_MaimaiTitle_VerCustom{id}";
         genre.Save();
-        var path = Path.Combine(StaticSettings.ImageAssetsDir, genre.FileName + Path.GetExtension(image.FileName));
-        using var stream = new FileStream(path, FileMode.Create);
-        image.CopyTo(stream);
+        GenreController.SaveTitleImage(genre.FileName, image);
     }
 
     [HttpDelete]

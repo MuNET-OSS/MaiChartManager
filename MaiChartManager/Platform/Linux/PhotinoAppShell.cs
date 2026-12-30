@@ -54,7 +54,7 @@ public class PhotinoAppShell(ILogger<PhotinoAppShell> logger) : IAppShell
     public void InjectOobeBackendUrl(string loopbackUrl)
         => Navigate(HashUrl(loopbackUrl, "/oobe"));
 
-    public void UpdateMainWindowTitle(string gamePath)
+    public void UpdateMainWindowTitle(string title)
     {
         var window = PhotinoWindowHolder.Current;
         if (window is null) return;
@@ -62,7 +62,7 @@ public class PhotinoAppShell(ILogger<PhotinoAppShell> logger) : IAppShell
         {
             try
             {
-                window.SetTitle($"MaiChartManager ({gamePath})");
+                window.SetTitle(title);
             }
             catch (Exception e)
             {
@@ -81,8 +81,14 @@ public class PhotinoAppShell(ILogger<PhotinoAppShell> logger) : IAppShell
         return Task.FromResult(false);
     }
 
-    // 语言切换由前端通过接口自行处理；Linux 原生窗口无需额外刷新。
-    public void ReloadLocale(string locale) => logger.LogDebug("ReloadLocale：Linux 无需刷新原生 UI（{Locale}）", locale);
+    // 语言切换由前端通过接口自行处理；独立模式标题含本地化模式名，需同步刷新
+    public void ReloadLocale(string locale)
+    {
+        if (StaticSettings.IsStandaloneMode)
+        {
+            UpdateMainWindowTitle(StaticSettings.GetMainWindowTitle());
+        }
+    }
 
     // Linux 暂不实现 DPI 缩放上报，返回 1.0。
     public double GetTargetDpiScale() => 1.0;

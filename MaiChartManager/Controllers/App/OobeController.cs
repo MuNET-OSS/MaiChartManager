@@ -33,17 +33,24 @@ public class OobeController(
             return BadRequest("Path does not exist");
         }
 
-        StaticSettings.GamePath = path;
-        if (!Directory.Exists(StaticSettings.StreamingAssets) && Directory.Exists(Path.Combine(StaticSettings.GamePath, "Package")))
+        // 先用局部路径校验，避免校验失败时污染当前运行态（例如正处于独立转谱模式）
+        var resolvedGamePath = path;
+        var streamingAssets = Path.Combine(resolvedGamePath, "Sinmai_Data", "StreamingAssets");
+        if (!Directory.Exists(streamingAssets) && Directory.Exists(Path.Combine(resolvedGamePath, "Package")))
         {
-            StaticSettings.GamePath = Path.Combine(StaticSettings.GamePath, "Package");
+            resolvedGamePath = Path.Combine(resolvedGamePath, "Package");
+            streamingAssets = Path.Combine(resolvedGamePath, "Sinmai_Data", "StreamingAssets");
         }
 
-        if (!Directory.Exists(StaticSettings.StreamingAssets))
+        if (!Directory.Exists(streamingAssets))
         {
             return BadRequest("StreamingAssets not found. Not a valid game directory.");
         }
 
+        StaticSettings.IsStandaloneMode = false;
+        StaticSettings.StandaloneOptPath = "";
+        StaticSettings.Config.StandaloneMode = false;
+        StaticSettings.GamePath = resolvedGamePath;
         StaticSettings.Config.GamePath = StaticSettings.GamePath;
         StaticSettings.Config.HistoryPath.Add(path);
         if (save)
@@ -52,8 +59,47 @@ public class OobeController(
             StaticSettings.Config.Save();
         }
 
-        appShell.UpdateMainWindowTitle(StaticSettings.GamePath);
+        appShell.UpdateMainWindowTitle(StaticSettings.GetMainWindowTitle());
 
+        return Ok();
+    }
+
+    [HttpPost]
+    public IActionResult SetStandaloneOptPath([FromBody] string path, bool save = false)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            return BadRequest("Directory does not exist.");
+        }
+
+        StaticSettings.IsStandaloneMode = true;
+        StaticSettings.StandaloneOptPath = path;
+        StaticSettings.GamePath = "";
+        StaticSettings.Config.StandaloneMode = true;
+        StaticSettings.Config.StandaloneOptPath = path;
+        StaticSettings.Config.Export = false;
+        StaticSettings.Config.HistoryOptPath.Add(path);
+        if (save)
+        {
+            StaticSettings.Config.Save();
+        }
+
+        appShell.UpdateMainWindowTitle(StaticSettings.GetMainWindowTitle());
+
+        return Ok();
+    }
+
+    [HttpGet]
+    public HashSet<string> GetOptPathHistory()
+    {
+        return StaticSettings.Config.HistoryOptPath;
+    }
+
+    [HttpPost]
+    public IActionResult DeleteOptPathHistory([FromBody] string path)
+    {
+        StaticSettings.Config.HistoryOptPath.Remove(path);
+        StaticSettings.Config.Save();
         return Ok();
     }
 
@@ -108,6 +154,7 @@ public class OobeController(
             appShell.DisposeTrayIcon();
             // 管理开机启动
             await appShell.SetStartupEnabledAsync(request.Export && request.StartupEnabled);
+            var serveSpa = ServerManager.ServeSpa;
             _ = Task.Run(async () =>
             {
                 await Task.Delay(100);
@@ -125,10 +172,54 @@ public class OobeController(
                     }
                     appShell.ShowBrowser(url);
                     appShell.CloseOobeBrowser();
-                });
+                }, serveSpa: serveSpa);
             });
         }
         else if (!request.Export)
+        {
+            appShell.ShowBrowser(ServerManager.GetLoopbackUrl() ?? throw new InvalidOperationException("Loopback URL is null"));
+            appShell.CloseOobeBrowser();
+        }
+
+        return Ok();
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CompleteStandaloneSetup()
+    {
+        if (!IsLoopbackRequest()) return StatusCode(StatusCodes.Status403Forbidden);
+        if (!StaticSettings.IsStandaloneMode || string.IsNullOrWhiteSpace(StaticSettings.StandaloneOptPath) || !Directory.Exists(StaticSettings.StandaloneOptPath))
+        {
+            return BadRequest("Standalone opt path is not configured.");
+        }
+
+        // 以当前实际运行中的后端状态为准判断是否需要切回本机模式重启（Config.Export 可能已在 SetStandaloneOptPath 被置为 false）
+        var needRestart = ServerManager.IsExport;
+        StaticSettings.Config.StandaloneMode = true;
+        StaticSettings.Config.StandaloneOptPath = StaticSettings.StandaloneOptPath;
+        StaticSettings.Config.Export = false;
+        StaticSettings.Config.Save();
+
+        if (needRestart)
+        {
+            appShell.DisposeTrayIcon();
+            await appShell.SetStartupEnabledAsync(false);
+            var serveSpa = ServerManager.ServeSpa;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(100);
+                if (ServerManager.IsRunning)
+                {
+                    await ServerManager.StopAsync();
+                }
+                ServerManager.StartApp(false, (url) =>
+                {
+                    appShell.ShowBrowser(url);
+                    appShell.CloseOobeBrowser();
+                }, serveSpa: serveSpa);
+            });
+        }
+        else
         {
             appShell.ShowBrowser(ServerManager.GetLoopbackUrl() ?? throw new InvalidOperationException("Loopback URL is null"));
             appShell.CloseOobeBrowser();

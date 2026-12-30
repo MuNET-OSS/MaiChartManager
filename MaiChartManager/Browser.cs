@@ -23,10 +23,10 @@ public sealed partial class Browser : Form
     public Browser(string? loopbackUrl = null)
     {
         InitializeComponent();
+        Text = StaticSettings.GetMainWindowTitle();
         if (loopbackUrl != null)
         {
             this.loopbackUrl = new Uri(loopbackUrl);
-            Text += $" ({StaticSettings.GamePath})";
             CloseStaleSingletonWindows(this.loopbackUrl);
         }
         webView21.Source = new Uri("https://mcm.invalid/index.html");
@@ -364,7 +364,7 @@ public sealed partial class Browser : Form
         var newUri = new Uri(url);
         loopbackUrl = newUri;
         CloseStaleSingletonWindows(newUri);
-        Text = $"MaiChartManager ({StaticSettings.GamePath})";
+        Text = StaticSettings.GetMainWindowTitle();
         await webView21.EnsureCoreWebView2Async();
         // 为后续文档创建注入 backendUrl（导航刷新时生效）
         await webView21.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($"globalThis.backendUrl = `{url}`");

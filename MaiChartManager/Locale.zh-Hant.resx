@@ -335,4 +335,7 @@
   <data name="SelectResourceJunctionTargetFolder" xml:space="preserve">
     <value>選擇目標遊戲目錄或 Package 目錄</value>
   </data>
+  <data name="StandaloneModeTitle" xml:space="preserve">
+    <value>獨立轉譜模式</value>
+  </data>
 </root>

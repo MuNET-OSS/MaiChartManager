@@ -13,6 +13,9 @@ public class Config
 {
     public bool Export { get; set; } = false;
     public string GamePath { get; set; } = "";
+    public bool StandaloneMode { get; set; } = false;
+    public string StandaloneOptPath { get; set; } = "";
+    public HashSet<string> HistoryOptPath { get; set; } = [];
     public string OfflineKey { get; set; } = "";
     public bool UseAuth { get; set; } = false;
     public string AuthUsername { get; set; } = "";

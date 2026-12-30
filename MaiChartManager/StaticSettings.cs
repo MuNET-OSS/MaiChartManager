@@ -37,7 +37,8 @@ public partial class StaticSettings
     {
         _logger = logger;
         _modConfigService = modConfigService;
-        if (string.IsNullOrEmpty(GamePath)) return; // OOBE mode: skip scan
+        if (!IsStandaloneMode && string.IsNullOrEmpty(GamePath)) return; // OOBE mode: skip scan
+        if (IsStandaloneMode && (string.IsNullOrEmpty(StandaloneOptPath) || !Directory.Exists(StandaloneOptPath))) return;
         try
         {
             GetGameVersion();
@@ -86,9 +87,28 @@ public partial class StaticSettings
     public static string GetAssetDirPath(string assetDir) =>
         IsStandaloneMode ? StandaloneOptPath : Path.Combine(StreamingAssets, assetDir);
 
-    public static IEnumerable<string> AssetsDirs => Directory.Exists(StreamingAssets)
-        ? Directory.EnumerateDirectories(StreamingAssets).Select(Path.GetFileName).Where(it => ADirRegex().IsMatch(it))
-        : [];
+    /// <summary>
+    /// 生成当前运行模式对应的主窗口标题（跨 Windows / Linux 统一格式）。
+    /// </summary>
+    public static string GetMainWindowTitle()
+    {
+        if (IsStandaloneMode)
+        {
+            return string.IsNullOrEmpty(StandaloneOptPath)
+                ? $"MaiChartManager - {Locale.StandaloneModeTitle}"
+                : $"MaiChartManager - {Locale.StandaloneModeTitle} - {StandaloneOptPath}";
+        }
+
+        return string.IsNullOrEmpty(GamePath)
+            ? "MaiChartManager"
+            : $"MaiChartManager ({GamePath})";
+    }
+
+    public static IEnumerable<string> AssetsDirs => IsStandaloneMode
+        ? Directory.Exists(StandaloneOptPath) ? [StandaloneAssetDirName] : []
+        : Directory.Exists(StreamingAssets)
+            ? Directory.EnumerateDirectories(StreamingAssets).Select(Path.GetFileName).Where(it => ADirRegex().IsMatch(it))
+            : [];
 
     /// <summary>
     /// 在父目录下按名称大小写不敏感地解析子目录的真实路径，找不到返回 null。
@@ -142,14 +162,17 @@ public partial class StaticSettings
     {
         GetGameVersion();
         StartupErrorsList.Clear();
-        try
+        if (!IsStandaloneMode)
         {
-            var config = await _modConfigService.GetCurrentAquaMaiConfig();
-            UpdateAssetPathsFromAquaMaiConfig(config);
-        }
-        catch (Exception)
-        {
-            Console.WriteLine("无法获取 AquaMai 配置");
+            try
+            {
+                var config = await _modConfigService.GetCurrentAquaMaiConfig();
+                UpdateAssetPathsFromAquaMaiConfig(config);
+            }
+            catch (Exception)
+            {
+                Console.WriteLine("无法获取 AquaMai 配置");
+            }
         }
         ScanMusicList();
         ScanGenre();
@@ -191,6 +214,11 @@ public partial class StaticSettings
     {
         GenreList.Clear();
 
+        if (IsStandaloneMode)
+        {
+            // 预留：合入 BuiltInCatalog 后在此加载内置流派列表（A000），后续叠加扫描 opt 内的自定义流派
+        }
+
         foreach (var a in AssetsDirs)
         {
             // 大小写不敏感解析 musicGenre 目录；枚举全部子目录后用大小写不敏感的前缀过滤（不用 glob，避免 Linux 区分大小写匹配不到）。
@@ -229,6 +257,12 @@ public partial class StaticSettings
     public void ScanVersionList()
     {
         VersionList.Clear();
+
+        if (IsStandaloneMode)
+        {
+            // 预留：合入 BuiltInCatalog 后在此加载内置版本列表（A000），后续叠加扫描 opt 内的自定义版本
+        }
+
         foreach (var a in AssetsDirs)
         {
             // 大小写不敏感解析 musicVersion 目录；枚举全部子目录后用大小写不敏感前缀过滤（不用 glob）。
@@ -324,6 +358,13 @@ public partial class StaticSettings
 
     public void GetGameVersion()
     {
+        if (IsStandaloneMode)
+        {
+            // 独立转谱模式无游戏本体 DataConfig.xml，默认按 MAGiCAL（70）处理以兼容最新曲目属性
+            gameVersion = 70;
+            return;
+        }
+
         try
         {
             var xmlDoc = new XmlDocument();

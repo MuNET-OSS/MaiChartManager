@@ -43,6 +43,8 @@ public static class ServerManager
     }
 
     public static bool IsRunning => app != null;
+    public static bool IsExport { get; private set; }
+    public static bool ServeSpa { get; private set; }
 
     private static X509Certificate2 GetCert()
     {
@@ -91,6 +93,8 @@ public static class ServerManager
     // 但不开放 LAN 端口。放在 onStart 之后以保持现有位置参数调用的兼容性。
     public static Task StartApp(bool export, Action<string>? onStart = null, bool serveSpa = false)
     {
+        IsExport = export;
+        ServeSpa = serveSpa;
         // ContentRoot 必须显式指定为应用自身目录：WebApplication 默认用当前工作目录(cwd)，
         // 而桌面宿主常从用户 HOME 启动，host 启动时会对 ContentRoot 做文件监视/扫描，
         // HOME 下海量文件会让 CreateBuilder 卡上几十秒。指向 exeDir 即可（wwwroot 伺服

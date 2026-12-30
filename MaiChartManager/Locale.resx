@@ -343,4 +343,7 @@ If you notice any issues with the conversion result, you can try testing it in A
   <data name="SelectResourceJunctionTargetFolder" xml:space="preserve">
     <value>Select a target game directory or Package directory</value>
   </data>
+  <data name="StandaloneModeTitle" xml:space="preserve">
+    <value>Standalone Mode</value>
+  </data>
 </root>

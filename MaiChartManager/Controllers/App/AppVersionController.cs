@@ -8,7 +8,7 @@ namespace MaiChartManager.Controllers.App;
 public class AppVersionController(StaticSettings settings, ILogger<AppVersionController> logger) : ControllerBase
 {
 #if WINDOWS
-    public record AppVersionResult(string Version, int GameVersion, IapManager.LicenseStatus License, VideoConvert.HardwareAccelerationStatus HardwareAcceleration, string H264Encoder, string Locale, string Platform, bool Export);
+    public record AppVersionResult(string Version, int GameVersion, IapManager.LicenseStatus License, VideoConvert.HardwareAccelerationStatus HardwareAcceleration, string H264Encoder, string Locale, string Platform, bool Export, bool StandaloneMode, string StandaloneOptPath);
 
     [HttpGet]
     public AppVersionResult GetAppVersion()
@@ -21,11 +21,13 @@ public class AppVersionController(StaticSettings settings, ILogger<AppVersionCon
             VideoConvert.H264Encoder,
             StaticSettings.CurrentLocale,
             OperatingSystem.IsWindows() ? "Windows" : "Linux",
-            StaticSettings.Config.Export);
+            !StaticSettings.IsStandaloneMode && StaticSettings.Config.Export,
+            StaticSettings.IsStandaloneMode,
+            StaticSettings.IsStandaloneMode ? StaticSettings.StandaloneOptPath : "");
     }
 #else
     public enum LicenseStatus { Pending, Active, Inactive }
-    public record AppVersionResult(string Version, int GameVersion, LicenseStatus License, VideoConvert.HardwareAccelerationStatus HardwareAcceleration, string H264Encoder, string Locale, string Platform, bool Export);
+    public record AppVersionResult(string Version, int GameVersion, LicenseStatus License, VideoConvert.HardwareAccelerationStatus HardwareAcceleration, string H264Encoder, string Locale, string Platform, bool Export, bool StandaloneMode, string StandaloneOptPath);
 
     [HttpGet]
     public AppVersionResult GetAppVersion()
@@ -45,7 +47,9 @@ public class AppVersionController(StaticSettings settings, ILogger<AppVersionCon
             VideoConvert.H264Encoder,
             StaticSettings.CurrentLocale,
             OperatingSystem.IsWindows() ? "Windows" : "Linux",
-            StaticSettings.Config.Export);
+            !StaticSettings.IsStandaloneMode && StaticSettings.Config.Export,
+            StaticSettings.IsStandaloneMode,
+            StaticSettings.IsStandaloneMode ? StaticSettings.StandaloneOptPath : "");
     }
 #endif
 }

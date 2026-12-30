@@ -150,20 +150,55 @@ public partial class AppMain : ISingleInstance
 
             IapManager.Init();
 
-            // Validate saved GamePath — if invalid, clear it to trigger OOBE
-            if (!string.IsNullOrEmpty(StaticSettings.Config.GamePath))
+            // 校验持久化的启动模式（独立转谱模式 / 完整游戏模式），无效时重置并落回 OOBE
+            var needsOobe = false;
+            if (StaticSettings.Config.StandaloneMode)
             {
-                StaticSettings.GamePath = StaticSettings.Config.GamePath;
-                if (!Directory.Exists(StaticSettings.StreamingAssets))
+                if (!string.IsNullOrEmpty(StaticSettings.Config.StandaloneOptPath) && Directory.Exists(StaticSettings.Config.StandaloneOptPath))
                 {
-                    StaticSettings.Config.GamePath = "";
+                    StaticSettings.IsStandaloneMode = true;
+                    StaticSettings.StandaloneOptPath = StaticSettings.Config.StandaloneOptPath;
+                    StaticSettings.GamePath = "";
+                }
+                else
+                {
+                    StaticSettings.Config.StandaloneMode = false;
+                    StaticSettings.Config.StandaloneOptPath = "";
+                    StaticSettings.IsStandaloneMode = false;
+                    StaticSettings.StandaloneOptPath = "";
                     StaticSettings.GamePath = "";
                     StaticSettings.Config.Save();
+                    needsOobe = true;
                 }
             }
+            else
+            {
+                if (!string.IsNullOrEmpty(StaticSettings.Config.GamePath))
+                {
+                    StaticSettings.GamePath = StaticSettings.Config.GamePath;
+                    if (!Directory.Exists(StaticSettings.StreamingAssets))
+                    {
+                        StaticSettings.Config.GamePath = "";
+                        StaticSettings.GamePath = "";
+                        StaticSettings.Config.Save();
+                    }
+                }
 
+                needsOobe = string.IsNullOrEmpty(StaticSettings.Config.GamePath);
+            }
+
+            // 独立转谱模式不走局域网 Export，直接启动本机主窗口
+            if (StaticSettings.IsStandaloneMode && availableVersion != null)
+            {
+                BrowserWin = new Browser();
+                BrowserWin.Show();
+                ServerManager.StartApp(false, (url) =>
+                {
+                    UiContext?.Post(_ => BrowserWin?.InjectBackendUrl(url), null);
+                });
+            }
             // 提前创建 OOBE 窗口，server 就绪后注入 backendUrl
-            if (string.IsNullOrEmpty(StaticSettings.Config.GamePath) && availableVersion != null)
+            else if (needsOobe && availableVersion != null)
             {
                 OobeBrowser = new OobeBrowser();
                 OobeBrowser.Show();
