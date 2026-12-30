@@ -3,7 +3,7 @@ import { defineComponent, PropType, ref, computed, watch, shallowRef } from 'vue
 import { startProcess as startProcessMusicImport } from '@/views/Charts/ImportCreateChartButton/ImportChartButton';
 import { uploadFlow as uploadFlowMovie } from '@/views/Charts/MusicEdit/SetMovieButton';
 import { uploadFlow as uploadFlowAcbAwb } from '@/views/Charts/MusicEdit/AcbAwb';
-import { selectedADir, selectedMusic } from '@/store/refs';
+import { isStandaloneMode, selectedADir, selectedMusic } from '@/store/refs';
 import { upload as uploadJacket } from '@/components/JacketBox';
 import ReplaceChartModal, { prepareReplaceChart } from './ReplaceChartModal';
 import AquaMaiManualInstaller, { setManualInstallAquaMai } from './AquaMaiManualInstaller';
@@ -48,7 +48,7 @@ export default defineComponent({
       }
       else if (handles.length === 1 && handles[0] instanceof FileSystemFileHandle) {
         const file = handles[0] as FileSystemFileHandle;
-        if (file.kind === 'file' && file.name.endsWith('.dll')) {
+        if (!isStandaloneMode.value && file.kind === 'file' && file.name.endsWith('.dll')) {
           setManualInstallAquaMai(file);
         }
         if (selectedADir.value === 'A000') return;
@@ -115,7 +115,7 @@ export default defineComponent({
         </div>} */}
       </div>}
       <ReplaceChartModal />
-      <AquaMaiManualInstaller />
+      {!isStandaloneMode.value && <AquaMaiManualInstaller />}
     </>;
   },
 });

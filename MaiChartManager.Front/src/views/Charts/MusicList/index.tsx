@@ -1,11 +1,13 @@
 import { computed, defineComponent, nextTick, ref } from "vue";
 import { MusicXmlWithABJacket } from "@/client/apiGen";
-import { Button, Select, TextInput, theme } from "@munet/ui";
+import { addToast, Button, Select, TextInput, theme } from "@munet/ui";
 import { VList } from 'virtua/vue';
 import MusicEntry from "@/views/Charts/MusicList/MusicEntry";
-import { assetDirs, musicList, musicSortMode, MusicSortMode, selectedADir, selectMusicId } from "@/store/refs";
+import { assetDirs, isStandaloneMode, musicList, musicSortMode, MusicSortMode, selectedADir, selectMusicId, standaloneOptPath } from "@/store/refs";
 import { leftPanel, musicDrawerOpen } from "@/views/Charts/refs";
 import { matchMusicKeyword } from "@/utils/musicSearch";
+import api from "@/client/api";
+import { getPathDisplayName, switchToStandaloneOpt } from "@/utils/standaloneMode";
 import { useI18n } from 'vue-i18n';
 
 
@@ -85,6 +87,22 @@ export default defineComponent({
       return <>{dir.dirName}<span class="op-70">{dir.version ? ` (Ver.${dir.version})` : ''}</span></>;
     };
 
+    const switchingOpt = ref(false);
+    const handleSwitchOptDir = async () => {
+      if (switchingOpt.value) return;
+      switchingOpt.value = true;
+      try {
+        const res = await api.OpenFolderDialog();
+        if (!res.data) return;
+        cancelPendingJump();
+        await switchToStandaloneOpt(res.data);
+      } catch {
+        addToast({ message: t('settings.changeDirectoryFailed'), type: 'error' });
+      } finally {
+        switchingOpt.value = false;
+      }
+    };
+
     const clearSearch = clearMusicSearch;
 
     return () => (
@@ -93,12 +111,37 @@ export default defineComponent({
           <Button variant="secondary" onClick={() => props.toggleMenu()} class="min-[1440px]:hidden">
             <span class="i-ic-baseline-menu text-lg" />
           </Button>
-          <div
-            class={["grow w-0 flex items-center gap-1 px-3 py-1.5 rounded-12px transition-colors text-left truncate cursor-pointer border-none h-48px", theme.value.listItem, theme.value.listItemHover]}
-            onClick={() => { cancelPendingJump(); leftPanel.value = 'assetDirs'; }}
-          >
-            <span class="truncate">{selectedDirLabel()}</span>
-          </div>
+          {isStandaloneMode.value ? (
+            <>
+              <div
+                class="grow w-0 flex items-center gap-2 px-3 py-1.5 rounded-12px transition-colors text-left truncate cursor-pointer h-48px bg-amber-50 hover:bg-amber-100/80 border border-amber-300/90 border-solid text-amber-950"
+                title={standaloneOptPath.value || t('standalone.switchOptDir')}
+                onClick={handleSwitchOptDir}
+              >
+                <span class="shrink-0 px-1.5 py-0.5 rounded text-xs font-semibold bg-amber-500 text-white">
+                  {t('standalone.modeName')}
+                </span>
+                <span class="truncate text-sm font-medium">
+                  {getPathDisplayName(standaloneOptPath.value) || 'OPT'}
+                </span>
+              </div>
+              <Button
+                variant="secondary"
+                class="shrink-0 h-48px! px-3!"
+                title={t('standalone.openFolder')}
+                onClick={() => void api.OpenStandaloneOptFolder()}
+              >
+                <span class="i-mdi-folder-open-outline text-lg" />
+              </Button>
+            </>
+          ) : (
+            <div
+              class={["grow w-0 flex items-center gap-1 px-3 py-1.5 rounded-12px transition-colors text-left truncate cursor-pointer border-none h-48px", theme.value.listItem, theme.value.listItemHover]}
+              onClick={() => { cancelPendingJump(); leftPanel.value = 'assetDirs'; }}
+            >
+              <span class="truncate">{selectedDirLabel()}</span>
+            </div>
+          )}
           <Select
             v-model:value={musicSortMode.value}
             options={sortOptions.value}

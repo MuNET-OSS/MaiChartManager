@@ -1,6 +1,8 @@
 import { computed, defineComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useIntervalFn, useMediaQuery, useWindowFocus } from '@vueuse/core';
-import { modInfo } from '@/store/refs';
+import { useI18n } from 'vue-i18n';
+import api from '@/client/api';
+import { isStandaloneMode, modInfo, standaloneOptPath, version } from '@/store/refs';
 import { presentMonitorStatus, startPresentMonitorStream, stopPresentMonitorStream } from '@/store/presentMonitor';
 import { refreshSystemStatus } from '@/store/systemStatus';
 import { ensureBackendUrl } from '@/utils/ensureBackendUrl';
@@ -15,10 +17,13 @@ const POLL_INTERVAL_MS = 4000;
 
 export default defineComponent({
   setup() {
+    const { t } = useI18n();
     const focused = useWindowFocus();
     const isVisible = useMediaQuery('(min-width: 768px)');
     const backendReady = ref(false);
-    const shouldPoll = computed(() => backendReady.value && focused.value && isVisible.value);
+    // 必须等 GetAppVersion 确认非独立模式后才开启系统状态轮询与性能监控流，避免独立模式启动瞬间发出无效请求
+    const versionLoaded = computed(() => version.value !== undefined);
+    const shouldPoll = computed(() => backendReady.value && versionLoaded.value && !isStandaloneMode.value && focused.value && isVisible.value);
 
     const { pause, resume } = useIntervalFn(
       () => {
@@ -36,12 +41,6 @@ export default defineComponent({
       await ensureBackendUrl();
       if (disposed) return;
       backendReady.value = true;
-      // 性能监控流独立于窗口焦点，确保双屏副屏观察时实时刷新
-      startPresentMonitorStream();
-      streamStarted = true;
-      if (isVisible.value && !focused.value) {
-        void refreshSystemStatus();
-      }
     });
 
     onUnmounted(() => {
@@ -51,6 +50,25 @@ export default defineComponent({
       }
     });
 
+    watch([backendReady, versionLoaded, isStandaloneMode], ([ready, loaded, standalone]) => {
+      if (!ready || !loaded) return;
+      if (standalone) {
+        if (streamStarted) {
+          stopPresentMonitorStream();
+          streamStarted = false;
+        }
+        return;
+      }
+      if (!streamStarted) {
+        // 性能监控流独立于窗口焦点，确保双屏副屏观察时实时刷新
+        startPresentMonitorStream();
+        streamStarted = true;
+        if (isVisible.value && !focused.value) {
+          void refreshSystemStatus();
+        }
+      }
+    }, { immediate: true });
+
     watch(shouldPoll, (active) => {
       if (active) {
         void refreshSystemStatus();
@@ -58,11 +76,37 @@ export default defineComponent({
       } else {
         pause();
       }
-    });
+    }, { immediate: true });
 
     const divider = () => <div class="w-px h-3 bg-black/12 shrink-0" />;
 
-    return () => (
+    return () => isStandaloneMode.value ? (
+      <div
+        class={[
+          styles.statusBar,
+          'hidden md:flex items-center justify-between gap-2 px-2.5 h-6.5 text-xs select-none shrink-0',
+          'border-t border-t-solid border-t-amber-300 bg-amber-50',
+          'text-amber-950 whitespace-nowrap of-hidden z-20',
+        ]}
+      >
+        <div class="flex items-center gap-2 min-w-0 of-hidden">
+          <span class="inline-flex items-center gap-1 px-1.5 py-0.25 rounded bg-amber-500 text-white font-semibold shrink-0">
+            <span class="i-mdi-package-variant-closed text-xs" />
+            {t('standalone.modeName')}
+          </span>
+          <span class="truncate op-85" title={standaloneOptPath.value}>
+            {standaloneOptPath.value || '—'}
+          </span>
+        </div>
+        <button
+          class="inline-flex items-center gap-1 px-1.5 py-0.25 rounded border-none bg-transparent hover:bg-amber-200/70 text-amber-900 text-xs cursor-pointer shrink-0 transition-colors"
+          onClick={() => void api.OpenStandaloneOptFolder()}
+        >
+          <span class="i-mdi-folder-open-outline text-sm" />
+          <span>{t('standalone.openFolder')}</span>
+        </button>
+      </div>
+    ) : (
       <div
         class={[
           styles.statusBar,

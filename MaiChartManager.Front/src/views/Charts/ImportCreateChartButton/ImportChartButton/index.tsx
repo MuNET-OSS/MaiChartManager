@@ -4,7 +4,7 @@ import SelectFileTypeTip from "./SelectFileTypeTip";
 import { LicenseStatus, MessageLevel } from "@/client/apiGen";
 import CheckingModal from "./CheckingModal";
 import api, { getUrl } from "@/client/api";
-import { globalCapture, isReadOnlyDir, selectedADir, selectMusicId, updateMusicList, version as appVersion } from "@/store/refs";
+import { addVersionList, genreList, globalCapture, isReadOnlyDir, selectedADir, selectMusicId, updateMusicList, version as appVersion } from "@/store/refs";
 import { appSettings } from "@/store/settings";
 import ErrorDisplayIdInput from "./ErrorDisplayIdInput";
 import ImportStepDisplay from "./ImportStepDisplay";
@@ -341,6 +341,14 @@ export default defineComponent({
 
         if (!meta.value.length && !errors.value.length)
           throw new Error(t('chart.import.error.notFoundImportable'));
+
+        // 独立模式内置分类从 101 起，默认 savedOptions.genreId=1 不会命中，弹窗前兜底到列表首项
+        if (genreList.value.length > 0 && !genreList.value.some(g => g.id === savedOptions.value.genreId)) {
+          savedOptions.value.genreId = genreList.value[0].id!;
+        }
+        if (addVersionList.value.length > 0 && !addVersionList.value.some(v => v.id === savedOptions.value.addVersionId)) {
+          savedOptions.value.addVersionId = addVersionList.value[0].id!;
+        }
 
         step.value = STEP.showWarning;
 

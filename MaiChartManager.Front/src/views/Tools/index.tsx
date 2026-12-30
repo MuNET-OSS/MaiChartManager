@@ -11,7 +11,7 @@ import {
   presentMonitorStatus,
   refreshPresentMonitorStatus,
 } from '@/store/presentMonitor';
-import { showNeedPurchaseDialog, version } from '@/store/refs';
+import { showNeedPurchaseDialog, isStandaloneMode, version } from '@/store/refs';
 import { openWindow } from '@/utils/openWindow';
 import { openTouchTest } from '@/utils/openTouchTest';
 import { useI18n } from 'vue-i18n';
@@ -30,7 +30,7 @@ export default defineComponent({
     const { t } = useI18n();
 
     onMounted(() => {
-      if (presentMonitorStatus.value == null) {
+      if (!isStandaloneMode.value && presentMonitorStatus.value == null) {
         void refreshPresentMonitorStatus();
       }
     });
@@ -146,13 +146,13 @@ export default defineComponent({
           <PvConvertDropMenu />
           {renderToolCard(tools[1])}
           {isLocalHost && renderToolCard(assetBundleViewerTool)}
-          {renderToolCard(tools[2])}
-          {renderToolCard(tools[3])}
+          {!isStandaloneMode.value && renderToolCard(tools[2])}
+          {!isStandaloneMode.value && renderToolCard(tools[3])}
           {renderToolCard(tools[4])}
-          {presentMonitorStatus.value?.available && renderToolCard(tools[5])}
+          {!isStandaloneMode.value && presentMonitorStatus.value?.available && renderToolCard(tools[5])}
         </div>
         <ImageToAbModal ref={imageToAbRef as any} />
-        <ResourceJunctionModal ref={resourceJunctionRef as any} />
+        {!isStandaloneMode.value && <ResourceJunctionModal ref={resourceJunctionRef as any} />}
       </div>
     );
   },
