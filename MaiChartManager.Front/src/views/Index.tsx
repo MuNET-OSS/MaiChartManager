@@ -1,7 +1,7 @@
-import { computed, defineComponent, onMounted, ref, Transition, watch, type Component } from 'vue';
+import { computed, defineComponent, onMounted, ref, Transition, watch, watchEffect, type Component } from 'vue';
 import { showTransactionalDialog } from '@munet/ui';
 import GenreVersionManager from './GenreVersionManager';
-import { globalCapture, updateAll, updateVersion, version, assetDirs, selectedADir, sidebarActive, splashLoading } from '@/store/refs';
+import { globalCapture, updateAll, updateVersion, version, assetDirs, selectedADir, sidebarActive, splashLoading, isStandaloneMode, standaloneOptPath } from '@/store/refs';
 import ModManager from '@/views/ModManager';
 import { captureException } from '@sentry/vue';
 import { HardwareAccelerationStatus, LicenseStatus } from '@/client/apiGen';
@@ -42,9 +42,15 @@ export default defineComponent({
         : 'tab-forward';
     });
 
+    // 随模式、目录和语言变化实时更新页面标题
+    watchEffect(() => {
+      document.title = isStandaloneMode.value
+        ? `MaiChartManager - ${t('standalone.modeName')}${standaloneOptPath.value ? ` - ${standaloneOptPath.value}` : ''}`
+        : `MaiChartManager (${location.host})`;
+    });
+
     onMounted(async () => {
       splashLoading.value = true;
-      document.title = `MaiChartManager (${location.host})`;
       addEventListener('unhandledrejection', (event) => {
         console.log(event);
         captureException(event.reason?.error || event.reason, {
@@ -70,17 +76,17 @@ export default defineComponent({
       }
 
       await ensureBackendUrl();
-      updateVersion().then(() => {
+      try {
+        await updateAll();
         if (version.value?.license === LicenseStatus.Pending || version.value?.hardwareAcceleration === HardwareAccelerationStatus.Pending) {
           setTimeout(updateVersion, 2000);
         }
-      });
-      try {
-        await updateAll();
-        if (assetDirs.value.length > 0) {
-          const exists = assetDirs.value.some(d => d.dirName === selectedADir.value)
+        if (isStandaloneMode.value) {
+          selectedADir.value = 'OPT';
+        } else if (assetDirs.value.length > 0) {
+          const exists = assetDirs.value.some(d => d.dirName === selectedADir.value);
           if (!exists) {
-            selectedADir.value = assetDirs.value[assetDirs.value.length - 1].dirName!
+            selectedADir.value = assetDirs.value[assetDirs.value.length - 1].dirName!;
           }
         }
       } catch (err) {

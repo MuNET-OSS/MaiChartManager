@@ -745,6 +745,8 @@ oobe:
   lanAddresses: 局域网地址
   openMainUI: 打开主界面
   initializingData: 正在初始化游戏数据...
+  initializingStandalone: 正在初始化目录...
+  standaloneMode: 使用独立转谱模式
   startupOnBoot: 开机自启动
 statusBar:
   running: 运行中
@@ -841,3 +843,10 @@ presentMonitor:
   evPresentModeGlitch: "短暂回退为 {mode}（{frames} 帧，约 {durationMs} ms）"
   tearingOn: "允许撕裂：开"
   tearingOff: "允许撕裂：关"
+standalone:
+  modeName: 独立转谱模式
+  optDirectory: Opt 目录
+  openFolder: 打开文件夹
+  switchOptDir: 切换 Opt 目录
+  switchToStandalone: 切换到独立转谱模式
+  switchToFull: 切换到完整模式
