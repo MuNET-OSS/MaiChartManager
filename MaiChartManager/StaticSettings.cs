@@ -216,7 +216,18 @@ public partial class StaticSettings
 
         if (IsStandaloneMode)
         {
-            // 预留：合入 BuiltInCatalog 后在此加载内置流派列表（A000），后续叠加扫描 opt 内的自定义流派
+            // 独立转谱模式无游戏 A000，先加载内置官方分类，再叠加扫描 opt 内的自定义分类
+            foreach (var entry in BuiltInCatalog.Genres)
+            {
+                GenreList.Add(GenreXml.CreateBuiltIn(
+                    entry.Id,
+                    entry.GenreName,
+                    entry.GenreNameTwoLine,
+                    entry.ColorR,
+                    entry.ColorG,
+                    entry.ColorB,
+                    entry.FileName));
+            }
         }
 
         foreach (var a in AssetsDirs)
@@ -260,7 +271,19 @@ public partial class StaticSettings
 
         if (IsStandaloneMode)
         {
-            // 预留：合入 BuiltInCatalog 后在此加载内置版本列表（A000），后续叠加扫描 opt 内的自定义版本
+            // 独立转谱模式无游戏 A000，先加载内置官方版本，再叠加扫描 opt 内的自定义版本
+            foreach (var entry in BuiltInCatalog.Versions)
+            {
+                VersionList.Add(VersionXml.CreateBuiltIn(
+                    entry.Id,
+                    entry.GenreName,
+                    entry.GenreNameTwoLine,
+                    entry.Version,
+                    entry.ColorR,
+                    entry.ColorG,
+                    entry.ColorB,
+                    entry.FileName));
+            }
         }
 
         foreach (var a in AssetsDirs)
@@ -360,8 +383,8 @@ public partial class StaticSettings
     {
         if (IsStandaloneMode)
         {
-            // 独立转谱模式无游戏本体 DataConfig.xml，默认按 MAGiCAL（70）处理以兼容最新曲目属性
-            gameVersion = 70;
+            // 独立转谱模式无游戏本体 DataConfig.xml，默认按内置最新版本号（MAGiCAL = 70）处理
+            gameVersion = BuiltInCatalog.DefaultStandaloneGameVersion;
             return;
         }
 

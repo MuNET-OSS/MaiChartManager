@@ -24,6 +24,10 @@ public class GenreController(StaticSettings settings, ILogger<StaticSettings> lo
         {
             throw new Exception("Genre not found");
         }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot edit built-in genre.");
+        }
 
         genre.GenreName = request.Name;
         genre.GenreNameTwoLine = request.NameTwoLine;
@@ -78,6 +82,10 @@ public class GenreController(StaticSettings settings, ILogger<StaticSettings> lo
         {
             throw new Exception("Genre not found");
         }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot set title image for built-in genre.");
+        }
 
         genre.FileName = $"UI_CMN_TabTitle_{id}";
         genre.Save();
@@ -120,6 +128,10 @@ public class GenreController(StaticSettings settings, ILogger<StaticSettings> lo
         if (genre == null)
         {
             throw new Exception("Genre not found");
+        }
+        if (genre.IsBuiltIn)
+        {
+            throw new InvalidOperationException("Cannot delete built-in genre.");
         }
 
         genre.Delete();

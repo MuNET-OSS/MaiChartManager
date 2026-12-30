@@ -3,9 +3,12 @@ using MaiChartManager.Controllers.AssetDir;
 using MaiChartManager.Controllers.Catagory;
 using MaiChartManager.Models;
 using MaiChartManager.Platform;
+using MaiChartManager.Utils;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace MaiChartManager.Tests;
 
@@ -213,6 +216,104 @@ public class StandaloneModeTests : IDisposable
         Assert.Single(dirs);
         Assert.Equal(StaticSettings.StandaloneAssetDirName, dirs[0].DirName);
         Assert.Contains("readme.txt", dirs[0].SubFiles);
+    }
+
+    [Fact]
+    public void StandaloneMode_LoadsBuiltInCatalog_ProtectsBuiltIns_AndOverlaysCustomEntries()
+    {
+        var optDir = Path.Combine(_tempRoot, "CatalogOpt");
+        Directory.CreateDirectory(optDir);
+
+        StaticSettings.IsStandaloneMode = true;
+        StaticSettings.StandaloneOptPath = optDir;
+        StaticSettings.GamePath = "";
+
+        // 预先在 opt 目录里放一个自定义分类和一个自定义版本
+        var customGenre = GenreXml.CreateNew(300, StaticSettings.StandaloneAssetDirName, "");
+        customGenre.GenreName = "CustomGenre";
+        customGenre.Save();
+
+        var customVersion = VersionXml.CreateNew(99, StaticSettings.StandaloneAssetDirName, "");
+        customVersion.GenreName = "CustomVersion";
+        customVersion.Save();
+
+        var settings = new StaticSettings(NullLogger<StaticSettings>.Instance, null!);
+        Assert.Equal(BuiltInCatalog.DefaultStandaloneGameVersion, settings.gameVersion);
+        Assert.Equal(70, settings.gameVersion);
+        Assert.Equal(7 + 1, StaticSettings.GenreList.Count);
+        Assert.Equal(28 + 1, StaticSettings.VersionList.Count);
+
+        var builtInGenre = StaticSettings.GenreList.Single(g => g.Id == 101);
+        Assert.Equal("A000", builtInGenre.AssetDir);
+        Assert.Equal("POPS＆アニメ", builtInGenre.GenreName);
+        Assert.True(builtInGenre.IsBuiltIn);
+
+        var builtInVersion = StaticSettings.VersionList.Single(v => v.Id == 27);
+        Assert.Equal("A000", builtInVersion.AssetDir);
+        Assert.Equal("MAGiCAL", builtInVersion.GenreName);
+        Assert.True(builtInVersion.IsBuiltIn);
+
+        // 内置项不可通过控制器编辑、改标题图或删除，且抛异常后内存字段未被污染
+        var genreController = new GenreController(settings, NullLogger<StaticSettings>.Instance);
+        Assert.Throws<InvalidOperationException>(() =>
+            genreController.EditGenre(101, new GenreController.GenreEditRequest("Hacked", "Hacked", 0, 0, 0)));
+        Assert.Equal("POPS＆アニメ", builtInGenre.GenreName);
+        Assert.Throws<InvalidOperationException>(() =>
+            genreController.SetGenreTitleImage(101, CreateFormFile("tab.png", Encoding.UTF8.GetBytes("png"))));
+        Assert.Throws<InvalidOperationException>(() => genreController.DeleteGenre(101));
+        Assert.Contains(StaticSettings.GenreList, g => g.Id == 101);
+
+        var versionController = new AddVersionController(settings, NullLogger<StaticSettings>.Instance);
+        Assert.Throws<InvalidOperationException>(() =>
+            versionController.EditVersion(27, new GenreController.GenreEditRequest("Hacked", "Hacked", 0, 0, 0)));
+        Assert.Equal("MAGiCAL", builtInVersion.GenreName);
+        Assert.Throws<InvalidOperationException>(() =>
+            versionController.SetVersionTitleImage(27, CreateFormFile("tab.png", Encoding.UTF8.GetBytes("png"))));
+        Assert.Throws<InvalidOperationException>(() => versionController.DeleteVersion(27));
+        Assert.Contains(StaticSettings.VersionList, v => v.Id == 27);
+
+        // 拒绝写入 A000，允许在 OPT 下覆盖内置同 ID
+        Assert.Equal(Locale.GenreAssetDirInvalid, genreController.AddGenre(new GenreController.GenreAddRequest(301, "A000")));
+        Assert.Equal("", genreController.AddGenre(new GenreController.GenreAddRequest(101, StaticSettings.StandaloneAssetDirName)));
+        var overridden = StaticSettings.GenreList.Single(g => g.Id == 101);
+        Assert.Equal(StaticSettings.StandaloneAssetDirName, overridden.AssetDir);
+        Assert.False(overridden.IsBuiltIn);
+    }
+
+    [Fact]
+    public void StandaloneMode_CreatesMusicJacketAssetBundles_WithoutGamePath()
+    {
+        var optDir = Path.Combine(_tempRoot, "JacketOpt");
+        var abRootDir = Path.Combine(optDir, "AssetBundleImages");
+        Directory.CreateDirectory(abRootDir);
+
+        StaticSettings.IsStandaloneMode = true;
+        StaticSettings.StandaloneOptPath = optDir;
+        StaticSettings.GamePath = "";
+
+        // 生成一张 32x32 测试 PNG，验证无 GamePath 时能通过内置 template_jacket.ab 正常打包与解回
+        using var img = new Image<Rgba32>(32, 32, new Rgba32(12, 34, 56, 255));
+        using var ms = new MemoryStream();
+        img.SaveAsPng(ms);
+        var pngBytes = ms.ToArray();
+
+        var mainAbPath = AssetBundleCreator.CreateMusicJacketAssetBundles(pngBytes, abRootDir, 1234);
+        var smallAbPath = Path.Combine(abRootDir, "jacket_s", "ui_jacket_001234_s.ab");
+
+        Assert.True(File.Exists(mainAbPath));
+        Assert.True(File.Exists(smallAbPath));
+
+        var decodedMain = ImageConvert.GetTextureAsPngData(mainAbPath);
+        Assert.NotNull(decodedMain);
+        using var decodedMainImg = Image.Load<Rgba32>(decodedMain);
+        Assert.Equal(32, decodedMainImg.Width);
+        Assert.Equal(32, decodedMainImg.Height);
+
+        var decodedSmall = ImageConvert.GetTextureAsPngData(smallAbPath);
+        Assert.NotNull(decodedSmall);
+        using var decodedSmallImg = Image.Load<Rgba32>(decodedSmall);
+        Assert.Equal(200, decodedSmallImg.Width);
+        Assert.Equal(200, decodedSmallImg.Height);
     }
 
     private sealed class NoopDialogService : IDesktopDialogService
