@@ -20,7 +20,7 @@ public class CheckConflictController(StaticSettings settings, ILogger<CheckConfl
     [HttpPost]
     public IEnumerable<CheckConflictEntry> CheckConflict([FromBody] string dir)
     {
-        var assetDir = Path.Combine(StaticSettings.StreamingAssets, dir);
+        var assetDir = StaticSettings.GetAssetDirPath(dir);
         var musicDir = Path.Combine(assetDir, "music");
 
         if (!Directory.Exists(musicDir))
@@ -41,7 +41,7 @@ public class CheckConflictController(StaticSettings settings, ILogger<CheckConfl
         foreach (var aDir in StaticSettings.AssetsDirs)
         {
             if (aDir.Equals(dir, StringComparison.InvariantCultureIgnoreCase)) continue;
-            var path = Path.Combine(StaticSettings.StreamingAssets, aDir);
+            var path = StaticSettings.GetAssetDirPath(aDir);
             var soundDataDir = Path.Combine(path, "SoundData");
             var movieDataDir = Path.Combine(path, "MovieData");
 
@@ -109,7 +109,7 @@ public class CheckConflictController(StaticSettings settings, ILogger<CheckConfl
         {
             try
             {
-                var path = Path.Combine(StaticSettings.StreamingAssets, req.AssetDir);
+                var path = StaticSettings.GetAssetDirPath(req.AssetDir);
                 path = req.Type switch
                 {
                     AssetType.Music => Path.Combine(path, "SoundData"),

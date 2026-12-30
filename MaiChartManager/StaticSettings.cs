@@ -69,10 +69,22 @@ public partial class StaticSettings
     [GeneratedRegex(@"^[A-Z](\d{3})$")]
     public static partial Regex ADirRegex();
 
+    // 独立转谱模式下使用的虚拟可写目录名，避免用户文件夹碰巧命名为 A000 时触发只读保护
+    public const string StandaloneAssetDirName = "OPT";
+    public static bool IsStandaloneMode { get; set; } = false;
+    public static string StandaloneOptPath { get; set; } = "";
+
     // 默认空字符串而非 null：未配置游戏目录（OOBE 阶段）时，下游 Path.Combine(GamePath, ...)
     // 不会因 null 抛 ArgumentNullException（空字符串得到相对路径，后续 Directory/File.Exists 返回 false，优雅降级）。
     public static string GamePath { get; set; } = "";
     public static string StreamingAssets => Path.Combine(GamePath, "Sinmai_Data", "StreamingAssets");
+
+    /// <summary>
+    /// 返回指定 assetDir 在磁盘上的根目录路径。
+    /// 独立转谱模式下直接映射到用户选中的单个 opt 目录，完整模式下映射到 StreamingAssets/&lt;assetDir&gt;。
+    /// </summary>
+    public static string GetAssetDirPath(string assetDir) =>
+        IsStandaloneMode ? StandaloneOptPath : Path.Combine(StreamingAssets, assetDir);
 
     public static IEnumerable<string> AssetsDirs => Directory.Exists(StreamingAssets)
         ? Directory.EnumerateDirectories(StreamingAssets).Select(Path.GetFileName).Where(it => ADirRegex().IsMatch(it))
@@ -152,7 +164,7 @@ public partial class StaticSettings
         _musicList.Clear();
         foreach (var a in AssetsDirs)
         {
-            var musicDir = ResolveSubDir(Path.Combine(StreamingAssets, a), "music");
+            var musicDir = ResolveSubDir(GetAssetDirPath(a), "music");
             if (musicDir is null) continue;
 
             foreach (var subDir in Directory.EnumerateDirectories(musicDir))
@@ -182,7 +194,7 @@ public partial class StaticSettings
         foreach (var a in AssetsDirs)
         {
             // 大小写不敏感解析 musicGenre 目录；枚举全部子目录后用大小写不敏感的前缀过滤（不用 glob，避免 Linux 区分大小写匹配不到）。
-            var genreParent = ResolveSubDir(Path.Combine(StreamingAssets, a), "musicGenre");
+            var genreParent = ResolveSubDir(GetAssetDirPath(a), "musicGenre");
             if (genreParent is null) continue;
             foreach (var genreDir in Directory.EnumerateDirectories(genreParent))
             {
@@ -220,7 +232,7 @@ public partial class StaticSettings
         foreach (var a in AssetsDirs)
         {
             // 大小写不敏感解析 musicVersion 目录；枚举全部子目录后用大小写不敏感前缀过滤（不用 glob）。
-            var versionParent = ResolveSubDir(Path.Combine(StreamingAssets, a), "musicVersion");
+            var versionParent = ResolveSubDir(GetAssetDirPath(a), "musicVersion");
             if (versionParent is null) continue;
             foreach (var versionDir in Directory.EnumerateDirectories(versionParent))
             {
@@ -259,7 +271,7 @@ public partial class StaticSettings
         foreach (var a in AssetsDirs)
         {
             // 大小写不敏感解析 AssetBundleImages/jacket 两级目录（兼容 Linux）。
-            var abImagesDir = ResolveSubDir(Path.Combine(StreamingAssets, a), "AssetBundleImages");
+            var abImagesDir = ResolveSubDir(GetAssetDirPath(a), "AssetBundleImages");
             var jacketDir = abImagesDir is null ? null : ResolveSubDir(abImagesDir, "jacket");
             if (jacketDir is null) continue;
             foreach (var jacketFile in Directory.EnumerateFiles(jacketDir))
@@ -282,7 +294,7 @@ public partial class StaticSettings
         AcbAwb.Clear();
         foreach (var a in AssetsDirs)
         {
-            var soundDir = ResolveSubDir(Path.Combine(StreamingAssets, a), "SoundData");
+            var soundDir = ResolveSubDir(GetAssetDirPath(a), "SoundData");
             if (soundDir is null) continue;
             foreach (var sound in Directory.EnumerateFiles(soundDir))
             {
@@ -298,7 +310,7 @@ public partial class StaticSettings
         MovieDataMap.Clear();
         foreach (var a in AssetsDirs)
         {
-            var movieDir = ResolveSubDir(Path.Combine(StreamingAssets, a), "MovieData");
+            var movieDir = ResolveSubDir(GetAssetDirPath(a), "MovieData");
             if (movieDir is null) continue;
             foreach (var dat in Directory.EnumerateFiles(movieDir))
             {

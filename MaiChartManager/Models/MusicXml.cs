@@ -29,13 +29,17 @@ public partial class MusicXml
             Charts[i] = new Chart(notes[i], this);
         }
 
-        foreach (var ext in jacketExtensions)
+        // 独立模式没有游戏根目录 LocalAssets，跳过读取避免空 GamePath 拼出相对路径误扫
+        if (!StaticSettings.IsStandaloneMode)
         {
-            var path = Path.Combine(GamePath, "LocalAssets", $"{NonDxId:000000}.{ext}");
-            if (File.Exists(path))
+            foreach (var ext in jacketExtensions)
             {
-                JacketPath = path;
-                break;
+                var path = Path.Combine(GamePath, "LocalAssets", $"{NonDxId:000000}.{ext}");
+                if (File.Exists(path))
+                {
+                    JacketPath = path;
+                    break;
+                }
             }
         }
     }
@@ -206,7 +210,7 @@ public partial class MusicXml
                       <priority>0</priority>
                     </MusicData>
                     """;
-        var path = Path.Combine(gamePath, "Sinmai_Data", "StreamingAssets", assetDir, "music", $"music{dxId:000000}");
+        var path = Path.Combine(StaticSettings.GetAssetDirPath(assetDir), "music", $"music{dxId:000000}");
         Directory.CreateDirectory(path);
         File.WriteAllText(Path.Combine(path, "Music.xml"), data);
         return new MusicXml(Path.Combine(path, "Music.xml"), gamePath);
