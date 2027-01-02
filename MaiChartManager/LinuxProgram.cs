@@ -19,25 +19,38 @@ public static class LinuxProgram
     private static bool AcquireSingleInstance()
     {
         // 按当前用户隔离单实例，与 Linux 下按用户存放的配置目录一致；
-        // 显式指定作用域，避免依赖旧版运行时默认的全局作用域。
-        var mutex = new Mutex(false, "MaiChartManager", new NamedWaitHandleOptions { CurrentUserOnly = true });
+        // 显式指定 CurrentSessionOnly = false，避免 Linux 下默认按 POSIX session（getsid）隔离，
+        // 导致不同终端、桌面启动器或 systemd 服务之间单实例保护失效。
+        var options = new NamedWaitHandleOptions
+        {
+            CurrentUserOnly = true,
+            CurrentSessionOnly = false,
+        };
+        var mutex = new Mutex(false, "MaiChartManager", options);
+        var acquired = false;
         try
         {
-            if (mutex.WaitOne(TimeSpan.Zero))
-            {
-                _singleInstanceMutex = mutex;
-                return true;
-            }
+            acquired = mutex.WaitOne(TimeSpan.Zero);
         }
         catch (AbandonedMutexException)
         {
             // 上一个实例异常退出，所有权已转给当前线程。
-            _singleInstanceMutex = mutex;
-            return true;
+            acquired = true;
+        }
+        finally
+        {
+            if (!acquired)
+            {
+                mutex.Dispose();
+            }
         }
 
-        mutex.Dispose();
-        return false;
+        if (acquired)
+        {
+            _singleInstanceMutex = mutex;
+        }
+
+        return acquired;
     }
 
     public static async Task Main(string[] args)
