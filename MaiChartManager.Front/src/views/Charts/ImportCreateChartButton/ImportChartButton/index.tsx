@@ -10,7 +10,7 @@ import ErrorDisplayIdInput from "./ErrorDisplayIdInput";
 import ImportStepDisplay from "./ImportStepDisplay";
 import { useStorage } from "@vueuse/core";
 import { captureException } from "@sentry/vue";
-import { fetchEventSource } from "@microsoft/fetch-event-source";
+import { fetchEventSource } from 'fetch-sse-kit';
 import { handleSseOpen } from "@/utils/sseOpen";
 import { defaultSavedOptions, defaultTempOptions, dummyMeta, IMPORT_STEP, ImportChartMessageEx, ImportMeta, STEP } from "./types";
 import getNextUnusedMusicId from "@/utils/getNextUnusedMusicId";

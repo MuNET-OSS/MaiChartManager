@@ -1,7 +1,7 @@
 import { computed, defineComponent, ref, watch } from 'vue';
 import { Button, CheckBox, Progress, addToast, showTransactionalDialog } from '@munet/ui';
 import { useI18n } from 'vue-i18n';
-import { fetchEventSource } from '@microsoft/fetch-event-source';
+import { fetchEventSource } from 'fetch-sse-kit';
 import api, { getUrl } from '@/client/api';
 import type { IntroMovieInfo } from '@/client/apiGen';
 import { globalCapture } from '@/store/refs';

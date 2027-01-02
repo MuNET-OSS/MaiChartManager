@@ -17,7 +17,7 @@
     "@fontsource/noto-sans-sc": "^5.2.8",
     "@fontsource/quicksand": "^5.2.10",
     "@iconify/json": "^2.2.443",
-    "@microsoft/fetch-event-source": "^2.0.1",
+    "fetch-sse-kit": "^0.1.0",
     "@modyfi/vite-plugin-yaml": "^1.1.1",
     "@munet/ui": "workspace:*",
     "@sentry/vite-plugin": "^11.29.0",

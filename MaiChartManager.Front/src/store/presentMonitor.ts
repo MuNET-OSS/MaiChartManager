@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { fetchEventSource } from '@microsoft/fetch-event-source';
+import { fetchEventSource } from 'fetch-sse-kit';
 import { addToast, showTransactionalDialog } from '@munet/ui';
 import api, { getUrl } from '@/client/api';
 import {

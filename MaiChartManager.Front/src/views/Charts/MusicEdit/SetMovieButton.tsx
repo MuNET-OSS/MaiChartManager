@@ -5,7 +5,7 @@ import BottomOverlay from "@/components/BottomOverlay";
 import { LicenseStatus, MusicXmlWithABJacket } from "@/client/apiGen";
 import api, { getUrl } from "@/client/api";
 import { globalCapture, selectedADir, showNeedPurchaseDialog, version } from "@/store/refs";
-import { fetchEventSource } from "@microsoft/fetch-event-source";
+import { fetchEventSource } from 'fetch-sse-kit';
 import { handleSseOpen } from "@/utils/sseOpen";
 import { t } from "@/locales";
 import { pickFile } from "@/utils/pickFile";

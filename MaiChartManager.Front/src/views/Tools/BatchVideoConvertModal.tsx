@@ -3,7 +3,7 @@ import { Button, Modal, Progress, Radio, addToast } from '@munet/ui';
 import { computed, defineComponent, reactive, ref } from 'vue';
 import { LicenseStatus } from '@/client/apiGen';
 import { globalCapture, showNeedPurchaseDialog, version } from '@/store/refs';
-import { fetchEventSource } from '@microsoft/fetch-event-source';
+import { fetchEventSource } from 'fetch-sse-kit';
 import { handleSseOpen } from '@/utils/sseOpen';
 import { useI18n } from 'vue-i18n';
 
