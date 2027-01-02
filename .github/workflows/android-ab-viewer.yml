@@ -41,7 +41,7 @@ jobs:
       - name: 安装 Android SDK 35 与 NDK 29
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null
+          (yes || true) | "$SDKMANAGER" --licenses > /dev/null
           "$SDKMANAGER" --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
@@ -53,7 +53,9 @@ jobs:
           targets: aarch64-linux-android,x86_64-linux-android
 
       - name: 安装 cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
 
       - name: 缓存 Cargo 构建产物
         uses: Swatinem/rust-cache@v2
