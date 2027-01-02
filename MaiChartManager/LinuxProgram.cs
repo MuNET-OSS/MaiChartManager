@@ -18,7 +18,9 @@ public static class LinuxProgram
 
     private static bool AcquireSingleInstance()
     {
-        var mutex = new Mutex(false, "MaiChartManager");
+        // 按当前用户隔离单实例，与 Linux 下按用户存放的配置目录一致；
+        // 显式指定作用域，避免依赖旧版运行时默认的全局作用域。
+        var mutex = new Mutex(false, "MaiChartManager", new NamedWaitHandleOptions { CurrentUserOnly = true });
         try
         {
             if (mutex.WaitOne(TimeSpan.Zero))
