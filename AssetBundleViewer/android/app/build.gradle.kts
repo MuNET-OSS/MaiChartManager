@@ -34,11 +34,23 @@ android {
         buildConfig = true
     }
 
+    val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        if (releaseKeystorePath != null) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            // 暂用 debug 签名方便本地直接安装测试
-            signingConfig = signingConfigs.getByName("debug")
+            // 未配置发布签名凭据时回退到 debug 签名，方便本地与 CI 直接产出自用可安装 APK
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }
@@ -77,6 +89,9 @@ val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
             add("--lib")
             if (release) {
                 add("--release")
+            }
+            if (System.getenv("CI") == "true") {
+                add("--locked")
             }
         },
     )
