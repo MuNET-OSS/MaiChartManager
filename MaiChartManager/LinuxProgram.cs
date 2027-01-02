@@ -9,8 +9,43 @@ namespace MaiChartManager;
 
 public static class LinuxProgram
 {
+    /// <summary>
+    /// Linux 单实例锁。Windows 入口由 Program.cs 的 SingleInstanceCore 处理；
+    /// 此前 Linux 没有对应逻辑，导致 Export 模式下第二个实例绑定 5001 端口失败，
+    /// 非 Export 模式则会开出重复窗口。
+    /// </summary>
+    private static Mutex? _singleInstanceMutex;
+
+    private static bool AcquireSingleInstance()
+    {
+        var mutex = new Mutex(false, "MaiChartManager");
+        try
+        {
+            if (mutex.WaitOne(TimeSpan.Zero))
+            {
+                _singleInstanceMutex = mutex;
+                return true;
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            // 上一个实例异常退出，所有权已转给当前线程。
+            _singleInstanceMutex = mutex;
+            return true;
+        }
+
+        mutex.Dispose();
+        return false;
+    }
+
     public static async Task Main(string[] args)
     {
+        if (!AcquireSingleInstance())
+        {
+            Console.Error.WriteLine("MaiChartManager 已在运行，退出。");
+            return;
+        }
+
         Directory.CreateDirectory(StaticSettings.appData);
         Directory.CreateDirectory(StaticSettings.tempPath);
         MediaCache.CleanUp(isStartup: true);
