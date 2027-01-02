@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|density|uiMode"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.AssetBundleViewer">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="ab_viewer" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- 按常见 AssetBundle 后缀匹配（pathSuffix 覆盖 API 31+，pathPattern 兼顾旧系统与多点文件名） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathSuffix=".ab" />
+                <data android:pathSuffix=".AB" />
+                <data android:pathSuffix=".bundle" />
+                <data android:pathSuffix=".BUNDLE" />
+                <data android:pathSuffix=".unity3d" />
+                <data android:pathSuffix=".UNITY3D" />
+                <data android:pathSuffix=".assetbundle" />
+                <data android:pathSuffix=".ASSETBUNDLE" />
+                <data android:pathPattern=".*\\.ab" />
+                <data android:pathPattern=".*\\..*\\.ab" />
+                <data android:pathPattern=".*\\..*\\..*\\.ab" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ab" />
+                <data android:pathPattern=".*\\.AB" />
+                <data android:pathPattern=".*\\..*\\.AB" />
+                <data android:pathPattern=".*\\.bundle" />
+                <data android:pathPattern=".*\\..*\\.bundle" />
+                <data android:pathPattern=".*\\..*\\..*\\.bundle" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.bundle" />
+                <data android:pathPattern=".*\\.BUNDLE" />
+                <data android:pathPattern=".*\\.unity3d" />
+                <data android:pathPattern=".*\\..*\\.unity3d" />
+                <data android:pathPattern=".*\\..*\\..*\\.unity3d" />
+                <data android:pathPattern=".*\\.UNITY3D" />
+                <data android:pathPattern=".*\\.assetbundle" />
+                <data android:pathPattern=".*\\..*\\.assetbundle" />
+                <data android:pathPattern=".*\\..*\\..*\\.assetbundle" />
+                <data android:pathPattern=".*\\.ASSETBUNDLE" />
+            </intent-filter>
+
+            <!-- 兜底：微信/QQ/Telegram/系统下载等返回的 content:// URI 常无后缀，类型多为 octet-stream -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".FilePickerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AssetBundleViewer.Translucent" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+
+</manifest>

@@ -110,7 +110,11 @@ fn config_path() -> Option<PathBuf> {
                 .join("settings.ini")
         })
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    {
+        crate::android::files_dir().map(|d| d.join("settings.ini"))
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
     {
         if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
             if !xdg.is_empty() {

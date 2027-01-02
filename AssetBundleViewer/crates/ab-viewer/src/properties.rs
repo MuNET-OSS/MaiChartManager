@@ -50,11 +50,16 @@ pub fn show_properties_window(
         return;
     }
 
+    let content_rect = ctx.content_rect();
+    let max_w = (content_rect.width() - 24.0).clamp(240.0, 420.0);
+    let max_h = (content_rect.height() - 120.0).clamp(240.0, 520.0);
+
     egui::Window::new(lang.properties())
         .open(open)
         .resizable(true)
-        .default_width(360.0)
-        .max_height(520.0)
+        .default_width(max_w.min(360.0))
+        .max_width(max_w)
+        .max_height(max_h)
         .show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.heading(lang.prop_section_file());

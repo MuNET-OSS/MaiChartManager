@@ -135,10 +135,43 @@ impl Lang {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn copy_image(self) -> &'static str {
         match self {
             Self::Zh => "复制图片",
             Self::En => "Copy Image",
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn share_image(self) -> &'static str {
+        match self {
+            Self::Zh => "分享图片",
+            Self::En => "Share Image",
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn open_short(self) -> &'static str {
+        match self {
+            Self::Zh => "打开",
+            Self::En => "Open",
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn more_actions(self) -> &'static str {
+        match self {
+            Self::Zh => "更多",
+            Self::En => "More",
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn texture_list(self) -> &'static str {
+        match self {
+            Self::Zh => "贴图列表",
+            Self::En => "Textures",
         }
     }
 
@@ -171,9 +204,19 @@ impl Lang {
     }
 
     pub fn no_file_hint(self) -> &'static str {
-        match self {
-            Self::Zh => "拖入或打开 Unity AssetBundle 文件 (.ab / .bundle / .unity3d / .assetbundle)",
-            Self::En => "Drop or open a Unity AssetBundle file (.ab / .bundle / .unity3d / .assetbundle)",
+        #[cfg(target_os = "android")]
+        {
+            match self {
+                Self::Zh => "点击下方按钮打开，或从文件管理器选择 Unity AssetBundle",
+                Self::En => "Open a Unity AssetBundle file here or from a file manager",
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            match self {
+                Self::Zh => "拖入或打开 Unity AssetBundle 文件 (.ab / .bundle / .unity3d / .assetbundle)",
+                Self::En => "Drop or open a Unity AssetBundle file (.ab / .bundle / .unity3d / .assetbundle)",
+            }
         }
     }
 
@@ -191,6 +234,7 @@ impl Lang {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn file_filter_name(self) -> &'static str {
         match self {
             Self::Zh => "Unity AssetBundle",
@@ -198,6 +242,7 @@ impl Lang {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn png_filter_name(self) -> &'static str {
         match self {
             Self::Zh => "PNG 图片",
@@ -359,6 +404,7 @@ impl Lang {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn err_copy(self, msg: &str) -> String {
         match self {
             Self::Zh => format!("复制失败: {msg}"),
@@ -373,6 +419,22 @@ impl Lang {
         }
     }
 
+    #[cfg(target_os = "android")]
+    pub fn err_share(self, msg: &str) -> String {
+        match self {
+            Self::Zh => format!("分享失败: {msg}"),
+            Self::En => format!("Failed to share: {msg}"),
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn saved_to_gallery(self) -> &'static str {
+        match self {
+            Self::Zh => "已保存到相册",
+            Self::En => "Saved to Pictures",
+        }
+    }
+
     pub fn err_save_settings(self, msg: &str) -> String {
         match self {
             Self::Zh => format!("保存设置失败: {msg}"),
@@ -380,6 +442,7 @@ impl Lang {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn copied(self) -> &'static str {
         match self {
             Self::Zh => "已复制到剪贴板",
@@ -387,6 +450,7 @@ impl Lang {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub fn exported(self) -> &'static str {
         match self {
             Self::Zh => "已导出 PNG",

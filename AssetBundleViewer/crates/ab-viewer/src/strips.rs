@@ -160,6 +160,7 @@ pub fn evict_bottom_lru(
 
 pub enum SidebarAction {
     Select(usize),
+    #[cfg(not(target_os = "android"))]
     CopyTexture(usize),
     ExportTexture(usize),
     ExportAllTextures,
@@ -167,6 +168,7 @@ pub enum SidebarAction {
 
 pub enum BottomAction {
     Select(usize),
+    #[cfg(not(target_os = "android"))]
     CopyFirstTexture(usize),
     ExportFirstTexture(usize),
     ExportAllTextures(usize),
@@ -343,6 +345,7 @@ pub fn show_sidebar_strip(
                     let resp = resp.on_hover_text(hover_text);
                     resp.context_menu(|ui| {
                         style_context_menu(ui);
+                        #[cfg(not(target_os = "android"))]
                         if ui.button(lang.copy_image()).clicked() {
                             action = Some(SidebarAction::CopyTexture(idx));
                             ui.close();
@@ -611,6 +614,7 @@ pub fn show_bottom_strip(
 
                     resp.context_menu(|ui| {
                         style_context_menu(ui);
+                        #[cfg(not(target_os = "android"))]
                         if ui
                             .add_enabled(can_export_single, egui::Button::new(lang.copy_image()))
                             .clicked()

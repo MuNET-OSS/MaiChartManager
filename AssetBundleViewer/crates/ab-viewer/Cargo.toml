@@ -4,16 +4,23 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "ab_viewer"
+crate-type = ["lib", "cdylib"]
+path = "src/lib.rs"
+
 [[bin]]
 name = "asset-bundle-viewer"
 path = "src/main.rs"
 
 [dependencies]
 ab-core.workspace = true
-eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "system_fonts", "wayland", "x11"] }
-rfd = "0.18"
 sys-locale = "0.3"
 crossbeam-channel = "0.5"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "system_fonts", "wayland", "x11"] }
+rfd = "0.18"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 arboard = { version = "3.7", default-features = false, features = ["image-data", "wayland-data-control"] }
@@ -21,9 +28,15 @@ raw-window-handle = "0.6"
 wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 
-[target.'cfg(not(target_os = "linux"))'.dependencies]
+[target.'cfg(all(not(target_os = "linux"), not(target_os = "android")))'.dependencies]
 arboard = { version = "3.7", default-features = false, features = ["image-data"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSArray", "NSNotification", "NSString", "NSURL"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "android-native-activity"] }
+winit = "0.30"
+jni = "0.21"
+ndk = "0.9"

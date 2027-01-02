@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AssetBundleViewer" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+
+    <!-- 文件选择中转 Activity 保持透明，避免跳系统选择器前闪黑屏 -->
+    <style name="Theme.AssetBundleViewer.Translucent" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>
