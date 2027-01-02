@@ -45,19 +45,26 @@ pub fn show_properties_window(
     file_path: Option<&std::path::Path>,
     metadata: Option<&BundleMetadata>,
     current_tex: Option<&ab_core::TextureDescriptor>,
+    constrain_rect: egui::Rect,
 ) {
     if !*open {
         return;
     }
 
-    let content_rect = ctx.content_rect();
-    let max_w = (content_rect.width() - 24.0).clamp(240.0, 420.0);
-    let max_h = (content_rect.height() - 120.0).clamp(240.0, 520.0);
+    let max_w = (constrain_rect.width() - 16.0).clamp(220.0, 420.0);
+    let max_h = (constrain_rect.height() - 16.0).clamp(200.0, 520.0);
+    let default_w = max_w.min(360.0);
+    let default_pos = egui::pos2(
+        (constrain_rect.center().x - default_w * 0.5).max(constrain_rect.left() + 8.0),
+        constrain_rect.top() + 8.0,
+    );
 
     egui::Window::new(lang.properties())
         .open(open)
         .resizable(true)
-        .default_width(max_w.min(360.0))
+        .constrain_to(constrain_rect)
+        .default_pos(default_pos)
+        .default_width(default_w)
         .max_width(max_w)
         .max_height(max_h)
         .show(ctx, |ui| {

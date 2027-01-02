@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- API 29+ 使用 DayNight 父主题，让启动瞬间的窗口底色也跟随系统深浅色 -->
+    <style name="Theme.AssetBundleViewer" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+
+    <style name="Theme.AssetBundleViewer.Translucent" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>

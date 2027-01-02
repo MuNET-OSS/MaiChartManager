@@ -127,7 +127,11 @@ struct ViewerApp {
     #[cfg(target_os = "android")]
     last_dark_mode: Option<bool>,
     #[cfg(target_os = "android")]
+    last_system_is_dark: Option<bool>,
+    #[cfg(target_os = "android")]
     mobile_drawer_open: bool,
+    #[cfg(target_os = "android")]
+    last_back_handled_at: Option<Instant>,
     toast: Option<Toast>,
 }
 
@@ -199,7 +203,11 @@ impl ViewerApp {
             #[cfg(target_os = "android")]
             last_dark_mode: None,
             #[cfg(target_os = "android")]
+            last_system_is_dark: android::system_is_dark(),
+            #[cfg(target_os = "android")]
             mobile_drawer_open: false,
+            #[cfg(target_os = "android")]
+            last_back_handled_at: None,
             toast: None,
         };
 
@@ -1130,6 +1138,9 @@ impl ViewerApp {
                 android::AndroidEvent::Error(err) => {
                     self.set_toast(self.lang.err_open(&err), true);
                 }
+                android::AndroidEvent::BackPressed => {
+                    self.handle_android_back(ctx);
+                }
             }
         }
 
@@ -1171,6 +1182,34 @@ impl ViewerApp {
         }
     }
 
+    #[cfg(target_os = "android")]
+    fn handle_android_back(&mut self, ctx: &egui::Context) {
+        // 防抖：避免极少数 ROM 同时派发 OnBackInvokedCallback 与 AKEYCODE_BACK 造成连退两级
+        if self
+            .last_back_handled_at
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(80))
+        {
+            return;
+        }
+        self.last_back_handled_at = Some(Instant::now());
+
+        if egui::Popup::is_any_open(ctx) {
+            egui::Popup::close_all(ctx);
+        } else if ctx.egui_wants_keyboard_input() {
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+        } else if self.show_properties {
+            self.show_properties = false;
+        } else if self.mobile_drawer_open {
+            self.mobile_drawer_open = false;
+        } else {
+            android::exit_or_move_to_back();
+        }
+    }
+
     fn handle_shortcuts_and_drops(&mut self, ctx: &egui::Context) {
         // 拖拽文件打开（Windows / X11 原生 winit 事件）
         let dropped = ctx.input(|i| i.raw.dropped_files.clone());
@@ -1179,6 +1218,13 @@ impl ViewerApp {
             if path.is_file() {
                 self.open_path(path.to_path_buf(), ctx);
             }
+        }
+
+        // 在输入框焦点判断前消费返回键，确保搜索框聚焦时按返回也能先收起焦点
+        #[cfg(target_os = "android")]
+        if ctx.input(|i| i.key_pressed(Key::BrowserBack)) {
+            self.handle_android_back(ctx);
+            return;
         }
 
         if ctx.egui_wants_keyboard_input() {
@@ -1336,18 +1382,28 @@ impl ViewerApp {
 
     fn floating_icon_button(
         ui: &mut egui::Ui,
-        label: &str,
+        icon: VecIcon,
         tooltip: &str,
         enabled: bool,
         min_w: f32,
     ) -> bool {
-        let btn = egui::Button::new(egui::RichText::new(label).size(16.0))
+        let btn = egui::Button::new("")
             .min_size(Vec2::new(min_w, 34.0))
             .corner_radius(egui::CornerRadius::same(8))
             .fill(Color32::TRANSPARENT);
-        ui.add_enabled(enabled, btn)
-            .on_hover_text(tooltip)
-            .clicked()
+        let resp = ui.add_enabled(enabled, btn).on_hover_text(tooltip);
+        let color = if enabled {
+            ui.style().interact(&resp).fg_stroke.color
+        } else {
+            ui.visuals()
+                .widgets
+                .noninteractive
+                .fg_stroke
+                .color
+                .linear_multiply(0.45)
+        };
+        paint_vec_icon(ui.painter(), resp.rect.center(), icon, color);
+        resp.clicked()
     }
 
     /// 用矢量折线绘制左右尖括号，避免 Windows 回退到 Emoji 字体变成带框图标
@@ -1422,7 +1478,8 @@ impl ViewerApp {
             egui::Margin::symmetric(if compact { 6 } else { 10 }, 6),
         );
         egui::Area::new(egui::Id::unique("ab_floating_controls"))
-            .order(egui::Order::Foreground)
+            // 置于 Background 层：高于 CentralPanel（画布垫底），但永远低于 Middle 层的属性窗口
+            .order(egui::Order::Background)
             .fixed_pos(egui::pos2(
                 canvas_rect.center().x,
                 canvas_rect.bottom() - 14.0 - bottom_inset,
@@ -1531,7 +1588,7 @@ impl ViewerApp {
                         // 切换文件瞬间保持旋转/缩放按钮占位不卸载，避免整条控制栏宽度闪动
                         if Self::floating_icon_button(
                             ui,
-                            "↺",
+                            VecIcon::RotateCcw,
                             self.lang.rotate_ccw(),
                             has_image,
                             btn_w,
@@ -1543,7 +1600,7 @@ impl ViewerApp {
                         }
                         if Self::floating_icon_button(
                             ui,
-                            "↻",
+                            VecIcon::RotateCw,
                             self.lang.rotate_cw(),
                             has_image,
                             btn_w,
@@ -1555,7 +1612,7 @@ impl ViewerApp {
                         }
                         if Self::floating_icon_button(
                             ui,
-                            "⇄",
+                            VecIcon::FlipH,
                             self.lang.flip_h(),
                             has_image,
                             btn_w,
@@ -1564,7 +1621,7 @@ impl ViewerApp {
                         }
                         if Self::floating_icon_button(
                             ui,
-                            "⇅",
+                            VecIcon::FlipV,
                             self.lang.flip_v(),
                             has_image,
                             btn_w,
@@ -1575,7 +1632,7 @@ impl ViewerApp {
                         ui.separator();
                         if Self::floating_icon_button(
                             ui,
-                            "−",
+                            VecIcon::ZoomOut,
                             self.lang.zoom_out(),
                             has_image,
                             btn_w,
@@ -1612,7 +1669,7 @@ impl ViewerApp {
                         }
                         if Self::floating_icon_button(
                             ui,
-                            "+",
+                            VecIcon::ZoomIn,
                             self.lang.zoom_in(),
                             has_image,
                             btn_w,
@@ -1638,7 +1695,12 @@ impl ViewerApp {
     }
 
     #[cfg(target_os = "android")]
-    fn show_mobile_top_bar(&mut self, root_ui: &mut egui::Ui, ctx: &egui::Context, is_narrow: bool) {
+    fn show_mobile_top_bar(
+        &mut self,
+        root_ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        is_narrow: bool,
+    ) -> f32 {
         let bar_fill = ctx.global_style().visuals.panel_fill;
         let stroke = ctx.global_style().visuals.widgets.noninteractive.bg_stroke;
         let margin = egui::Margin {
@@ -1647,12 +1709,9 @@ impl ViewerApp {
             left: self.safe_area.left.saturating_add(8),
             right: self.safe_area.right.saturating_add(8),
         };
-        let frame = egui::Frame::NONE
-            .fill(bar_fill)
-            .inner_margin(margin)
-            .stroke(stroke);
+        let frame = egui::Frame::NONE.fill(bar_fill).inner_margin(margin);
 
-        egui::Panel::top("ab_mobile_top_bar")
+        let panel_resp = egui::Panel::top("ab_mobile_top_bar")
             .frame(frame)
             .resizable(false)
             .show(root_ui, |ui| {
@@ -1660,15 +1719,37 @@ impl ViewerApp {
                     ui.spacing_mut().item_spacing.x = 6.0;
 
                     if self.textures.len() > 1 && is_narrow {
-                        let label = format!("☰ {}", self.textures.len());
-                        let btn = egui::Button::new(egui::RichText::new(label).size(14.0))
+                        let count_text = self.textures.len().to_string();
+                        let font_id = egui::FontId::proportional(13.5);
+                        let text_color_preview = ui.visuals().text_color();
+                        let galley = ui.painter().layout_no_wrap(
+                            count_text,
+                            font_id,
+                            text_color_preview,
+                        );
+                        let icon_w = 14.0;
+                        let gap = 6.0;
+                        let pad_x = 10.0;
+                        let btn_w = pad_x * 2.0 + icon_w + gap + galley.size().x;
+                        let btn = egui::Button::new("")
                             .selected(self.mobile_drawer_open)
-                            .min_size(Vec2::new(0.0, 32.0));
-                        if ui
-                            .add(btn)
-                            .on_hover_text(self.lang.texture_list())
-                            .clicked()
-                        {
+                            .min_size(Vec2::new(btn_w, 32.0));
+                        let resp = ui.add(btn).on_hover_text(self.lang.texture_list());
+                        let fg = ui.style().interact(&resp).fg_stroke.color;
+                        // 矢量绘制三条横线替代 ☰，避免 Android 字体缺字显示成豆腐块
+                        let icon_left = resp.rect.left() + pad_x;
+                        let icon_right = icon_left + icon_w;
+                        let cy = resp.rect.center().y;
+                        let bar_stroke = egui::Stroke::new(1.8, fg);
+                        for dy in [-4.5_f32, 0.0, 4.5] {
+                            ui.painter().hline(icon_left..=icon_right, cy + dy, bar_stroke);
+                        }
+                        ui.painter().galley(
+                            egui::pos2(icon_right + gap, cy - galley.size().y * 0.5),
+                            galley,
+                            fg,
+                        );
+                        if resp.clicked() {
                             self.mobile_drawer_open = !self.mobile_drawer_open;
                         }
                     }
@@ -1681,86 +1762,92 @@ impl ViewerApp {
                         .unwrap_or_else(|| self.lang.app_title().to_owned());
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let more_btn = ui.menu_button(
-                            egui::RichText::new("⋯").size(18.0),
-                            |ui| {
-                                style_context_menu(ui);
-                                if self.current_path.is_some() {
-                                    let has_image = self.active_tex.is_some();
-                                    if ui
-                                        .add_enabled(
-                                            has_image,
-                                            egui::Button::new(self.lang.share_image()),
-                                        )
-                                        .clicked()
-                                    {
-                                        self.share_current_image(ctx);
-                                        ui.close();
-                                    }
-                                    if ui
-                                        .add_enabled(
-                                            has_image,
-                                            egui::Button::new(self.lang.export_png()),
-                                        )
-                                        .clicked()
-                                    {
-                                        self.export_current_png(ctx);
-                                        ui.close();
-                                    }
-                                    if self.textures.len() > 1
-                                        && ui.button(self.lang.export_all_png()).clicked()
-                                    {
-                                        if let Some(path) = self.current_path.clone() {
-                                            self.export_all_textures_from_bundle(path, ctx);
-                                        }
-                                        ui.close();
-                                    }
-                                    if self.metadata.is_some() {
-                                        ui.separator();
-                                        if ui.button(self.lang.properties_ellipsis()).clicked() {
-                                            self.show_properties = true;
-                                            ui.close();
-                                        }
-                                    }
-                                    ui.separator();
+                        let more_resp = ui
+                            .add(egui::Button::new("").min_size(Vec2::new(34.0, 32.0)))
+                            .on_hover_text(self.lang.more_actions());
+                        let dots_color = ui.style().interact(&more_resp).fg_stroke.color;
+                        let dc = more_resp.rect.center();
+                        // 矢量绘制三个圆点替代 ⋯，避免不同 ROM 符号字体缺失或偏位
+                        for dx in [-5.0_f32, 0.0, 5.0] {
+                            ui.painter()
+                                .circle_filled(egui::pos2(dc.x + dx, dc.y), 1.8, dots_color);
+                        }
+                        egui::Popup::menu(&more_resp).show(|ui| {
+                            style_context_menu(ui);
+                            if self.current_path.is_some() {
+                                let has_image = self.active_tex.is_some();
+                                if ui
+                                    .add_enabled(
+                                        has_image,
+                                        egui::Button::new(self.lang.share_image()),
+                                    )
+                                    .clicked()
+                                {
+                                    self.share_current_image(ctx);
+                                    ui.close();
                                 }
-
-                                let mut changed = false;
-                                changed |= ui
-                                    .radio_value(
-                                        &mut self.theme_pref,
-                                        egui::ThemePreference::System,
-                                        self.lang.theme_system(),
+                                if ui
+                                    .add_enabled(
+                                        has_image,
+                                        egui::Button::new(self.lang.export_png()),
                                     )
-                                    .changed();
-                                changed |= ui
-                                    .radio_value(
-                                        &mut self.theme_pref,
-                                        egui::ThemePreference::Light,
-                                        self.lang.theme_light(),
-                                    )
-                                    .changed();
-                                changed |= ui
-                                    .radio_value(
-                                        &mut self.theme_pref,
-                                        egui::ThemePreference::Dark,
-                                        self.lang.theme_dark(),
-                                    )
-                                    .changed();
-                                if changed {
-                                    ctx.set_theme(self.theme_pref);
-                                    self.save_settings();
+                                    .clicked()
+                                {
+                                    self.export_current_png(ctx);
+                                    ui.close();
+                                }
+                                if self.textures.len() > 1
+                                    && ui.button(self.lang.export_all_png()).clicked()
+                                {
+                                    if let Some(path) = self.current_path.clone() {
+                                        self.export_all_textures_from_bundle(path, ctx);
+                                    }
+                                    ui.close();
+                                }
+                                if self.metadata.is_some() {
+                                    ui.separator();
+                                    if ui.button(self.lang.properties_ellipsis()).clicked() {
+                                        self.show_properties = true;
+                                        ui.close();
+                                    }
                                 }
                                 ui.separator();
-                                if ui
-                                    .checkbox(&mut self.show_checkerboard, self.lang.checkerboard_bg())
-                                    .changed()
-                                {
-                                    self.save_settings();
-                                }
-                            },
-                        );
-                        more_btn.response.on_hover_text(self.lang.more_actions());
+                            }
+
+                            let mut changed = false;
+                            changed |= ui
+                                .radio_value(
+                                    &mut self.theme_pref,
+                                    egui::ThemePreference::System,
+                                    self.lang.theme_system(),
+                                )
+                                .changed();
+                            changed |= ui
+                                .radio_value(
+                                    &mut self.theme_pref,
+                                    egui::ThemePreference::Light,
+                                    self.lang.theme_light(),
+                                )
+                                .changed();
+                            changed |= ui
+                                .radio_value(
+                                    &mut self.theme_pref,
+                                    egui::ThemePreference::Dark,
+                                    self.lang.theme_dark(),
+                                )
+                                .changed();
+                            if changed {
+                                apply_theme_preference(ctx, self.theme_pref);
+                                self.save_settings();
+                            }
+                            ui.separator();
+                            if ui
+                                .checkbox(&mut self.show_checkerboard, self.lang.checkerboard_bg())
+                                .changed()
+                            {
+                                self.save_settings();
+                            }
+                        });
 
                         if ui
                             .add(
@@ -1781,6 +1868,13 @@ impl ViewerApp {
                     });
                 });
             });
+
+        // 顶栏仅保留底部一条分割线，避免上/左/右出现多余边框
+        let rect = panel_resp.response.rect;
+        root_ui
+            .painter()
+            .hline(rect.x_range(), rect.bottom(), stroke);
+        rect.bottom()
     }
 
     fn show_tex_info_badge(&self, ctx: &egui::Context, canvas_rect: Rect, dark_mode: bool) {
@@ -1800,7 +1894,8 @@ impl ViewerApp {
             )
         };
         egui::Area::new(egui::Id::unique("ab_tex_info_badge"))
-            .order(egui::Order::Foreground)
+            // 置于 Background 层，避免盖住 Middle 层的属性窗口
+            .order(egui::Order::Background)
             .interactable(false)
             .fixed_pos(pos)
             .pivot(pivot)
@@ -2085,7 +2180,7 @@ impl ViewerApp {
                             )
                             .changed();
                         if changed {
-                            ctx.set_theme(self.theme_pref);
+                            apply_theme_preference(&ctx, self.theme_pref);
                             self.save_settings();
                         }
                         ui.separator();
@@ -2187,10 +2282,16 @@ impl ViewerApp {
 impl eframe::App for ViewerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let dark_mode = ctx.global_style().visuals.dark_mode;
 
         #[cfg(target_os = "android")]
         {
+            if self.theme_pref == egui::ThemePreference::System {
+                let sys_dark = android::system_is_dark();
+                if sys_dark != self.last_system_is_dark {
+                    self.last_system_is_dark = sys_dark;
+                    apply_theme_preference(&ctx, self.theme_pref);
+                }
+            }
             let ppp = ctx.pixels_per_point().max(1.0);
             if let Some([top, bottom, left, right]) = android::safe_area() {
                 self.safe_area = egui::Margin {
@@ -2200,10 +2301,13 @@ impl eframe::App for ViewerApp {
                     right: (right / ppp).ceil() as i8,
                 };
             }
-            if self.last_dark_mode != Some(dark_mode) {
-                self.last_dark_mode = Some(dark_mode);
-                android::apply_system_bars(dark_mode);
-            }
+        }
+
+        let dark_mode = ctx.global_style().visuals.dark_mode;
+        #[cfg(target_os = "android")]
+        if self.last_dark_mode != Some(dark_mode) {
+            self.last_dark_mode = Some(dark_mode);
+            android::apply_system_bars(dark_mode);
         }
 
         self.drain_events(&ctx);
@@ -2212,7 +2316,7 @@ impl eframe::App for ViewerApp {
         let is_narrow = ui.available_width() < 720.0;
 
         #[cfg(target_os = "android")]
-        self.show_mobile_top_bar(ui, &ctx, is_narrow);
+        let top_bar_bottom = self.show_mobile_top_bar(ui, &ctx, is_narrow);
 
         // 底部安全区占位（仅当显示底栏时避免被系统手势条遮挡）
         #[cfg(target_os = "android")]
@@ -2388,6 +2492,22 @@ impl eframe::App for ViewerApp {
         self.show_floating_controls(&ctx, canvas_rect, dark_mode);
         self.show_tex_info_badge(&ctx, canvas_rect, dark_mode);
 
+        let constrain_rect = {
+            let content = ctx.content_rect();
+            #[cfg(target_os = "android")]
+            {
+                let min_x = content.left() + self.safe_area.left as f32;
+                let max_x = (content.right() - self.safe_area.right as f32).max(min_x);
+                let min_y = top_bar_bottom.max(content.top() + self.safe_area.top as f32);
+                let max_y = (content.bottom() - self.safe_area.bottom as f32).max(min_y);
+                Rect::from_min_max(egui::pos2(min_x, min_y), egui::pos2(max_x, max_y))
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                content
+            }
+        };
+
         show_properties_window(
             &ctx,
             &mut self.show_properties,
@@ -2395,7 +2515,142 @@ impl eframe::App for ViewerApp {
             self.current_path.as_deref(),
             self.metadata.as_ref(),
             self.textures.get(self.selected_tex_idx),
+            constrain_rect,
         );
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VecIcon {
+    RotateCcw,
+    RotateCw,
+    FlipH,
+    FlipV,
+    ZoomOut,
+    ZoomIn,
+}
+
+/// 用矢量线段绘制工具栏图标，避免不同平台/ROM 字体缺字显示成豆腐块
+fn paint_vec_icon(painter: &egui::Painter, center: egui::Pos2, icon: VecIcon, color: Color32) {
+    let stroke = egui::Stroke::new(1.8, color);
+    match icon {
+        VecIcon::RotateCcw | VecIcon::RotateCw => {
+            let arc_stroke = egui::Stroke::new(1.7, color);
+            let mirror = if matches!(icon, VecIcon::RotateCw) {
+                -1.0_f32
+            } else {
+                1.0_f32
+            };
+            let r = 5.5_f32;
+            let start_deg = 180.0_f32;
+            let end_deg = -132.0_f32;
+            let steps = 18;
+            let mut pts = Vec::with_capacity(steps + 2);
+            for i in 0..=steps {
+                let t = i as f32 / steps as f32;
+                let a = (start_deg + (end_deg - start_deg) * t).to_radians();
+                pts.push(egui::pos2(
+                    center.x + a.cos() * r * mirror,
+                    center.y + a.sin() * r,
+                ));
+            }
+            // Lucide rotate-ccw / rotate-cw 对称几何：弧线直连直角箭头顶点
+            let tip = egui::pos2(center.x - 5.5 * mirror, center.y - 2.45);
+            pts.push(tip);
+            painter.add(egui::Shape::line(pts, arc_stroke));
+            painter.add(egui::Shape::line(
+                vec![
+                    egui::pos2(center.x - 5.5 * mirror, center.y - 5.5),
+                    tip,
+                    egui::pos2(center.x - 2.45 * mirror, center.y - 2.45),
+                ],
+                arc_stroke,
+            ));
+        }
+        VecIcon::FlipH => {
+            let half = 5.5_f32;
+            let dy = 2.8_f32;
+            let head = 2.6_f32;
+            let y_top = center.y - dy;
+            let y_bot = center.y + dy;
+            // 上排向右，下排向左
+            painter.hline((center.x - half)..=(center.x + half), y_top, stroke);
+            painter.add(egui::Shape::line(
+                vec![
+                    egui::pos2(center.x + half - head, y_top - head),
+                    egui::pos2(center.x + half, y_top),
+                    egui::pos2(center.x + half - head, y_top + head),
+                ],
+                stroke,
+            ));
+            painter.hline((center.x - half)..=(center.x + half), y_bot, stroke);
+            painter.add(egui::Shape::line(
+                vec![
+                    egui::pos2(center.x - half + head, y_bot - head),
+                    egui::pos2(center.x - half, y_bot),
+                    egui::pos2(center.x - half + head, y_bot + head),
+                ],
+                stroke,
+            ));
+        }
+        VecIcon::FlipV => {
+            let half = 5.5_f32;
+            let dx = 2.8_f32;
+            let head = 2.6_f32;
+            let x_left = center.x - dx;
+            let x_right = center.x + dx;
+            // 左列向下，右列向上
+            painter.vline(x_left, (center.y - half)..=(center.y + half), stroke);
+            painter.add(egui::Shape::line(
+                vec![
+                    egui::pos2(x_left - head, center.y + half - head),
+                    egui::pos2(x_left, center.y + half),
+                    egui::pos2(x_left + head, center.y + half - head),
+                ],
+                stroke,
+            ));
+            painter.vline(x_right, (center.y - half)..=(center.y + half), stroke);
+            painter.add(egui::Shape::line(
+                vec![
+                    egui::pos2(x_right - head, center.y - half + head),
+                    egui::pos2(x_right, center.y - half),
+                    egui::pos2(x_right + head, center.y - half + head),
+                ],
+                stroke,
+            ));
+        }
+        VecIcon::ZoomOut => {
+            let half = 5.0_f32;
+            painter.hline((center.x - half)..=(center.x + half), center.y, stroke);
+        }
+        VecIcon::ZoomIn => {
+            let half = 5.0_f32;
+            painter.hline((center.x - half)..=(center.x + half), center.y, stroke);
+            painter.vline(center.x, (center.y - half)..=(center.y + half), stroke);
+        }
+    }
+}
+
+fn apply_theme_preference(ctx: &egui::Context, pref: egui::ThemePreference) {
+    #[cfg(target_os = "android")]
+    {
+        // winit Android 后端未提供 system_theme()，egui 默认会回退暗色，改为显式解析系统夜间模式
+        let resolved = match pref {
+            egui::ThemePreference::Light => egui::Theme::Light,
+            egui::ThemePreference::Dark => egui::Theme::Dark,
+            egui::ThemePreference::System => {
+                if android::system_is_dark().unwrap_or(false) {
+                    egui::Theme::Dark
+                } else {
+                    egui::Theme::Light
+                }
+            }
+        };
+        ctx.set_theme(resolved);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        ctx.set_theme(pref);
     }
 }
 
@@ -2575,7 +2830,7 @@ pub fn run_desktop() -> eframe::Result<()> {
         Box::new(move |cc| {
             // 加载持久化设置并立即应用主题，同时取消两套主题下的菜单外框圆角
             let settings = AppSettings::load();
-            cc.egui_ctx.set_theme(settings.theme);
+            apply_theme_preference(&cc.egui_ctx, settings.theme);
             for theme in [egui::Theme::Dark, egui::Theme::Light] {
                 cc.egui_ctx.style_mut_of(theme, |style| {
                     style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
@@ -2613,7 +2868,7 @@ fn run_android(app: winit::platform::android::activity::AndroidApp) -> eframe::R
             android::register_egui_context(cc.egui_ctx.clone());
             configure_android_fonts(&cc.egui_ctx);
             let settings = AppSettings::load();
-            cc.egui_ctx.set_theme(settings.theme);
+            apply_theme_preference(&cc.egui_ctx, settings.theme);
             for theme in [egui::Theme::Dark, egui::Theme::Light] {
                 cc.egui_ctx.style_mut_of(theme, |style| {
                     style.visuals.menu_corner_radius = egui::CornerRadius::ZERO;
