@@ -9,8 +9,58 @@ namespace MaiChartManager;
 
 public static class LinuxProgram
 {
+    /// <summary>
+    /// Linux 单实例锁。Windows 入口由 Program.cs 的 SingleInstanceCore 处理；
+    /// 此前 Linux 没有对应逻辑，导致 Export 模式下第二个实例绑定 5001 端口失败，
+    /// 非 Export 模式则会开出重复窗口。
+    /// </summary>
+    private static Mutex? _singleInstanceMutex;
+
+    private static bool AcquireSingleInstance()
+    {
+        // 按当前用户隔离单实例，与 Linux 下按用户存放的配置目录一致；
+        // 显式指定 CurrentSessionOnly = false，避免 Linux 下默认按 POSIX session（getsid）隔离，
+        // 导致不同终端、桌面启动器或 systemd 服务之间单实例保护失效。
+        var options = new NamedWaitHandleOptions
+        {
+            CurrentUserOnly = true,
+            CurrentSessionOnly = false,
+        };
+        var mutex = new Mutex(false, "MaiChartManager", options);
+        var acquired = false;
+        try
+        {
+            acquired = mutex.WaitOne(TimeSpan.Zero);
+        }
+        catch (AbandonedMutexException)
+        {
+            // 上一个实例异常退出，所有权已转给当前线程。
+            acquired = true;
+        }
+        finally
+        {
+            if (!acquired)
+            {
+                mutex.Dispose();
+            }
+        }
+
+        if (acquired)
+        {
+            _singleInstanceMutex = mutex;
+        }
+
+        return acquired;
+    }
+
     public static async Task Main(string[] args)
     {
+        if (!AcquireSingleInstance())
+        {
+            Console.Error.WriteLine("MaiChartManager 已在运行，退出。");
+            return;
+        }
+
         Directory.CreateDirectory(StaticSettings.appData);
         Directory.CreateDirectory(StaticSettings.tempPath);
         MediaCache.CleanUp(isStartup: true);
